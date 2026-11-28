@@ -19,50 +19,56 @@ PORT=3000 node index.js
 | WORLD1 | 生存服务器 · 一区 | 100      |
 | WORLD2 | 创造服务器 · 二区 | 100      |
 
-## 部署到公网（Koyeb 免费档）
+## 部署到公网（Render 免费档）
 
-WebSocket 必须用**常驻容器**托管，不能用 serverless。本目录已带 `Dockerfile`，后端读 `$PORT` 环境变量，并提供 `GET /health` 健康检查。
+WebSocket 必须用**常驻容器**托管，不能用纯静态托管。本目录已带 `Dockerfile` 与 `render.yaml` 蓝图：后端读 `$PORT` 环境变量、绑定 `0.0.0.0`，并提供 `GET /health` 健康检查。Render 免费档**免信用卡**，支持入站 WebSocket。
 
-### 第一步：把代码推到 GitHub
+### 第一步：把代码放到 GitHub / GitLab 仓库
 
-1. 在 GitHub 新建一个空仓库，例如 `wen-mc-mp-server`（不要勾选 README）。
-2. 在本目录执行：
+1. 在 GitHub 新建一个空仓库，例如 `wen-mc-mp-server`（不要勾选 README / .gitignore）。
+2. 本目录文件需要进仓库：`index.js`、`package.json`、`package-lock.json`、`Dockerfile`、`.dockerignore`、`render.yaml`、`README.md`（`node_modules`、`.git` 不要上传）。
+   - 有 Git 环境时：
 
 ```bash
+cd mc-mp-server
+git init -b main
+git add .
+git commit -m "WEN MC multiplayer backend"
 git remote add origin https://github.com/<你的账号>/wen-mc-mp-server.git
 git push -u origin main
 ```
 
-### 第二步：在 Koyeb 创建 Web 服务
+   - 没有 Git 环境时，直接在 GitHub 网页仓库点 **Add file → Upload files**，把上面 7 个文件传上去再 Commit。
 
-1. 登录 [Koyeb 控制台](https://app.koyeb.com) → **Create Web Service**。
-2. 部署方式选 **GitHub**，首次需授权 Koyeb 的 GitHub App，选中刚推送的 `wen-mc-mp-server` 仓库。
-3. Builder 选择 **Dockerfile**（仓库根目录的 `Dockerfile` 会被自动识别）。
-4. Instance 选免费档 **Free / nano**（256MB）。
-5. 端口：后端监听平台注入的 `PORT` 环境变量，无需手动写死；打开 **Public HTTPS**。
-6. 健康检查：协议 **HTTP**，路径填 `/health`。
-7. 点 **Deploy**，等待构建部署完成。
+### 第二步：在 Render 创建 Web 服务
+
+1. 登录 [Render 控制台](https://dashboard.render.com) → **New + → Web Service**。
+2. 部署来源选 **GitHub**（或 GitLab），首次需授权 Render 访问，选中刚推送的 `wen-mc-mp-server` 仓库。
+3. 配置项：
+   - **Runtime / Language**：Docker（仓库根目录的 `Dockerfile` 会被自动识别）
+   - **Name**：`wen-mc-mp-server`（决定公网域名）
+   - **Plan**：**Free**（512MB / 0.1 CPU，免信用卡）
+   - **Health Check Path**：`/health`（仓库里的 `render.yaml` 已带，若手动创建请填）
+   - 端口：后端监听平台注入的 `PORT` 环境变量，无需手动写死
+4. 点 **Create Web Service**，等待构建部署完成（日志出现 `listening on port ...` 即成功）。
 
 ### 第三步：拿到联机地址
 
-部署成功后会得到形如 `https://<服务名>.koyeb.app` 的公网地址，对应的 WebSocket 地址是：
+部署成功后会得到形如 `https://wen-mc-mp-server.onrender.com` 的公网地址，对应的 WebSocket 地址是：
 
 ```
-wss://<服务名>.koyeb.app
+wss://wen-mc-mp-server.onrender.com
 ```
 
-> 注意：Koyeb 免费档空闲一段时间可能缩容，首个连接会冷启动；有玩家持续在线时会保持唤醒。预期长期百人稳定在线，建议后续升级到付费小实例或换 VPS。
+浏览器先访问 `https://wen-mc-mp-server.onrender.com/health`，返回 `{"ok":true,...}` 即后端在线。
 
-### 备选：用 Koyeb CLI 部署（需要 API Token）
+### Render 免费档注意事项
 
-1. 在 Koyeb 控制台 **Account → API → Create New Token** 生成一个访问令牌。
-2. 安装 CLI 后用令牌登录，从本目录创建服务：
-
-```bash
-koyeb login --token <你的TOKEN>
-koyeb apps create --name wen-mc-mp
-# 按提示选择 Dockerfile 构建，端口走平台注入的 PORT，健康检查 /health
-```
+- **空闲休眠**：15 分钟没有任何 HTTP / WebSocket 流量会自动缩容，下一个连接进来冷启动约 1 分钟；有玩家持续在线时保持唤醒。
+- **每月额度**：750 免费实例小时，用完后当月免费服务暂停，次月重置；出站带宽 100GB、构建 500 分钟。
+- **状态易失**：免费实例文件系统临时化，重启 / 休眠 / 重新部署后，在线玩家和已修改方块会清空（当前后端本就是内存态）。
+- **连接被断开时前端需自动重连**：实例替换、平台维护都会断开 WebSocket，客户端应有重连与退避逻辑。
+- 预期长期百人稳定在线，建议后续升级付费小实例或换自有 VPS。
 
 ### 第四步：回填前端地址
 
@@ -70,7 +76,7 @@ koyeb apps create --name wen-mc-mp
 
 ```js
 const WS_BASE = (location.protocol === 'https:')
-  ? 'wss://mc.example.com'   // ← 填你的公网后端地址
+  ? 'wss://wen-mc-mp-server.onrender.com'   // ← 填你的公网后端地址
   : 'ws://localhost:3000';
 ```
 

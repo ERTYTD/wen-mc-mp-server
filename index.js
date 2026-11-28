@@ -43,6 +43,15 @@ const httpServer = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server: httpServer });
 
+// 心跳保活：每 30 秒 ping 一次，无响应的死连接直接 terminate（Render 等平台会在实例替换/维护时断开连接）
+const heartbeat = setInterval(() => {
+  wss.clients.forEach(ws => {
+    if (ws.isAlive === false) { try { ws.terminate(); } catch (e) {} return; }
+    ws.isAlive = false;
+    if (ws.readyState === 1) { try { ws.ping(); } catch (e) {} }
+  });
+}, 30000);
+
 function sanitizeName(raw) {
   let s = String(raw == null ? '' : raw).replace(/[<>\"&]/g, '').trim();
   if (!s) s = '玩家';
@@ -87,6 +96,8 @@ function leaveRoom(ws) {
 wss.on('connection', (ws) => {
   ws._room = null;
   ws._playerId = null;
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
 
   ws.on('message', (raw) => {
     let msg;
@@ -181,7 +192,8 @@ wss.on('connection', (ws) => {
   ws.on('error', () => leaveRoom(ws));
 });
 
-httpServer.listen(PORT, () => {
+// Render 等平台要求绑定 0.0.0.0（全部网卡），端口读 $PORT 环境变量
+httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`WEN MC multiplayer backend listening on port ${PORT}`);
   console.log('Rooms:', Object.values(ROOMS).map(r => `${r.code}(${r.name}) max=${r.max}`).join(', '));
 });
@@ -189,6 +201,7 @@ httpServer.listen(PORT, () => {
 // 优雅退出（响应平台 SIGTERM：先断开所有 WebSocket，再关服务）
 function shutdown(signal) {
   console.log(`Received ${signal}, shutting down...`);
+  clearInterval(heartbeat);
   wss.clients.forEach(ws => { try { ws.close(1001, 'server restarting'); } catch (e) {} });
   httpServer.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000);
