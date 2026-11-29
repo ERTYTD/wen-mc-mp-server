@@ -104,6 +104,36 @@ pm2 save && pm2 startup
    - 或 Nginx + Let's Encrypt，代理 `Upgrade` / `Connection` 头以支持 WebSocket。
 5. 反向代理生效后，联机地址就是 `wss://mc.example.com`，回填到前端 `WS_BASE`。
 
+## 云端存档持久化
+
+后端内置一个 KV 持久层，**未配置数据库时回退内存**（重启即丢，与旧版一致）；配置环境变量后自动落云。
+
+### 支持的数据库：Turso（SQLite，免费档免信用卡）
+
+1. 注册 [Turso](https://turso.tech) 并创建一个数据库，拿到：
+   - 数据库 URL（形如 `https://<dbid>-<org>.turso.io`）
+   - 一个 auth token
+2. 在 Railway / Render / VPS 的环境变量里配置：
+
+| 变量 | 说明 |
+|------|------|
+| `TURSO_URL` | Turso 数据库地址 |
+| `TURSO_TOKEN` | 数据库 auth token |
+
+启动日志出现 `持久层：Turso 云端数据库已连接` 即生效；否则打印 `持久层：内存`。
+
+### 存档结构（KV，key → JSON）
+
+- `single:<昵称>`：单人世界存档（玩家位置、朝向、时间、重生点、皮肤、改动方块、物品栏）。
+- `room:WORLD1` / `room:WORLD2`：两个多人房间的已修改方块快照。
+
+### 存档 REST 接口（前端调用，已带 CORS）
+
+- `GET /api/save/:key` → `{ ok, data }`
+- `PUT /api/save/:key`，body `{ data }` → `{ ok }`
+
+多人房间方块由后端在放置/破坏后防抖 5 秒自动落库，启动时自动恢复；单人世界由前端进入时拉取、退出/切后台/每 30 秒上传。
+
 ## 协议（JSON 文本帧）
 
 客户端 → 服务端：

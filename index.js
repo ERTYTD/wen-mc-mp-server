@@ -23,6 +23,70 @@ const { WebSocketServer } = require('ws');
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const MAX_PLAYERS = 100;
 
+// ===== 云端持久层（KV） =====
+// 默认内存；配置环境变量 TURSO_URL + TURSO_TOKEN 后自动切换到 Turso(SQLite) HTTP 库。
+//   TURSO_URL   形如 https://<dbid>-<org>.turso.io
+//   TURSO_TOKEN 数据库 auth token
+const Store = {
+  backend: 'memory',
+  mem: new Map(),
+  timers: new Map(),
+
+  async init() {
+    const url = process.env.TURSO_URL;
+    const token = process.env.TURSO_TOKEN;
+    if (url && token) {
+      this.base = url.replace(/\/+$/, '');
+      this.token = token;
+      try {
+        await this.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER)');
+        this.backend = 'turso';
+        console.log('持久层：Turso 云端数据库已连接');
+      } catch (e) {
+        console.error('Turso 连接失败，回退内存存储：', e && e.message);
+        this.backend = 'memory';
+      }
+    } else {
+      console.log('持久层：内存（未配置 TURSO_URL/TURSO_TOKEN，重启后存档不保留）');
+    }
+  },
+
+  // 执行一条 SQL（Turso pipeline；内存后端忽略）
+  async exec(sql, args = []) {
+    if (this.backend !== 'turso') return;
+    const res = await fetch(`${this.base}/v2/pipeline`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ statements: [{ sql, args }] })
+    });
+    if (!res.ok) throw new Error('Turso HTTP ' + res.status);
+    return res.json();
+  },
+
+  async get(key) {
+    if (this.backend === 'memory') return this.mem.has(key) ? this.mem.get(key) : null;
+    const out = await this.exec('SELECT value FROM kv WHERE key = ?', [key]);
+    const row = out && out.results && out.results[0] && out.results[0].rows && out.results[0].rows[0];
+    return row ? row[0] : null;
+  },
+
+  async put(key, value) {
+    if (this.backend === 'memory') { this.mem.set(key, value); return; }
+    await this.exec(
+      'INSERT INTO kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
+      [key, value, Date.now()]
+    );
+  },
+
+  // 防抖落库：房间方块变更后延迟批量保存
+  scheduleSave(key, serialize) {
+    if (this.timers.has(key)) clearTimeout(this.timers.get(key));
+    this.timers.set(key, setTimeout(async () => {
+      try { await this.put(key, JSON.stringify(serialize())); } catch (e) { console.error('存档失败', key, e && e.message); }
+    }, 5000));
+  }
+};
+
 // 两个固定服务器（与前端 serverList 一一对应）
 const ROOMS = {
   WORLD1: { code: 'WORLD1', name: '生存服务器 · 一区', max: MAX_PLAYERS, players: new Map(), blocks: new Map() },
@@ -31,12 +95,59 @@ const ROOMS = {
 
 let playerCounter = 0;
 
-const httpServer = http.createServer((req, res) => {
+const ALLOWED_SAVE_PREFIX = /^(single|room):[A-Za-z0-9_\-一-龥]{1,32}$/;
+
+function cors(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+}
+
+const httpServer = http.createServer(async (req, res) => {
+  cors(res);
+  if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+
   if (req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, rooms: Object.fromEntries(Object.values(ROOMS).map(r => [r.code, { name: r.name, players: r.players.size, max: r.max }])) }));
+    res.end(JSON.stringify({ ok: true, store: Store.backend, rooms: Object.fromEntries(Object.values(ROOMS).map(r => [r.code, { name: r.name, players: r.players.size, max: r.max }])) }));
     return;
   }
+
+  // ---- 存档 REST：GET /api/save/:key ；PUT /api/save/:key ----
+  const saveMatch = req.url.match(/^\/api\/save\/([A-Za-z0-9_\-一-龥:]+)$/);
+  if (saveMatch) {
+    const key = saveMatch[1];
+    if (!ALLOWED_SAVE_PREFIX.test(key)) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error: 'invalid key' })); }
+
+    if (req.method === 'GET') {
+      try {
+        const raw = await Store.get(key);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: true, data: raw ? JSON.parse(raw) : null }));
+      } catch (e) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: e && e.message }));
+      }
+    }
+
+    if (req.method === 'PUT') {
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 4e6) req.destroy(); });
+      req.on('end', async () => {
+        try {
+          const parsed = JSON.parse(body || '{}');
+          await Store.put(key, JSON.stringify(parsed.data ?? null));
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true }));
+        } catch (e) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: e && e.message }));
+        }
+      });
+      return;
+    }
+  }
+
   res.writeHead(200, { 'Content-Type': 'text/plain' });
   res.end('WEN MC multiplayer backend');
 });
@@ -162,6 +273,7 @@ wss.on('connection', (ws) => {
         if (!room) return;
         const key = [Math.floor(msg.x), Math.floor(msg.y), Math.floor(msg.z)].join(',');
         room.blocks.set(key, 0); // 0 = AIR
+        Store.scheduleSave('room:' + room.code, () => Array.from(room.blocks.entries()));
         broadcast(room, { type: 'blockBroken', x: Math.floor(msg.x), y: Math.floor(msg.y), z: Math.floor(msg.z) });
         break;
       }
@@ -173,6 +285,7 @@ wss.on('connection', (ws) => {
         const blockType = Number(msg.blockType);
         if (!Number.isFinite(blockType)) return;
         room.blocks.set([x, y, z].join(','), blockType);
+        Store.scheduleSave('room:' + room.code, () => Array.from(room.blocks.entries()));
         broadcast(room, { type: 'blockPlaced', x, y, z, blockType });
         break;
       }
@@ -192,11 +305,26 @@ wss.on('connection', (ws) => {
   ws.on('error', () => leaveRoom(ws));
 });
 
-// Render 等平台要求绑定 0.0.0.0（全部网卡），端口读 $PORT 环境变量
-httpServer.listen(PORT, '0.0.0.0', () => {
-  console.log(`WEN MC multiplayer backend listening on port ${PORT}`);
-  console.log('Rooms:', Object.values(ROOMS).map(r => `${r.code}(${r.name}) max=${r.max}`).join(', '));
-});
+// 启动：先初始化持久层并恢复两个房间的已修改方块，再监听端口
+async function boot() {
+  await Store.init();
+  for (const room of Object.values(ROOMS)) {
+    try {
+      const raw = await Store.get('room:' + room.code);
+      if (raw) {
+        const entries = JSON.parse(raw);
+        if (Array.isArray(entries)) entries.forEach(([k, v]) => room.blocks.set(k, v));
+        console.log(`[${room.code}] 恢复存档方块 ${room.blocks.size} 个`);
+      }
+    } catch (e) { console.error(`[${room.code}] 存档加载失败`, e && e.message); }
+  }
+  // Render 等平台要求绑定 0.0.0.0（全部网卡），端口读 $PORT 环境变量
+  httpServer.listen(PORT, '0.0.0.0', () => {
+    console.log(`WEN MC multiplayer backend listening on port ${PORT}`);
+    console.log('Rooms:', Object.values(ROOMS).map(r => `${r.code}(${r.name}) max=${r.max}`).join(', '));
+  });
+}
+boot();
 
 // 优雅退出（响应平台 SIGTERM：先断开所有 WebSocket，再关服务）
 function shutdown(signal) {
