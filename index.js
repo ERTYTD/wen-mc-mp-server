@@ -105,6 +105,17 @@ const Store = {
     );
   },
 
+  // 全量导出：返回 { key: value(原始字符串) }，用于备份下载
+  async dump() {
+    if (this.backend === 'memory') return Object.fromEntries(this.mem);
+    if (this.backend === 'file') return { ...this.fileData };
+    const out = await this.exec('SELECT key, value FROM kv');
+    const rows = (out && out.results && out.results[0] && out.results[0].rows) || [];
+    const obj = {};
+    rows.forEach(r => { obj[r[0]] = r[1]; });
+    return obj;
+  },
+
   // 文件后端：防抖 2 秒批量写盘
   scheduleFlush() {
     if (this.flushTimer) clearTimeout(this.flushTimer);
@@ -156,10 +167,35 @@ const httpServer = http.createServer(async (req, res) => {
     return;
   }
 
+  // ---- 全量存档导出（备份下载）：GET /api/export[?key=EXPORT_KEY] ----
+  if (req.url.match(/^\/api\/export\/?$/)) {
+    if (req.method !== 'GET') { res.writeHead(405, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error: 'method not allowed' })); }
+    try {
+      const exportKey = process.env.EXPORT_KEY;
+      if (exportKey) {
+        const q = new URL(req.url, 'http://localhost').searchParams.get('key');
+        if (q !== exportKey) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error: 'forbidden' })); }
+      }
+      const saves = await Store.dump();
+      const payload = { exportedAt: Date.now(), count: Object.keys(saves).length, saves };
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="mc-saves-${stamp}.json"`
+      });
+      return res.end(JSON.stringify(payload, null, 2));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: e && e.message }));
+    }
+  }
+
   // ---- 存档 REST：GET /api/save/:key ；PUT /api/save/:key ----
-  const saveMatch = req.url.match(/^\/api\/save\/([A-Za-z0-9_\-一-龥:]+)$/);
+  const saveMatch = req.url.match(/^\/api\/save\/([A-Za-z0-9_\-一-龥:%]+)$/);
   if (saveMatch) {
-    const key = saveMatch[1];
+    let key;
+    try { key = decodeURIComponent(saveMatch[1]); }
+    catch { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error: 'invalid key' })); }
     if (!ALLOWED_SAVE_PREFIX.test(key)) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error: 'invalid key' })); }
 
     if (req.method === 'GET') {

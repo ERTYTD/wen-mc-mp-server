@@ -129,6 +129,8 @@ pm2 save && pm2 startup
 
 - `GET /api/save/:key` → `{ ok, data }`
 - `PUT /api/save/:key`，body `{ data }` → `{ ok }`
+- `GET /api/export` → 全量存档打包下载（附件 JSON，含所有 `single:*` 与 `room:*`）。
+  - 可选环境变量 `EXPORT_KEY`：配置后导出需带 `?key=<EXPORT_KEY>`，否则 403；不配置则开放下载。
 
 多人房间方块由后端在放置/破坏后防抖 5 秒自动落库，启动时自动恢复；单人世界由前端进入时拉取、退出/切后台/每 30 秒上传。
 
