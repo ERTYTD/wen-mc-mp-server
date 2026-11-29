@@ -106,21 +106,19 @@ pm2 save && pm2 startup
 
 ## 云端存档持久化
 
-后端内置一个 KV 持久层，**未配置数据库时回退内存**（重启即丢，与旧版一致）；配置环境变量后自动落云。
+后端内置一个 KV 持久层，按优先级自动选择：
 
-### 支持的数据库：Turso（SQLite，免费档免信用卡）
+1. **文件持久化（推荐，无需注册外部数据库）**：存档写到数据目录下的 `saves.json`。在 Railway 给服务挂一个**持久卷（Volume）**并挂载到 `/data`，重新部署、重启后存档都不丢；本地开发可用环境变量 `DATA_DIR=./data` 指定目录。
+2. **Turso 云数据库（可选）**：配置 `TURSO_URL` + `TURSO_TOKEN` 后优先走 SQLite 云库（海外服务，需能访问其控制台）。
+3. **内存（兜底）**：上面都不可用时回退内存，重启即丢。
 
-1. 注册 [Turso](https://turso.tech) 并创建一个数据库，拿到：
-   - 数据库 URL（形如 `https://<dbid>-<org>.turso.io`）
-   - 一个 auth token
-2. 在 Railway / Render / VPS 的环境变量里配置：
+### 在 Railway 挂持久卷（文件存档生效的关键）
 
-| 变量 | 说明 |
-|------|------|
-| `TURSO_URL` | Turso 数据库地址 |
-| `TURSO_TOKEN` | 数据库 auth token |
+1. 进 Railway 项目 → 该服务 → **Volumes（卷）** → **Create Volume**；
+2. 挂载路径填 `/data`（Free 档 0.5GB，足够存档用）；
+3. 重新部署后端，启动日志出现 `持久层：文件存储（/data/saves.json）` 即生效。
 
-启动日志出现 `持久层：Turso 云端数据库已连接` 即生效；否则打印 `持久层：内存`。
+> 不挂卷的话，`/data` 是容器临时目录，重新部署后存档仍会清空。
 
 ### 存档结构（KV，key → JSON）
 

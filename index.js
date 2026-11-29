@@ -18,21 +18,29 @@
 'use strict';
 
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const MAX_PLAYERS = 100;
 
-// ===== 云端持久层（KV） =====
-// 默认内存；配置环境变量 TURSO_URL + TURSO_TOKEN 后自动切换到 Turso(SQLite) HTTP 库。
-//   TURSO_URL   形如 https://<dbid>-<org>.turso.io
-//   TURSO_TOKEN 数据库 auth token
+// ===== 持久层（KV） =====
+// 优先级：Turso 云库（可选） → 文件持久化（Railway 持久卷 / 本地目录） → 内存（重启即丢）
+//   Turso: 环境变量 TURSO_URL + TURSO_TOKEN（不配则跳过）
+//   文件：DATA_DIR 目录（默认 /data，本地开发可设 ./data），存档写在 saves.json
+const DATA_DIR = process.env.DATA_DIR || '/data';
+const SAVE_FILE = path.join(DATA_DIR, 'saves.json');
+
 const Store = {
   backend: 'memory',
   mem: new Map(),
+  fileData: {},
   timers: new Map(),
+  flushTimer: null,
 
   async init() {
+    // 1) 可选：Turso(SQLite) 云数据库，配置了就优先用
     const url = process.env.TURSO_URL;
     const token = process.env.TURSO_TOKEN;
     if (url && token) {
@@ -42,16 +50,31 @@ const Store = {
         await this.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER)');
         this.backend = 'turso';
         console.log('持久层：Turso 云端数据库已连接');
+        return;
       } catch (e) {
-        console.error('Turso 连接失败，回退内存存储：', e && e.message);
-        this.backend = 'memory';
+        console.error('Turso 连接失败，改用其它存储：', e && e.message);
       }
-    } else {
-      console.log('持久层：内存（未配置 TURSO_URL/TURSO_TOKEN，重启后存档不保留）');
     }
+
+    // 2) 文件持久化（挂了 Railway 持久卷到 /data 后，重启/重新部署不丢）
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      if (fs.existsSync(SAVE_FILE)) {
+        this.fileData = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')) || {};
+      }
+      this.backend = 'file';
+      console.log('持久层：文件存储（' + SAVE_FILE + '）');
+      return;
+    } catch (e) {
+      console.error('文件存储不可用，回退内存：', e && e.message);
+    }
+
+    // 3) 内存（临时）
+    this.backend = 'memory';
+    console.log('持久层：内存（重启后存档不保留）');
   },
 
-  // 执行一条 SQL（Turso pipeline；内存后端忽略）
+  // 执行一条 SQL（仅 Turso 后端使用）
   async exec(sql, args = []) {
     if (this.backend !== 'turso') return;
     const res = await fetch(`${this.base}/v2/pipeline`, {
@@ -65,6 +88,9 @@ const Store = {
 
   async get(key) {
     if (this.backend === 'memory') return this.mem.has(key) ? this.mem.get(key) : null;
+    if (this.backend === 'file') {
+      return Object.prototype.hasOwnProperty.call(this.fileData, key) ? this.fileData[key] : null;
+    }
     const out = await this.exec('SELECT value FROM kv WHERE key = ?', [key]);
     const row = out && out.results && out.results[0] && out.results[0].rows && out.results[0].rows[0];
     return row ? row[0] : null;
@@ -72,10 +98,27 @@ const Store = {
 
   async put(key, value) {
     if (this.backend === 'memory') { this.mem.set(key, value); return; }
+    if (this.backend === 'file') { this.fileData[key] = value; this.scheduleFlush(); return; }
     await this.exec(
       'INSERT INTO kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
       [key, value, Date.now()]
     );
+  },
+
+  // 文件后端：防抖 2 秒批量写盘
+  scheduleFlush() {
+    if (this.flushTimer) clearTimeout(this.flushTimer);
+    this.flushTimer = setTimeout(() => {
+      try { fs.writeFileSync(SAVE_FILE, JSON.stringify(this.fileData)); }
+      catch (e) { console.error('存档写盘失败', e && e.message); }
+    }, 2000);
+  },
+
+  // 退出前把文件后端未落盘的数据写一次
+  flushNow() {
+    if (this.backend === 'file') {
+      try { fs.writeFileSync(SAVE_FILE, JSON.stringify(this.fileData)); } catch (e) {}
+    }
   },
 
   // 防抖落库：房间方块变更后延迟批量保存
@@ -329,6 +372,7 @@ boot();
 // 优雅退出（响应平台 SIGTERM：先断开所有 WebSocket，再关服务）
 function shutdown(signal) {
   console.log(`Received ${signal}, shutting down...`);
+  Store.flushNow();
   clearInterval(heartbeat);
   wss.clients.forEach(ws => { try { ws.close(1001, 'server restarting'); } catch (e) {} });
   httpServer.close(() => process.exit(0));
