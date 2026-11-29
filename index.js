@@ -248,6 +248,13 @@ function sanitizeName(raw) {
   return s.slice(0, 16);
 }
 
+// 聊天内容清洗：仅剥离可注入 HTML 的特殊字符，保留中文、字母、数字、
+// 标点以及基岩版内置符号（私有区 PUA）等所有可见字符，不做敏感词拦截。
+function sanitizeChat(raw) {
+  let s = String(raw == null ? '' : raw).replace(/[<>\"&]/g, '');
+  return s.slice(0, 256);
+}
+
 function publicPlayer(p) {
   return { id: p.id, name: p.name, skin: p.skin, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch };
 }
@@ -373,7 +380,7 @@ wss.on('connection', (ws) => {
         const room = ws._room;
         const p = room && room.players.get(ws._playerId);
         if (!p) return;
-        const text = sanitizeName(msg.message).slice(0, 120);
+        const text = sanitizeChat(msg.message);
         if (text) broadcast(room, { type: 'chat', name: p.name, message: text });
         break;
       }
