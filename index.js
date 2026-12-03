@@ -376,6 +376,16 @@ wss.on('connection', (ws) => {
         break;
       }
 
+      case 'emote': {
+        const room = ws._room;
+        const p = room && room.players.get(ws._playerId);
+        if (!p) return;
+        const slot = Number(msg.slot);
+        if (!Number.isInteger(slot) || slot < 0 || slot > 3) return;
+        broadcast(room, { type: 'emote', id: p.id, name: p.name, slot }, p.id);
+        break;
+      }
+
       case 'chat': {
         const room = ws._room;
         const p = room && room.players.get(ws._playerId);
