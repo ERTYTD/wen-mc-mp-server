@@ -20,6 +20,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -157,6 +158,75 @@ function cors(res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
+
+// ===== 账号系统 =====
+const ADMIN_KEY = process.env.ADMIN_KEY || 'TNT123098';
+const ACC_PEPPER = process.env.ACC_PEPPER || 'wen-mc-2026';
+const ACC_INDEX = 'acc:index';
+
+function accKeyOf(email) { return 'acc:' + String(email || '').trim().toLowerCase(); }
+function hashPassword(pw) {
+  return crypto.createHash('sha256').update(ACC_PEPPER + '|' + String(pw)).digest('hex');
+}
+function newApiKey() { return 'wen_' + crypto.randomBytes(24).toString('hex'); }
+function publicAcc(a) {
+  if (!a) return null;
+  return {
+    email: a.email, username: a.username, uuid: a.uuid, created: a.created,
+    api: a.api, banned: !!a.banned, bannedAt: a.bannedAt || 0, bannedReason: a.bannedReason || '',
+    lastLogin: a.lastLogin || 0, logins: a.logins || 0, lastIp: a.lastIp || ''
+  };
+}
+async function readAccount(email) {
+  const raw = await Store.get(accKeyOf(email));
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (e) { return null; }
+}
+async function writeAccount(acc) {
+  await Store.put(accKeyOf(acc.email), JSON.stringify(acc));
+}
+async function readIndex() {
+  const raw = await Store.get(ACC_INDEX);
+  if (!raw) return [];
+  try { const a = JSON.parse(raw); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+async function appendIndex(email) {
+  const list = await readIndex();
+  const e = String(email).toLowerCase();
+  if (!list.includes(e)) { list.push(e); await Store.put(ACC_INDEX, JSON.stringify(list)); }
+}
+function onlineByUuid(uuid) {
+  let online = false;
+  Object.values(ROOMS).forEach(room => {
+    room.players.forEach(p => { if (p.uuid && p.uuid === uuid) online = true; });
+  });
+  return online;
+}
+function kickByUuid(uuid, reason) {
+  let kicked = 0;
+  Object.values(ROOMS).forEach(room => {
+    room.players.forEach(p => {
+      if (p.uuid && p.uuid === uuid) {
+        kicked++;
+        send(p.ws, { type: 'banned', reason: reason || '账号已被封禁' });
+        try { p.ws.close(4001, 'banned'); } catch (e) {}
+      }
+    });
+  });
+  return kicked;
+}
+function readBody(req, limit) {
+  return new Promise((resolve) => {
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > (limit || 1e5)) req.destroy(); });
+    req.on('end', () => { try { resolve(JSON.parse(body || '{}')); } catch (e) { resolve({}); } });
+  });
+}
+function json(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(obj));
+}
+
 const httpServer = http.createServer(async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
@@ -225,6 +295,97 @@ const httpServer = http.createServer(async (req, res) => {
       });
       return;
     }
+  }
+
+
+  // ---- 账号系统 REST ----
+  const accUrl = new URL(req.url, 'http://localhost');
+  const accPath = accUrl.pathname.replace(/\/+$/, '');
+
+  // 注册：POST /api/acc/register { email, password, username }
+  if (accPath === '/api/acc/register' && req.method === 'POST') {
+    const body = await readBody(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    const username = String(body.username || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { ok: false, error: '邮箱格式不正确' });
+    if (password.length < 6) return json(res, 400, { ok: false, error: '密码至少 6 位' });
+    if (username.length < 2 || username.length > 16) return json(res, 400, { ok: false, error: '用户名需要 2-16 个字符' });
+    if (await readAccount(email)) return json(res, 409, { ok: false, error: '该邮箱已注册' });
+    const acc = {
+      email, username,
+      password: hashPassword(password),
+      uuid: crypto.randomUUID(),
+      api: newApiKey(),
+      created: Date.now(),
+      banned: false, bannedAt: 0, bannedReason: '',
+      lastLogin: Date.now(), logins: 1,
+      lastIp: (req.socket && req.socket.remoteAddress) || ''
+    };
+    await writeAccount(acc);
+    await appendIndex(email);
+    console.log('[账号] 注册 ' + username + ' <' + email + '>');
+    return json(res, 200, { ok: true, account: publicAcc(acc) });
+  }
+
+  // 登录：POST /api/acc/login { email, password }
+  if (accPath === '/api/acc/login' && req.method === 'POST') {
+    const body = await readBody(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    const acc = await readAccount(email);
+    if (!acc) return json(res, 404, { ok: false, error: '该邮箱还没有注册' });
+    if (acc.password !== hashPassword(String(body.password || ''))) return json(res, 401, { ok: false, error: '密码不正确' });
+    acc.lastLogin = Date.now();
+    acc.logins = (acc.logins || 0) + 1;
+    acc.lastIp = (req.socket && req.socket.remoteAddress) || '';
+    await writeAccount(acc);
+    return json(res, 200, { ok: true, account: publicAcc(acc), banned: !!acc.banned });
+  }
+
+  // 查询单个账号：GET /api/acc/get?email=  （前端用来检查是否被封）
+  if (accPath === '/api/acc/get' && req.method === 'GET') {
+    const email = String(accUrl.searchParams.get('email') || '').trim().toLowerCase();
+    const acc = await readAccount(email);
+    if (!acc) return json(res, 404, { ok: false, error: '账号不存在' });
+    const out = publicAcc(acc);
+    out.online = onlineByUuid(acc.uuid);
+    return json(res, 200, { ok: true, account: out });
+  }
+
+  // 全部账号：GET /api/acc/list?key=ADMIN_KEY
+  if (accPath === '/api/acc/list' && req.method === 'GET') {
+    if (accUrl.searchParams.get('key') !== ADMIN_KEY) return json(res, 403, { ok: false, error: '管理密钥错误' });
+    const list = await readIndex();
+    const accounts = [];
+    for (const email of list) {
+      const acc = await readAccount(email);
+      if (!acc) continue;
+      const out = publicAcc(acc);
+      out.online = onlineByUuid(acc.uuid);
+      accounts.push(out);
+    }
+    accounts.sort((a, b) => (b.created || 0) - (a.created || 0));
+    return json(res, 200, { ok: true, accounts, store: Store.backend, total: accounts.length });
+  }
+
+  // 封禁 / 解封：POST /api/acc/ban { key, email, banned, reason }
+  if (accPath === '/api/acc/ban' && req.method === 'POST') {
+    const body = await readBody(req);
+    if (String(body.key || '') !== ADMIN_KEY) return json(res, 403, { ok: false, error: '管理密钥错误' });
+    const acc = await readAccount(String(body.email || ''));
+    if (!acc) return json(res, 404, { ok: false, error: '账号不存在' });
+    acc.banned = !!body.banned;
+    acc.bannedAt = acc.banned ? Date.now() : 0;
+    acc.bannedReason = acc.banned ? String(body.reason || '违反服务器规则').slice(0, 80) : '';
+    await writeAccount(acc);
+    let kicked = 0;
+    if (acc.banned) {
+      kicked = kickByUuid(acc.uuid, acc.bannedReason);
+      console.log('[账号] 封禁 ' + acc.username + '，踢出在线 ' + kicked + ' 个连接');
+    } else {
+      console.log('[账号] 解封 ' + acc.username);
+    }
+    return json(res, 200, { ok: true, account: publicAcc(acc), kicked });
   }
 
   res.writeHead(200, { 'Content-Type': 'text/plain' });
@@ -296,7 +457,7 @@ wss.on('connection', (ws) => {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
 
-  ws.on('message', (raw) => {
+  ws.on('message', async (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     if (!msg || typeof msg.type !== 'string') return;
@@ -307,6 +468,16 @@ wss.on('connection', (ws) => {
         if (!room) { send(ws, { type: 'joinError', reason: '服务器不存在' }); return; }
         if (room.players.size >= room.max) { send(ws, { type: 'joinError', reason: '服务器已满（' + room.max + ' 人）' }); return; }
 
+        // 封禁校验：带账号进来的一律先查库
+        if (msg.email) {
+          const acc = await readAccount(msg.email);
+          if (acc && acc.banned) {
+            send(ws, { type: 'banned', reason: acc.bannedReason || '账号已被封禁' });
+            try { ws.close(4001, 'banned'); } catch (e) {}
+            return;
+          }
+        }
+
         leaveRoom(ws); // 重复进入时先退出旧房间
 
         const id = 'p_' + (++playerCounter) + '_' + Math.random().toString(36).slice(2, 8);
@@ -316,7 +487,9 @@ wss.on('connection', (ws) => {
           name: sanitizeName(msg.name),
           skin: typeof msg.skin === 'string' ? msg.skin : 'steve',
           x: Number(msg.x) || 0, y: Number(msg.y) || 50, z: Number(msg.z) || 0,
-          yaw: Number(msg.yaw) || 0, pitch: Number(msg.pitch) || 0
+          yaw: Number(msg.yaw) || 0, pitch: Number(msg.pitch) || 0,
+          uuid: typeof msg.uuid === 'string' ? msg.uuid : '',
+          email: msg.email ? String(msg.email).toLowerCase() : ''
         };
         // 校验皮肤预设是否合法（前端 SKINS 的 key）
         if (!['steve', 'alex', 'classic'].includes(player.skin)) player.skin = 'steve';
