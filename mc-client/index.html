@@ -1511,7 +1511,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120511;
+const APP_BUILD = 2026120512;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -1550,24 +1550,29 @@ function showUpdateTip(text) {
 }
 
 async function applyClientHotUpdate(build) {
-  const r = await fetch(API_BASE + '/api/app/index?b=' + build + '&_=' + Date.now(), { cache: 'no-store' });
-  if (!r.ok) throw new Error('download failed');
-  const html = await r.text();
-  const m = html.match(/APP_BUILD\s*=\s*(\d+)/);
-  const got = m ? Number(m[1]) : 0;
-  if (!got || got <= APP_BUILD) throw new Error('stale payload');
-  // 先把进度存回云端，再替换文档；新页面脚本重新执行，资源仍走本地同目录
+  // 客户端无法自己写磁盘：交给本地壳去下载并覆盖 index.html，然后整页重载。
+  if (location.protocol === 'file:') {
+    if (window.WenUpdater && typeof window.WenUpdater.apply === 'function') {
+      try { if (typeof uploadSingleSave === 'function') uploadSingleSave(); } catch (e) {}
+      showUpdateTip('发现新版本 ' + build + '，正在后台覆盖 .minecraft（存档已上传）');
+      window.WenUpdater.apply(String(build));
+      return build;
+    }
+    throw new Error('no native updater');
+  }
+  const r = await fetch('/__update?build=' + build + '&_=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('local updater ' + r.status);
+  const j = await r.json().catch(() => ({}));
+  if (!j || !j.ok) throw new Error('local updater failed');
   try { if (typeof uploadSingleSave === 'function') uploadSingleSave(); } catch (e) {}
-  showUpdateTip('发现新版本 ' + got + '，3 秒后自动升级（存档已上传）');
+  showUpdateTip('发现新版本 ' + build + '，已写入 .minecraft，3 秒后自动重启（存档已上传）');
   await new Promise(res => setTimeout(res, 3000));
   try {
-    document.open('text/html', 'replace');
-    document.write(html);
-    document.close();
-  } catch (e) {
-    try { location.reload(); } catch (e2) {}
-  }
-  return got;
+    const u = new URL(location.href);
+    u.searchParams.set('v', String(build));
+    location.replace(u.toString());
+  } catch (e) { location.reload(); }
+  return build;
 }
 
 async function checkForUpdate() {
