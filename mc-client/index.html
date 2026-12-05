@@ -1511,7 +1511,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120512;
+const APP_BUILD = 2026120513;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -1987,18 +1987,30 @@ let accHoldStart = 0;
 let accTab = 'login';
 let accPollTimer = null;
 
+// 客户端本地存储桥：安卓 App 会把数据落到私有目录（SharedPreferences），
+// 避免 WebView 的 file:// localStorage 被系统回收导致每次打开都退登
+function nativeStoreGet(k) {
+  try { if (window.WenStore && typeof window.WenStore.get === 'function') return window.WenStore.get(k) || null; } catch (e) {}
+  return null;
+}
+function nativeStoreSet(k, v) {
+  try { if (window.WenStore && typeof window.WenStore.put === 'function') window.WenStore.put(k, v == null ? '' : v); } catch (e) {}
+}
 function accLoad() {
-  try {
-    const raw = localStorage.getItem(ACC_CACHE);
-    accCached = raw ? JSON.parse(raw) : null;
-  } catch (e) { accCached = null; }
+  let raw = null;
+  try { raw = localStorage.getItem(ACC_CACHE); } catch (e) {}
+  if (!raw) {
+    // 本地存储被清（换了端口 / WebView 清缓存）时从 App 私有目录取回，并回填 localStorage
+    const n = nativeStoreGet(ACC_CACHE);
+    if (n) { raw = n; try { localStorage.setItem(ACC_CACHE, n); } catch (e) {} }
+  }
+  try { accCached = raw ? JSON.parse(raw) : null; } catch (e) { accCached = null; }
 }
 function accCacheSet(acc) {
   accCached = acc || null;
-  try {
-    if (acc) localStorage.setItem(ACC_CACHE, JSON.stringify(acc));
-    else localStorage.removeItem(ACC_CACHE);
-  } catch (e) {}
+  const v = acc ? JSON.stringify(acc) : '';
+  try { if (acc) localStorage.setItem(ACC_CACHE, v); else localStorage.removeItem(ACC_CACHE); } catch (e) {}
+  nativeStoreSet(ACC_CACHE, v);
 }
 function accCurrent() { return accCached; }
 function accLoggedIn() { return !!(accCached && accCached.uuid); }
