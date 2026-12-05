@@ -275,7 +275,7 @@ function publicAcc(a) {
     email: a.email, username: a.username, uuid: a.uuid, created: a.created,
     api: a.api, banned: !!a.banned, bannedAt: a.bannedAt || 0, bannedReason: a.bannedReason || '',
     lastLogin: a.lastLogin || 0, logins: a.logins || 0, lastIp: a.lastIp || '',
-    cape: a.cape || '', capeAt: a.capeAt || 0
+    cape: a.cape || '', capeAt: a.capeAt || 0, cheatAt: a.cheatAt || 0, cheatEvidence: a.cheatEvidence || ''
   };
 }
 async function readAccount(email) {
@@ -657,6 +657,29 @@ const httpServer = http.createServer(async (req, res) => {
     const pushed = sendCapeToUuid(acc.uuid, cape);
     console.log('[账号] 披风 ' + acc.username + ' → ' + (cape || '（无）') + '，推送 ' + pushed + ' 个连接');
     return json(res, 200, { ok: true, account: publicAcc(acc), pushed });
+  }
+
+  // 反作弊上报：POST /api/anticheat/report { email, uuid, api, evidence }
+  // 游戏端检测到浏览器外挂扩展（WEN CLIENT）后自动上报，命中即封禁账号，只能由管理台手动解封
+  if (accPath === '/api/anticheat/report' && req.method === 'POST') {
+    const body = await readBody(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    const acc = await readAccount(email);
+    if (!acc) return json(res, 200, { ok: false, error: '账号不存在' });
+    if (!acc.uuid || String(body.uuid || '') !== acc.uuid) return json(res, 403, { ok: false, error: '账号校验失败' });
+    if (!acc.api || String(body.api || '') !== acc.api) return json(res, 403, { ok: false, error: '账号校验失败' });
+    const evidence = String(body.evidence || 'WEN CLIENT').slice(0, 160);
+    if (!acc.banned) {
+      acc.banned = true;
+      acc.bannedAt = Date.now();
+      acc.bannedReason = '检测到外挂扩展（WEN CLIENT）- 需管理台手动解封';
+      acc.cheatAt = Date.now();
+      acc.cheatEvidence = evidence;
+      await writeAccount(acc);
+    }
+    const kicked = kickByUuid(acc.uuid, acc.bannedReason || '账号已被封禁');
+    console.log('[反作弊] ' + acc.username + ' <' + acc.email + '> 检测到外挂：' + evidence + '，已封禁，踢出 ' + kicked + ' 个连接');
+    return json(res, 200, { ok: true, banned: true, kicked, account: publicAcc(acc) });
   }
 
   // 封禁 / 解封：POST /api/acc/ban { key, email, banned, reason }
