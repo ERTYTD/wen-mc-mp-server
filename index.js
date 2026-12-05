@@ -350,6 +350,9 @@ function json(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+const APP_SITE = process.env.APP_SITE || 'https://4m1eq3tsq7864.doubao.link/app/app_17etz2pc7sm';
+let appVerCache = { at: 0, data: null };
+
 const httpServer = http.createServer(async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
@@ -364,6 +367,33 @@ const httpServer = http.createServer(async (req, res) => {
       mpFiles,
       rooms: Object.fromEntries(allRooms().map(r => [r.code, { name: r.name, players: r.players.size, max: r.max, token: r.token || '', dyn: !!r.dyn }]))
     }));
+    return;
+  }
+
+  // ---- 客户端运行时热更新：代理线上版本与页面（客户端本地页跨域取不到 doubao 域名）----
+  if (req.url.startsWith('/api/app/version')) {
+    const now = Date.now();
+    if (!appVerCache.data || now - appVerCache.at > 15000) {
+      try {
+        const r = await fetch(APP_SITE + '/version.json?_=' + now, { cache: 'no-store' });
+        appVerCache = { at: now, data: await r.json() };
+      } catch (e) { /* 上游不可达时返回上一次缓存 */ }
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(appVerCache.data || {}));
+    return;
+  }
+  if (req.url.startsWith('/api/app/index')) {
+    const b = (req.url.match(/[?&]b=(\d+)/) || [])[1] || String(Date.now());
+    try {
+      const r = await fetch(APP_SITE + '/index.html?v=' + b, { cache: 'no-store' });
+      const body = await r.text();
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(body);
+    } catch (e) {
+      res.writeHead(502, { 'Content-Type': 'text/plain' });
+      res.end('upstream error');
+    }
     return;
   }
 
