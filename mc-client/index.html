@@ -17,11 +17,18 @@ html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'MC Pix',
 
 #menu-screen {
   position: fixed; inset: 0;
-  background: url('assets/dirt-background.png') no-repeat center center;
-  background-size: cover;
-  image-rendering: pixelated;
+  background: transparent;
   z-index: 100;
 }
+/* 主菜单全景背景：官方六面图（0前 1右 2后 3左 4上 5下）拼成无缝全景条，缓慢环绕 */
+#panorama-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; background: #0a0a12; }
+#panorama-bg .pano-track { position: absolute; top: 0; left: 0; height: 100%; width: 200%;
+  display: flex; animation: panoPan 110s linear infinite; }
+#panorama-bg .pano-track > i { flex: 0 0 50%; height: 100%;
+  background: url('assets/panorama/panorama_strip.png') 0 0 / 100% 100% no-repeat; }
+@keyframes panoPan { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+#panorama-bg::after { content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0.08), rgba(0,0,0,0.38)); }
 
 #game-canvas {
   position: fixed; inset: 0; width: 100%; height: 100%;
@@ -153,9 +160,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'MC Pix',
 /* 服务器列表界面 */
 .server-list-screen {
   position: absolute; inset: 0;
-  background: url('assets/dirt-background.png') no-repeat center center;
-  background-size: cover;
-  image-rendering: pixelated;
+  background: rgba(8,10,16,0.55);
   display: none; flex-direction: column; align-items: center;
   pointer-events: auto; z-index: 150;
 }
@@ -1153,6 +1158,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 </div>
 
 <div id="menu-screen">
+  <div id="panorama-bg"><div class="pano-track"><i></i><i></i></div></div>
   <div class="logo-container">
     <img id="main-logo" src="assets/logo-java.png" alt="Minecraft">
   </div>
@@ -1511,7 +1517,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120513;
+const APP_BUILD = 2026120514;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
