@@ -350,7 +350,7 @@ function json(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
-const APP_SITE = process.env.APP_SITE || 'https://4m1eq3tsq7864.doubao.link/app/app_17etz2pc7sm';
+const APP_SITE = process.env.APP_SITE || 'https://raw.githubusercontent.com/ERTYTD/wen-mc-mp-server/main/mc-client/';
 let appVerCache = { at: 0, data: null };
 
 const httpServer = http.createServer(async (req, res) => {
@@ -375,7 +375,7 @@ const httpServer = http.createServer(async (req, res) => {
     const now = Date.now();
     if (!appVerCache.data || now - appVerCache.at > 15000) {
       try {
-        const r = await fetch(APP_SITE + '/version.json?_=' + now, { cache: 'no-store' });
+        const r = await fetch(APP_SITE + 'version.json?_=' + now, { cache: 'no-store' });
         appVerCache = { at: now, data: await r.json() };
       } catch (e) { /* 上游不可达时返回上一次缓存 */ }
     }
@@ -386,7 +386,7 @@ const httpServer = http.createServer(async (req, res) => {
   if (req.url.startsWith('/api/app/index')) {
     const b = (req.url.match(/[?&]b=(\d+)/) || [])[1] || String(Date.now());
     try {
-      const r = await fetch(APP_SITE + '/index.html?v=' + b, { cache: 'no-store' });
+      const r = await fetch(APP_SITE + 'index.html?v=' + b, { cache: 'no-store' });
       const body = await r.text();
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(body);
