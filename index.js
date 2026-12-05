@@ -183,6 +183,42 @@ const SRV_INDEX = 'srv:index';
 const DYN_SERVERS = new Map();   // code -> 服务器配置记录
 const DYN_ROOMS = new Map();     // code -> 运行中的房间
 
+// 服务器控制面（独立后端，负责购买/配置/列表）；本服务只负责房间与存档
+const HOSTING_URL = (process.env.HOSTING_URL || '').replace(/\/+$/, '');
+const INTERNAL_KEY = process.env.INTERNAL_KEY || 'WEN-INTERNAL-2026';
+
+// 从控制面同步服务器清单 → 建房间、更新配置、恢复方块
+async function syncRegistry() {
+  if (!HOSTING_URL) return false;
+  try {
+    const r = await fetch(HOSTING_URL + '/api/srv/registry?key=' + encodeURIComponent(INTERNAL_KEY), { cache: 'no-store' });
+    if (!r.ok) return false;
+    const j = await r.json();
+    for (const rec of (j.servers || [])) {
+      DYN_SERVERS.set(rec.code, rec);
+      let room = DYN_ROOMS.get(rec.code);
+      if (!room) {
+        room = buildDynRoom(rec);
+        try {
+          const raw = await Store.get(PART_MP + mpFileName(rec.token, 'world.json'));
+          if (raw) {
+            const entries = JSON.parse(raw);
+            if (Array.isArray(entries)) entries.forEach(([k, v]) => room.blocks.set(k, v));
+          }
+        } catch (e) {}
+        await mpAddIndex(mpFileName(rec.token, 'world.json'));
+      } else {
+        room.name = rec.name; room.max = rec.max; room.token = rec.token;
+        room.config = { mode: rec.mode || 'survival', difficulty: rec.difficulty || 'normal', desc: rec.desc || '', expires: rec.expires };
+      }
+    }
+    return true;
+  } catch (e) {
+    console.error('控制面同步失败', e && e.message);
+    return false;
+  }
+}
+
 function newSrvCode() { return 'S' + crypto.randomBytes(4).toString('hex').toUpperCase(); }
 function newSrvToken(code) { return 'WEN-' + code + '-' + crypto.randomBytes(5).toString('hex'); }
 function publicSrv(rec, withToken) {
@@ -418,92 +454,25 @@ const httpServer = http.createServer(async (req, res) => {
   const accUrl = new URL(req.url, 'http://localhost');
   const accPath = accUrl.pathname.replace(/\/+$/, '');
 
-  // ==== 玩家购买的服务器（独立服务器，不属于默认两服） ====
-  async function srvAuth(uuid, api) {
-    if (!uuid || !api) return null;
-    const acc = await accountByUuid(uuid);
-    if (!acc || acc.api !== api) return null;
-    return acc;
-  }
-
-  // 购买一台新服务器：POST /api/srv/create { uuid, api, plan, name }
-  if (accPath === '/api/srv/create' && req.method === 'POST') {
-    const body = await readBody(req);
-    const acc = await srvAuth(String(body.uuid || ''), String(body.api || ''));
-    if (!acc) return json(res, 403, { ok: false, error: '登录凭证已失效，请重新登录' });
-    const plan = SERVER_PLANS[String(body.plan || '')];
-    if (!plan) return json(res, 400, { ok: false, error: '套餐不存在' });
-    const mine = Array.from(DYN_SERVERS.values()).filter(r => r.owner === acc.uuid);
-    if (mine.length >= 5) return json(res, 400, { ok: false, error: '每个账号最多开 5 台服务器' });
-    let code = newSrvCode();
-    while (DYN_SERVERS.has(code) || ROOMS[code]) code = newSrvCode();
-    const now = Date.now();
-    const name = String(body.name || '').trim().slice(0, 24) || (plan.name + ' · ' + acc.username);
-    const rec = {
-      code, name, owner: acc.uuid, ownerName: acc.username,
-      plan: plan.id, max: plan.max, mode: 'survival', difficulty: 'normal', desc: '',
-      token: newSrvToken(code), created: now, expires: now + plan.days * 86400000
-    };
-    DYN_SERVERS.set(code, rec);
-    buildDynRoom(rec);
-    await writeSrvRecord(rec);
-    console.log('[服务器] ' + acc.username + ' 开通 ' + name + '（' + code + '，' + plan.name + '）');
-    return json(res, 200, { ok: true, server: publicSrv(rec, true), plan: plan });
-  }
-
-  // 我购买的服务器：GET /api/srv/mine?uuid=&api=
-  if (accPath === '/api/srv/mine' && req.method === 'GET') {
-    const acc = await srvAuth(accUrl.searchParams.get('uuid') || '', accUrl.searchParams.get('api') || '');
-    if (!acc) return json(res, 403, { ok: false, error: '登录凭证已失效，请重新登录' });
-    const list = Array.from(DYN_SERVERS.values()).filter(r => r.owner === acc.uuid).map(r => publicSrv(r, true));
-    return json(res, 200, { ok: true, servers: list });
-  }
-
-  // 修改服务器配置：PUT /api/srv/config { uuid, api, code, name, desc, max, mode, difficulty }
-  if (accPath === '/api/srv/config' && req.method === 'PUT') {
-    const body = await readBody(req);
-    const acc = await srvAuth(String(body.uuid || ''), String(body.api || ''));
-    if (!acc) return json(res, 403, { ok: false, error: '登录凭证已失效，请重新登录' });
-    const rec = DYN_SERVERS.get(String(body.code || ''));
-    if (!rec) return json(res, 404, { ok: false, error: '服务器不存在' });
-    if (rec.owner !== acc.uuid) return json(res, 403, { ok: false, error: '这不是你的服务器' });
-    if (body.name != null) {
-      const name = String(body.name).trim().slice(0, 24);
-      if (name.length < 2) return json(res, 400, { ok: false, error: '服务器名称至少 2 个字符' });
-      rec.name = name;
+  // ==== 玩家服务器：由独立控制面后端处理，本服务只做转发 ====
+  const SRV_PATHS = ['/api/srv/create', '/api/srv/mine', '/api/srv/config', '/api/srv/list'];
+  if (SRV_PATHS.includes(accPath)) {
+    if (!HOSTING_URL) return json(res, 503, { ok: false, error: '服务器控制面未配置（HOSTING_URL）' });
+    try {
+      const body = (req.method === 'POST' || req.method === 'PUT') ? await readBody(req) : null;
+      const r = await fetch(HOSTING_URL + accPath + (accUrl.search || ''), {
+        method: req.method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      const text = await r.text();
+      res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(text);
+      if (r.ok && accPath === '/api/srv/config') await syncRegistry();
+      return;
+    } catch (e) {
+      return json(res, 502, { ok: false, error: '控制面不可达：' + (e && e.message) });
     }
-    if (body.desc != null) rec.desc = String(body.desc).trim().slice(0, 60);
-    if (body.max != null) {
-      const max = Math.floor(Number(body.max));
-      if (!Number.isFinite(max) || max < 5 || max > 100) return json(res, 400, { ok: false, error: '人数上限需要 5-100' });
-      rec.max = max;
-    }
-    if (body.mode != null) {
-      if (!['survival', 'creative', 'adventure', 'spectator'].includes(body.mode)) return json(res, 400, { ok: false, error: '游戏模式不合法' });
-      rec.mode = body.mode;
-    }
-    if (body.difficulty != null) {
-      if (!['peaceful', 'easy', 'normal', 'hard'].includes(body.difficulty)) return json(res, 400, { ok: false, error: '难度不合法' });
-      rec.difficulty = body.difficulty;
-    }
-    const room = DYN_ROOMS.get(rec.code);
-    if (room) {
-      room.name = rec.name;
-      room.max = rec.max;
-      room.config.mode = rec.mode;
-      room.config.difficulty = rec.difficulty;
-      room.config.desc = rec.desc;
-    }
-    await writeSrvRecord(rec);
-    return json(res, 200, { ok: true, server: publicSrv(rec, true) });
-  }
-
-  // 公开服务器列表（含玩家购买的服务器）：GET /api/srv/list
-  if (accPath === '/api/srv/list' && req.method === 'GET') {
-    const list = Array.from(DYN_SERVERS.values())
-      .sort((a, b) => (b.created || 0) - (a.created || 0))
-      .map(r => publicSrv(r, false));
-    return json(res, 200, { ok: true, servers: list });
   }
 
   // ==== 分区一：单人游戏（按登录账号读取）====
@@ -587,6 +556,14 @@ const httpServer = http.createServer(async (req, res) => {
     await appendIndex(email);
     console.log('[账号] 注册 ' + username + ' <' + email + '>');
     return json(res, 200, { ok: true, account: publicAcc(acc) });
+  }
+
+  // 登录校验（给服务器控制面后端用）：POST /api/acc/verify { uuid, api }
+  if (accPath === '/api/acc/verify' && req.method === 'POST') {
+    const body = await readBody(req);
+    const acc = await accountByUuid(String(body.uuid || ''));
+    if (!acc || !body.api || acc.api !== String(body.api)) return json(res, 403, { ok: false, error: '账号校验失败' });
+    return json(res, 200, { ok: true, account: { uuid: acc.uuid, username: acc.username, email: acc.email } });
   }
 
   // 登录：POST /api/acc/login { email, password }
@@ -734,7 +711,11 @@ wss.on('connection', (ws) => {
 
     switch (msg.type) {
       case 'joinServer': {
-        const room = ROOMS[msg.code] || DYN_ROOMS.get(msg.code);
+        let room = ROOMS[msg.code] || DYN_ROOMS.get(msg.code);
+        if (!room && HOSTING_URL) {
+          await syncRegistry();
+          room = DYN_ROOMS.get(msg.code);
+        }
         if (!room) { send(ws, { type: 'joinError', reason: '服务器不存在' }); return; }
         if (room.dyn && room.config && room.config.expires && Date.now() > room.config.expires) {
           send(ws, { type: 'joinError', reason: '该服务器已到期，请联系服主续费' }); return;
@@ -851,10 +832,14 @@ wss.on('connection', (ws) => {
 // 启动：先初始化持久层并恢复两个房间的已修改方块，再监听端口
 async function boot() {
   await Store.init();
-  // 恢复玩家购买的服务器：配置 + 多人分区里的方块存档
+  // 恢复玩家购买的服务器：优先从控制面同步，控制面未配置则读本地旧数据
+  if (HOSTING_URL) {
+    const okSync = await syncRegistry();
+    if (okSync) console.log('已从控制面同步玩家服务器 ' + DYN_SERVERS.size + ' 台');
+  }
   try {
     const codes = await readSrvIndex();
-    for (const code of codes) {
+    for (const code of (HOSTING_URL ? [] : codes)) {
       const rec = await readSrvRecord(code);
       if (!rec) continue;
       DYN_SERVERS.set(rec.code, rec);
