@@ -274,7 +274,8 @@ function publicAcc(a) {
   return {
     email: a.email, username: a.username, uuid: a.uuid, created: a.created,
     api: a.api, banned: !!a.banned, bannedAt: a.bannedAt || 0, bannedReason: a.bannedReason || '',
-    lastLogin: a.lastLogin || 0, logins: a.logins || 0, lastIp: a.lastIp || ''
+    lastLogin: a.lastLogin || 0, logins: a.logins || 0, lastIp: a.lastIp || '',
+    cape: a.cape || '', capeAt: a.capeAt || 0
   };
 }
 async function readAccount(email) {
@@ -311,6 +312,19 @@ function onlineByUuid(uuid) {
   });
   return online;
 }
+function sendCapeToUuid(uuid, cape) {
+  let pushed = 0;
+  allRooms().forEach(room => {
+    room.players.forEach(p => {
+      if (p.uuid && p.uuid === uuid) {
+        pushed++;
+        send(p.ws, { type: 'cape', cape: cape || '' });
+      }
+    });
+  });
+  return pushed;
+}
+
 function kickByUuid(uuid, reason) {
   let kicked = 0;
   allRooms().forEach(room => {
@@ -580,6 +594,7 @@ const httpServer = http.createServer(async (req, res) => {
       api: newApiKey(),
       created: Date.now(),
       banned: false, bannedAt: 0, bannedReason: '',
+      cape: '', capeAt: 0,
       lastLogin: Date.now(), logins: 1,
       lastIp: (req.socket && req.socket.remoteAddress) || ''
     };
@@ -627,6 +642,21 @@ const httpServer = http.createServer(async (req, res) => {
     }
     accounts.sort((a, b) => (b.created || 0) - (a.created || 0));
     return json(res, 200, { ok: true, accounts, store: Store.backend, total: accounts.length });
+  }
+
+  // 披风：POST /api/acc/cape { key, email, cape }（管理台发放，立即推给在线玩家）
+  if (accPath === '/api/acc/cape' && req.method === 'POST') {
+    const body = await readBody(req);
+    if (String(body.key || '') !== ADMIN_KEY) return json(res, 403, { ok: false, error: '管理密钥错误' });
+    const acc = await readAccount(String(body.email || ''));
+    if (!acc) return json(res, 404, { ok: false, error: '账号不存在' });
+    const cape = String(body.cape || '').trim().slice(0, 24);
+    acc.cape = cape;
+    acc.capeAt = cape ? Date.now() : 0;
+    await writeAccount(acc);
+    const pushed = sendCapeToUuid(acc.uuid, cape);
+    console.log('[账号] 披风 ' + acc.username + ' → ' + (cape || '（无）') + '，推送 ' + pushed + ' 个连接');
+    return json(res, 200, { ok: true, account: publicAcc(acc), pushed });
   }
 
   // 封禁 / 解封：POST /api/acc/ban { key, email, banned, reason }
