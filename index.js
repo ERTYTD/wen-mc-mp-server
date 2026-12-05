@@ -155,9 +155,52 @@ const ALLOWED_SAVE_PREFIX = /^(single|room):[A-Za-z0-9_\-一-龥]{1,32}$/;
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Server-Token');
 }
 
+
+// ===== 存储分区（Partition） =====
+//  sp/  单人游戏分区：按登录账号 UUID 存取，读写都要账号 api key 校验
+//  mp/  多人游戏分区：每个服务器一个凭证，文件名里带同一凭证的存档才允许该服务器读取
+const PART_SP = 'sp/';
+const PART_MP = 'mp/';
+
+// 两个固定服务器的凭证（可用环境变量覆盖；凭证同时写进多人分区文件名）
+const SRV_TOKENS = {
+  WORLD1: process.env.SRV_TOKEN_WORLD1 || 'WEN-W1-9d2f4c7a1b6e',
+  WORLD2: process.env.SRV_TOKEN_WORLD2 || 'WEN-W2-4b8e6d50a3c7'
+};
+const MP_INDEX = 'mp:index';   // 多人分区文件名索引（KV 里没有遍历能力，单独存一份列表）
+
+function mpFileName(token, tail) {
+  return String(token) + '_' + String(tail || 'world.json').replace(/^_+/, '');
+}
+
+async function mpReadIndex() {
+  const raw = await Store.get(MP_INDEX);
+  if (!raw) return [];
+  try { const a = JSON.parse(raw); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+async function mpAddIndex(name) {
+  const list = await mpReadIndex();
+  if (!list.includes(name)) { list.push(name); await Store.put(MP_INDEX, JSON.stringify(list)); }
+}
+async function mpListNames() {
+  const list = await mpReadIndex();
+  return list.filter(n => typeof n === 'string' && n);
+}
+function srvList() {
+  const out = [];
+  Object.values(ROOMS).forEach(r => out.push({ code: r.code, name: r.name, token: r.token || '', partition: PART_MP }));
+  Object.keys(SRV_TOKENS).forEach(code => {
+    if (!ROOMS[code]) out.push({ code, name: code, token: SRV_TOKENS[code], partition: PART_MP });
+  });
+  return out;
+}
+function srvTokenValid(token) {
+  if (!token) return false;
+  return Object.values(SRV_TOKENS).some(t => t === token);
+}
 
 // ===== 账号系统 =====
 const ADMIN_KEY = process.env.ADMIN_KEY || 'TNT123098';
@@ -184,6 +227,15 @@ async function readAccount(email) {
 }
 async function writeAccount(acc) {
   await Store.put(accKeyOf(acc.email), JSON.stringify(acc));
+}
+async function accountByUuid(uuid) {
+  if (!uuid) return null;
+  const list = await readIndex();
+  for (const email of list) {
+    const a = await readAccount(email);
+    if (a && a.uuid === uuid) return a;
+  }
+  return null;
 }
 async function readIndex() {
   const raw = await Store.get(ACC_INDEX);
@@ -232,8 +284,15 @@ const httpServer = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
   if (req.url === '/health') {
+    let mpFiles = 0;
+    try { mpFiles = (await mpListNames()).length; } catch (e) {}
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, store: Store.backend, rooms: Object.fromEntries(Object.values(ROOMS).map(r => [r.code, { name: r.name, players: r.players.size, max: r.max }])) }));
+    res.end(JSON.stringify({
+      ok: true, store: Store.backend,
+      partitions: { singlePlayer: PART_SP, multiplayer: PART_MP },
+      mpFiles,
+      rooms: Object.fromEntries(Object.values(ROOMS).map(r => [r.code, { name: r.name, players: r.players.size, max: r.max, token: r.token || '' }]))
+    }));
     return;
   }
 
@@ -301,6 +360,63 @@ const httpServer = http.createServer(async (req, res) => {
   // ---- 账号系统 REST ----
   const accUrl = new URL(req.url, 'http://localhost');
   const accPath = accUrl.pathname.replace(/\/+$/, '');
+
+  // ==== 分区一：单人游戏（按登录账号读取）====
+  if (accPath === '/api/sp/load' || accPath === '/api/sp/save') {
+    const uuid = String(accUrl.searchParams.get('uuid') || '').trim();
+    const api = String(accUrl.searchParams.get('api') || '').trim();
+    if (!uuid) return json(res, 400, { ok: false, error: '缺少 uuid' });
+    const acc = await accountByUuid(uuid);
+    if (!acc) return json(res, 404, { ok: false, error: '账号不存在，请先登录' });
+    if (!api || api !== acc.api) return json(res, 403, { ok: false, error: '登录凭证已失效，请重新登录' });
+    const key = PART_SP + acc.uuid;
+    if (req.method === 'GET') {
+      try {
+        const raw = await Store.get(key);
+        return json(res, 200, { ok: true, partition: 'single-player', data: raw ? JSON.parse(raw) : null });
+      } catch (e) { return json(res, 500, { ok: false, error: e && e.message }); }
+    }
+    if (req.method === 'PUT') {
+      const body = await readBody(req, 4e6);
+      await Store.put(key, JSON.stringify(body && body.data !== undefined ? body.data : null));
+      return json(res, 200, { ok: true, partition: 'single-player' });
+    }
+    return json(res, 405, { ok: false, error: 'method not allowed' });
+  }
+
+  // ==== 分区二：多人游戏（服务器凭证隔离）====
+  // 凭证可走 ?token= 或请求头 X-Server-Token；文件名必须含同一凭证才可读
+  const srvToken = String(accUrl.searchParams.get('token') || req.headers['x-server-token'] || '').trim();
+  if (accPath === '/api/mp/servers' && req.method === 'GET') {
+    if (accUrl.searchParams.get('key') !== ADMIN_KEY) return json(res, 403, { ok: false, error: '管理密钥错误' });
+    return json(res, 200, { ok: true, partition: 'multiplayer', servers: srvList() });
+  }
+  if (accPath === '/api/mp/files' && req.method === 'GET') {
+    if (!srvTokenValid(srvToken)) return json(res, 403, { ok: false, error: '服务器凭证无效' });
+    const all = await mpListNames();
+    const names = all.filter(n => n.indexOf(srvToken) === 0 || n.indexOf(srvToken) >= 0);
+    return json(res, 200, { ok: true, partition: 'multiplayer', token: srvToken, files: names });
+  }
+  if (accPath === '/api/mp/file') {
+    if (!srvTokenValid(srvToken)) return json(res, 403, { ok: false, error: '服务器凭证无效' });
+    let name = String(accUrl.searchParams.get('name') || '').trim();
+    if (!name) return json(res, 400, { ok: false, error: '缺少文件名' });
+    if (req.method === 'GET') {
+      if (name.indexOf(srvToken) < 0) return json(res, 403, { ok: false, error: '文件名与服务器凭证不匹配' });
+      const raw = await Store.get(PART_MP + name);
+      if (!raw) return json(res, 404, { ok: false, error: '文件不存在' });
+      return json(res, 200, { ok: true, partition: 'multiplayer', name, data: raw });
+    }
+    if (req.method === 'PUT') {
+      if (name.indexOf(srvToken) < 0) name = mpFileName(srvToken, name);
+      if (!/^[A-Za-z0-9_\-.\u4e00-\u9fa5]{1,120}$/.test(name)) return json(res, 400, { ok: false, error: '文件名不合法' });
+      const body = await readBody(req, 4e6);
+      await Store.put(PART_MP + name, JSON.stringify(body && body.data !== undefined ? body.data : null));
+      await mpAddIndex(name);
+      return json(res, 200, { ok: true, partition: 'multiplayer', name });
+    }
+    return json(res, 405, { ok: false, error: 'method not allowed' });
+  }
 
   // 注册：POST /api/acc/register { email, password, username }
   if (accPath === '/api/acc/register' && req.method === 'POST') {
@@ -424,6 +540,15 @@ function roomInfo(room) {
   return { code: room.code, name: room.name, players: room.players.size, max: room.max };
 }
 
+// 房间方块存档写进多人分区：mp/<服务器凭证>_world.json
+function scheduleRoomSave(room) {
+  const token = room.token || SRV_TOKENS[room.code];
+  if (!token) return;
+  const name = mpFileName(token, 'world.json');
+  Store.scheduleSave(PART_MP + name, () => Array.from(room.blocks.entries()));
+  mpAddIndex(name).catch(e => console.error('多人分区索引写入失败', e && e.message));
+}
+
 function broadcast(room, msg, exceptId) {
   const data = JSON.stringify(msg);
   room.players.forEach((p, id) => {
@@ -532,7 +657,7 @@ wss.on('connection', (ws) => {
         if (!room) return;
         const key = [Math.floor(msg.x), Math.floor(msg.y), Math.floor(msg.z)].join(',');
         room.blocks.set(key, 0); // 0 = AIR
-        Store.scheduleSave('room:' + room.code, () => Array.from(room.blocks.entries()));
+        scheduleRoomSave(room);
         broadcast(room, { type: 'blockBroken', x: Math.floor(msg.x), y: Math.floor(msg.y), z: Math.floor(msg.z) });
         break;
       }
@@ -544,7 +669,7 @@ wss.on('connection', (ws) => {
         const blockType = Number(msg.blockType);
         if (!Number.isFinite(blockType)) return;
         room.blocks.set([x, y, z].join(','), blockType);
-        Store.scheduleSave('room:' + room.code, () => Array.from(room.blocks.entries()));
+        scheduleRoomSave(room);
         broadcast(room, { type: 'blockPlaced', x, y, z, blockType });
         break;
       }
@@ -578,12 +703,15 @@ wss.on('connection', (ws) => {
 async function boot() {
   await Store.init();
   for (const room of Object.values(ROOMS)) {
+    room.token = SRV_TOKENS[room.code] || room.token || '';
     try {
-      const raw = await Store.get('room:' + room.code);
+      let raw = room.token ? await Store.get(PART_MP + mpFileName(room.token, 'world.json')) : null;
+      if (!raw) raw = await Store.get('room:' + room.code);   // 兼容旧分区
       if (raw) {
         const entries = JSON.parse(raw);
         if (Array.isArray(entries)) entries.forEach(([k, v]) => room.blocks.set(k, v));
-        console.log(`[${room.code}] 恢复存档方块 ${room.blocks.size} 个`);
+        if (room.token) await mpAddIndex(mpFileName(room.token, 'world.json'));
+        console.log(`[${room.code}] 恢复存档方块 ${room.blocks.size} 个（凭证 ${room.token}）`);
       }
     } catch (e) { console.error(`[${room.code}] 存档加载失败`, e && e.message); }
   }
