@@ -989,6 +989,22 @@ const httpServer = http.createServer(async (req, res) => {
     })) });
   }
 
+  if (accPath === '/api/admin/bugs' && req.method === 'GET') {
+    const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
+    if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+    const arr = (await bugAll()).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const counts = {};
+    BUG_STATUS.forEach(x => counts[x] = 0);
+    arr.forEach(b => { if (counts[b.status] !== undefined) counts[b.status] += 1; });
+    return json(res, 200, { ok: true, total: arr.length, counts, bugs: arr.map(b => ({
+      id: b.id, title: b.title, module: b.module, status: b.status, severity: b.severity,
+      votes: b.votes || 0, reporter: b.reporter, createdAt: b.createdAt, updatedAt: b.updatedAt,
+      version: b.version, device: b.device, browser: b.browser,
+      comments: (b.comments || []).length,
+      attachments: (b.attachments || []).map(a => ({ kind: a.kind || 'image', name: a.name, url: a.url || '' }))
+    })) });
+  }
+
   if (accPath === '/api/bugs' && req.method === 'POST') {
     const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
     if (!bugRateOk(ip)) return json(res, 429, { ok: false, error: '提交太频繁，请稍后再试' });
