@@ -472,15 +472,16 @@ body.force-portrait .rotate-prompt { display: flex; }
 
 @media (max-width: 768px) {
   .logo-container img { width: 230px; }
-  #menu-screen { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 26px; padding: 70px 12px 30px; }
-  .button-container { position: static; transform: none; width: 46%; max-width: 330px; gap: 10px; }
-  .mc-button { font-size: 14px; padding: 10px 16px; }
-  .bottom-row { position: static; transform: none; flex-direction: column; gap: 10px; width: 38%; max-width: 230px; align-items: center; }
-  .bottom-row .mc-button { min-width: 170px; width: 100%; }
+  /* 手机横屏：左侧按钮列收窄、右侧人物面板贴到屏幕最右边，中间不再留多余细条 */
+  #menu-screen { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 0; padding: 58px 14px 26px 100px; }
+  .button-container { position: static; transform: none; width: 40%; max-width: 300px; gap: 8px; align-items: stretch; }
+  .mc-button { font-size: 13px; padding: 9px 12px; width: 100%; }
+  .bottom-row { position: static; transform: none; flex-direction: column; gap: 8px; width: 30%; max-width: 220px; align-items: center; margin-left: auto; margin-right: 0; }
+  .bottom-row .mc-button { min-width: 0; width: 100%; font-size: 14px; padding: 10px 8px; }
   .m-only { display: flex !important; }
   .hide-on-mobile { display: none !important; }
-  #menu-preview { display: flex; width: 120px; height: 150px; }
-  .small-btn { min-width: 170px; }
+  #menu-preview { display: flex; width: 126px; height: 166px; }
+  .small-btn { width: 68%; min-width: 0; font-size: 12px; padding: 7px 10px; align-self: flex-start; }
   .splash-text { display: none; }
   .controls-hint { display: none; }
   .hotbar-slot { width: 36px; height: 36px; }
@@ -1561,7 +1562,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120609;
+const APP_BUILD = 2026120610;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
