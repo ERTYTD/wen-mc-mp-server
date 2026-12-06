@@ -1686,7 +1686,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120635;
+const APP_BUILD = 2026120636;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2141,7 +2141,7 @@ function applyShaderMod() {
   scene.children.forEach(obj => {
     if (obj.isAmbientLight) { obj.color.setHex(0xc9a6ff); obj.intensity = 1.8; }
   });
-  if (scene.fog) { scene.fog.near = RENDER_DIST * 0.95; scene.fog.far = RENDER_DIST * 1.9; }
+  if (scene.fog) { scene.fog.near = 90; scene.fog.far = 230; }
 }
 
 
@@ -4527,9 +4527,9 @@ function applyGraphicsSettings() {
   }
   // 体积雾：灵动视效更浓、更近，光线追踪略淡但更远
   if (scene && scene.fog) {
-    if (gfxDV)      { scene.fog.near = RENDER_DIST * 0.8;  scene.fog.far = RENDER_DIST * 1.55; }
-    else if (gfxRT) { scene.fog.near = RENDER_DIST * 0.9;  scene.fog.far = RENDER_DIST * 1.75; }
-    else            { scene.fog.near = RENDER_DIST * 0.95; scene.fog.far = RENDER_DIST * 1.9; }
+    if (gfxDV)      { scene.fog.near = 70;  scene.fog.far = 170; }
+    else if (gfxRT) { scene.fog.near = 80;  scene.fog.far = 200; }
+    else            { scene.fog.near = 90;  scene.fog.far = 230; }
   }
   // 材质模式变了就重建材质与世界网格（受光 / 无光两套）
   try {
@@ -4686,7 +4686,7 @@ function initGame() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87ceeb);
   // 雾只在渲染边缘轻微淡出，保证中远景可见
-  scene.fog = new THREE.Fog(0x87ceeb, RENDER_DIST * 0.95, RENDER_DIST * 1.9);
+  scene.fog = new THREE.Fog(0x87ceeb, 90, 230);
   
   camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 500);
   
@@ -7917,8 +7917,10 @@ function rebuildWorldMesh(only) {
 
   const px = Math.floor(player.x);
   const pz = Math.floor(player.z);
-  let minX = px - RENDER_DIST, maxX = px + RENDER_DIST;
-  let minZ = pz - RENDER_DIST, maxZ = pz + RENDER_DIST;
+  // 世界只有 128×128，一次性把整张地图的网格全部建好，之后不会再出现任何空洞
+  const WORLD_MESH_R = 80;
+  let minX = -WORLD_MESH_R, maxX = WORLD_MESH_R;
+  let minZ = -WORLD_MESH_R, maxZ = WORLD_MESH_R;
   if (only) {
     // 区块左右扩展一格：相邻区块边界上的面会因为这块方块变化而改变
     minX = only.cx * CHUNK_SIZE; maxX = minX + CHUNK_SIZE - 1;
@@ -8118,14 +8120,19 @@ function shouldRebuild() {
 // 玩家跨区块时只增删边缘区块，绝不整片重建
 function updateChunkWindow() {
   const px = Math.floor(player.x), pz = Math.floor(player.z);
-  const cx0 = Math.floor((px - RENDER_DIST) / CHUNK_SIZE);
-  const cx1 = Math.floor((px + RENDER_DIST) / CHUNK_SIZE);
-  const cz0 = Math.floor((pz - RENDER_DIST) / CHUNK_SIZE);
-  const cz1 = Math.floor((pz + RENDER_DIST) / CHUNK_SIZE);
+  // 整张地图都保留：世界只有 128×128，缺哪块补哪块，永远不释放
+  const buildR = 80;
+  const keepR  = 96;
+  const cx0 = Math.floor((px - buildR) / CHUNK_SIZE);
+  const cx1 = Math.floor((px + buildR) / CHUNK_SIZE);
+  const cz0 = Math.floor((pz - buildR) / CHUNK_SIZE);
+  const cz1 = Math.floor((pz + buildR) / CHUNK_SIZE);
   const needed = new Set();
+  for (let cx = Math.floor((px - keepR) / CHUNK_SIZE); cx <= Math.floor((px + keepR) / CHUNK_SIZE); cx++)
+    for (let cz = Math.floor((pz - keepR) / CHUNK_SIZE); cz <= Math.floor((pz + keepR) / CHUNK_SIZE); cz++)
+      needed.add(chunkKeyOf(cx, cz));
   for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
     const k = chunkKeyOf(cx, cz);
-    needed.add(k);
     if (!chunkGroupMap.has(k)) queueChunk(cx, cz);
   }
   chunkGroupMap.forEach((g, k) => {
@@ -8153,18 +8160,28 @@ function markAllChunksDirty() {
 // 每帧按时间预算处理脏区块，保证帧率稳定
 function processDirtyChunks(budgetMs) {
   if (!worldGroup || gameState !== 'playing') return 0;
+  if (!dirtyQueue.length) return 0;
   const t0 = performance.now();
   const px = Math.floor(player.x), pz = Math.floor(player.z);
+  // 先按距离排序：身边的区块先建，远处的慢慢补，走动/飞行时不会出现空洞
+  dirtyQueue.sort((a, b) => {
+    const ax = a[0] * CHUNK_SIZE + 8 - px, az = a[1] * CHUNK_SIZE + 8 - pz;
+    const bx = b[0] * CHUNK_SIZE + 8 - px, bz = b[1] * CHUNK_SIZE + 8 - pz;
+    return (ax * ax + az * az) - (bx * bx + bz * bz);
+  });
+  const KEEP = RENDER_DIST + CHUNK_SIZE * 3;
   let built = 0;
   while (dirtyQueue.length) {
     const [cx, cz] = dirtyQueue.shift();
     const k = chunkKeyOf(cx, cz);
-    if (dirtyChunks.has(k)) dirtyChunks.delete(k);
-    if (Math.abs((cx * CHUNK_SIZE + CHUNK_SIZE / 2) - px) > RENDER_DIST + CHUNK_SIZE * 2) continue;
-    if (Math.abs((cz * CHUNK_SIZE + CHUNK_SIZE / 2) - pz) > RENDER_DIST + CHUNK_SIZE * 2) continue;
+    const mx = cx * CHUNK_SIZE + 8, mz = cz * CHUNK_SIZE + 8;
+    const dist = Math.max(Math.abs(mx - px), Math.abs(mz - pz));
+    dirtyChunks.delete(k);
+    if (dist > KEEP) continue;                       // 超出保留范围，等走近时 updateChunkWindow 会重新入队
     try { rebuildWorldMesh({ cx, cz }); } catch (e) { console.error('chunk rebuild failed', e); }
     built++;
-    if (built >= 1 && performance.now() - t0 > budgetMs) break;
+    if (built >= 3) break;                           // 一帧最多补 3 块，避免卡顿
+    if (dist > 40 && performance.now() - t0 > budgetMs) break;  // 40 格内无条件补完，远处按时间预算
   }
   return built;
 }
@@ -8751,12 +8768,12 @@ function gameLoop() {
         lastSandTime = now;
       }
       // 玩家跨区块：只补建边缘区块 / 释放远处区块
-      if (now - lastMeshTime > 200) {
+      if (now - lastMeshTime > 150) {
         updateChunkWindow();
         lastMeshTime = now;
       }
       // 增量重建：每帧最多花 6ms，挖/放方块立刻生效且不卡顿
-      processDirtyChunks(6);
+      processDirtyChunks(10);
       // 定期同步位置到服务器
       if (now - lastPosSync > 100) {
         sendToServer({
