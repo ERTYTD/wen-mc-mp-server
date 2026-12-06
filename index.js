@@ -906,6 +906,24 @@ wss.on('connection', (ws) => {
         break;
       }
 
+      case 'sound': {
+        const room = ws._room;
+        const p = room && room.players.get(ws._playerId);
+        if (!p) return;
+        const pre = (msg.pre === 'dig' || msg.pre === 'step') ? msg.pre : null;
+        if (!pre) return;
+        const mat = String(msg.mat || '').toLowerCase().replace(/[^a-z_]/g, '').slice(0, 16);
+        if (!mat) return;
+        const x = Number(msg.x), y = Number(msg.y), z = Number(msg.z);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+        // 频率限制：每人每秒最多 20 条音效
+        const now = Date.now();
+        if (!p._sndTs || now - p._sndTs > 1000) { p._sndTs = now; p._sndCount = 0; }
+        if (++p._sndCount > 20) return;
+        broadcast(room, { type: 'sound', id: p.id, name: p.name, pre, mat, x, y, z }, p.id);
+        break;
+      }
+
       case 'emote': {
         const room = ws._room;
         const p = room && room.players.get(ws._playerId);

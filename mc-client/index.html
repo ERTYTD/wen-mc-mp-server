@@ -1515,7 +1515,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120516;
+const APP_BUILD = 2026120601;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2973,6 +2973,7 @@ function initAudio() {
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     loadAllSounds();
+    syncMusicWithState();
   } catch (e) { audioCtx = null; }
 }
 
@@ -3006,7 +3007,31 @@ function hardnessOf(type) {
 function breakSeconds(type) { return hardnessOf(type) * 1.5; }
 
 // 播放方块音效：dig = 破坏/挖掘，step = 放置/脚步/落地
-function playBlockSound(pre, mat, vol = 0.5, pitchSpread = 0.28) {
+// 把自己的动作音效上报给房间内其他人（服务器只转发给别的玩家）
+let lastSndSync = 0;
+function sendSoundEvent(pre, mat) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  if (gameState !== 'playing') return;
+  const now = performance.now();
+  if (now - lastSndSync < 60) return;
+  lastSndSync = now;
+  sendToServer({ type: 'sound', pre: pre, mat: mat, x: player.x, y: player.y + 1.62, z: player.z });
+}
+
+// 播放其他玩家在 (x,y,z) 处的动作音效：只有 20 格内能听到，越远越轻
+function playSoundAtOthers(pre, mat, x, y, z) {
+  if (soundMuted) return;
+  const dx = x - player.x, dy = y - (player.y + 1.62), dz = z - player.z;
+  const d2 = dx * dx + dy * dy + dz * dz;
+  if (d2 > 400) return;
+  const d = Math.sqrt(d2);
+  const k = Math.max(0, 1 - d / 20);
+  const vol = (pre === 'dig' ? 0.85 : 0.6) * (0.25 + 0.75 * k * k);
+  playBlockSound(pre, mat, Math.max(0.08, vol), 0.3, true);
+}
+
+function playBlockSound(pre, mat, vol = 0.5, pitchSpread = 0.28, noSync = false) {
+  if (!noSync && (pre === 'dig' || pre === 'step')) sendSoundEvent(pre, mat);
   if (soundMuted) return;
   if (!audioCtx || audioCtx.state !== 'running') return;
   const list = soundBuf[pre + '_' + mat];
@@ -3037,6 +3062,70 @@ function playUiClick() {
   src.connect(gain);
   gain.connect(audioCtx.destination);
   src.start(0);
+}
+
+// ===== 背景音乐：随机播放，播完打标签，全部播完再清空重来 =====
+const MENU_MUSIC = ['assets/sound/menu/menu1.ogg', 'assets/sound/menu/menu2.ogg',
+                    'assets/sound/menu/menu3.ogg', 'assets/sound/menu/menu4.ogg'];
+const GAME_MUSIC_BASE = 'https://raw.githubusercontent.com/ERTYTD/wen-mc-mp-server/main/music/game/';
+const GAME_MUSIC = [
+  'an_ordinary_day.ogg','calm1.ogg','calm2.ogg','calm3.ogg','comforting_memories.ogg',
+  'floating_dream.ogg','hal1.ogg','hal2.ogg','hal3.ogg','hal4.ogg','infinite_amethyst.ogg',
+  'left_to_bloom.ogg','nuance1.ogg','nuance2.ogg','one_more_day.ogg','piano1.ogg','piano2.ogg',
+  'piano3.ogg','stand_tall.ogg','wending.ogg',
+  'creative/creative1.ogg','creative/creative2.ogg','creative/creative3.ogg',
+  'creative/creative4.ogg','creative/creative5.ogg','creative/creative6.ogg',
+  'nether/nether1.ogg','nether/nether2.ogg','nether/nether3.ogg','nether/nether4.ogg',
+  'nether/crimson_forest/chrysopoeia.ogg','nether/nether_wastes/rubedo.ogg',
+  'nether/soulsand_valley/so_below.ogg',
+  'water/axolotl.ogg','water/dragon_fish.ogg','water/shuniji.ogg',
+  'end/end.ogg','end/boss.ogg','end/credits.ogg'
+];
+
+// 一套「随机不重复」播放器：播完一首即标记已播，全部播完清空重来
+function makeMusicRotation(list, getUrl, volume) {
+  const played = new Set();
+  let el = null, alive = false;
+  function pick() {
+    const rest = list.filter(t => !played.has(t));
+    if (!rest.length) played.clear();
+    const pool = rest.length ? rest : list;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  function stop() {
+    alive = false;
+    if (el) { el.onended = null; try { el.pause(); } catch (e) {} el.src = ''; el = null; }
+  }
+  function spin() {
+    if (!alive) return;
+    const track = pick();
+    played.add(track);
+    const a = new Audio(getUrl(track));
+    a.volume = volume;
+    a.loop = false;
+    a.preload = 'auto';
+    el = a;
+    a.onended = function () { if (!alive) return; el = null; spin(); };
+    a.onerror = function () {
+      if (!alive) return;
+      el = null;
+      setTimeout(function () { if (alive) spin(); }, 1200);
+    };
+    a.play().catch(function () { /* 自动播放被拦截时等下一次交互 */ });
+  }
+  return {
+    start: function () { if (alive) return; alive = true; spin(); },
+    stop: stop,
+    get running() { return alive; }
+  };
+}
+
+const menuMusic = makeMusicRotation(MENU_MUSIC, t => t, 0.55);
+const gameMusic = makeMusicRotation(GAME_MUSIC, t => GAME_MUSIC_BASE + t, 0.5);
+
+function syncMusicWithState() {
+  if (gameState === 'menu') { gameMusic.stop(); if (audioCtx) menuMusic.start(); }
+  else { menuMusic.stop(); if (audioCtx) gameMusic.start(); }
 }
 
 // ===== 唱片机：装入唱片并按文件名播放对应音乐 =====
@@ -4938,6 +5027,16 @@ function handleServerMessage(msg) {
       setBlock(msg.x, msg.y, msg.z, msg.blockType);
       break;
     }
+    case 'sound': {
+      // 其他玩家挖/放方块、走路、触发事件的音效，20 格内可听
+      if (msg.id === myPlayerId) break;
+      playSoundAtOthers(msg.pre, msg.mat, msg.x, msg.y, msg.z);
+      break;
+    }
+    case 'blockEffect': {
+      // 远处方块变化时的粒子（可选增强）
+      break;
+    }
     case 'chat':
       // 自己发的消息本地已经显示过一次，服务器回显时跳过，避免出现两条
       if (consumeLocalChatEcho(msg.name, msg.message)) break;
@@ -5479,6 +5578,7 @@ function joinServer(idx) {
           document.getElementById('game-canvas').requestPointerLock();
         }
         gameState = 'playing';
+        if (typeof syncMusicWithState === 'function') syncMusicWithState();
         if (typeof applyGraphicsSettings === 'function') applyGraphicsSettings();
         // 按创建菜单里选的模式/难度生效
         if (typeof setGamemode === 'function') setGamemode(gamemode);
@@ -7604,6 +7704,7 @@ async function confirmPlayerName() {
         }
 
         gameState = 'playing';
+        if (typeof syncMusicWithState === 'function') syncMusicWithState();
         if (typeof applyGraphicsSettings === 'function') applyGraphicsSettings();
       }, 300);
     }, 100);
@@ -7627,6 +7728,7 @@ function resumeGame() {
 function exitToMenu() {
   uploadSingleSave();
   gameState = 'menu';
+  if (typeof syncMusicWithState === 'function') syncMusicWithState();
   leaveServer();
   exitImmersive();
   if (!isTouchDevice) document.exitPointerLock();
