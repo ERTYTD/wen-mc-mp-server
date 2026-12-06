@@ -769,6 +769,12 @@ body.force-portrait .rotate-prompt { display: flex; }
 .ml-load:hover { filter: brightness(1.15); }
 .ml-load.on { background-image: url('assets/ui/btn-pressed.png'); color: #55ff55; }
 .ml-empty { color: #b9b9b9; font-size: 16px; text-align: center; padding: 40px 0; }
+.ml-ver { font-size: 12px; color: #9fd39f; }
+.ml-thumb-mod { display: flex; align-items: center; justify-content: center; color: #ffd75e; font-size: 14px; background: #2a2a2a; }
+.ml-del { filter: saturate(0.6); }
+.ml-sect { color: #ffd75e; font-size: 16px; margin: 4px 2px 0; text-shadow: 2px 2px 0 rgba(0,0,0,0.6); }
+.wenmod-bar { display: flex; align-items: center; gap: 10px; margin: 10px 16px 0; flex-wrap: wrap; }
+.wenmod-tip { color: #b9b9b9; font-size: 13px; }
 @media (max-width: 620px) {
   .wc-title { font-size: 24px; }
   .wc-label { width: 100%; }
@@ -1496,6 +1502,10 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
     <div class="market-mods">
       <div class="market-section-title">模组</div>
       <div class="mod-grid" id="mod-grid"></div>
+      <div class="wenmod-bar">
+        <button class="ml-load" onclick="pickWenMod()">＋ 导入自制模组</button>
+        <span class="wenmod-tip">.wenmod 由「WEN 模组制作器」导出，可直接加载方块与纹理</span>
+      </div>
     </div>
   </div>
 </div>
@@ -1544,7 +1554,10 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
     </div>
     <div class="wc-group">
       <div class="wc-label">模组</div>
-      <button class="mc-button wc-modbtn" id="wc-mod-btn" onclick="openModList()">模组列表 <span id="wc-mod-count">（已加载 0）</span></button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+        <button class="mc-button wc-modbtn" id="wc-mod-btn" onclick="openModList()">模组列表 <span id="wc-mod-count">（已加载 0）</span></button>
+        <button class="mc-button wc-modbtn" onclick="pickWenMod()">＋ 导入自制模组</button>
+      </div>
     </div>
     <div class="wc-actions">
       <button class="mc-button" onclick="createWorldFromMenu()">创建世界</button>
@@ -1557,9 +1570,15 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <div id="mod-list-screen">
   <div class="ml-nav">
     <button class="market-back" onclick="closeModList()">◀ 返回</button>
-    <div class="ml-note">按购买时间从新到旧排序 · 右侧为加载开关</div>
+    <div class="ml-note">自制模组（.wenmod）可直接导入 · 商城模组按购买时间排序</div>
+    <button class="ml-load" style="margin-left:auto" onclick="pickWenMod()">＋ 导入模组</button>
   </div>
-  <div class="ml-body" id="ml-list"></div>
+  <div class="ml-body">
+    <div class="ml-sect">自制模组</div>
+    <div id="ml-custom"></div>
+    <div class="ml-sect">商城模组</div>
+    <div id="ml-list"></div>
+  </div>
 </div>
 
 <!-- 账户 / 登录 -->
@@ -1593,7 +1612,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120615;
+const APP_BUILD = 2026120616;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -1978,7 +1997,6 @@ function ownedModsSorted() {
     .sort((a, b) => (marketOwnedAt[b.id] || 0) - (marketOwnedAt[a.id] || 0));
 }
 function openModList() {
-  if (!accRequireLogin('模组列表')) return;
   loadMarketState();
   renderModList();
   document.getElementById('mod-list-screen').classList.add('active');
@@ -1988,6 +2006,7 @@ function closeModList() {
   updateWorldCreateUI();
 }
 function renderModList() {
+  if (typeof renderCustomMods === 'function') renderCustomMods();
   const list = document.getElementById('ml-list');
   if (!list) return;
   const mods = ownedModsSorted();
@@ -2887,7 +2906,7 @@ function makeGodRayTexture() {
 // 加载真实贴图；加载完成前用纯色占位，避免发黑或报错
 function loadBlockTexture(name, onReady) {
   if (textureCache[name]) return textureCache[name];
-  const tex = configTex(textureLoader.load('assets/block/' + name + '.png', t => {
+  const tex = configTex(textureLoader.load(blockTexUrl(name), t => {
     configTex(t);
     textureCache[name] = t;
     if (onReady) onReady(t);
@@ -2896,6 +2915,12 @@ function loadBlockTexture(name, onReady) {
   return tex;
 }
 const materialCache = {};
+// ===== 自制模组纹理表：纹理名 -> data URL（覆盖原版或模组新增）=====
+const MOD_TEX = Object.create(null);
+function blockTexUrl(name) {
+  const u = MOD_TEX[name];
+  return u || ('assets/block/' + name + '.png');
+}
 function getBlockMaterial(t, group) {
   const lit = gfxLit();
   const key = t + '_' + group + (lit ? '_lit' : '_flat');
@@ -2934,7 +2959,7 @@ function getBlockMaterial(t, group) {
   if (def.trans) { mat.transparent = true; mat.alphaTest = 0.4; }
 
   // 贴图加载完成后挂上去
-  textureLoader.load('assets/block/' + texName + '.png', tex => {
+  textureLoader.load(blockTexUrl(texName), tex => {
     configTex(tex);
     mat.map = tex;
     if (def.water) {
@@ -2961,7 +2986,7 @@ function blockIconStyle(type) {
   if (isDiscItem(type)) return discIconStyle(type);
   const def = BLOCKS[type];
   if (!def) return '';
-  return `background-image:url('assets/block/${def.side}.png');background-size:cover;background-position:center;image-rendering:pixelated;background-color:${def.c};`;
+  return `background-image:url('${blockTexUrl(def.side)}');background-size:cover;background-position:center;image-rendering:pixelated;background-color:${def.c};`;
 }
 
 // ===== 音乐唱片（物品，不是方块；type 为 "disc:<key>"）=====
@@ -3122,6 +3147,216 @@ function hardnessOf(type) {
   if (d.water) return Infinity;
   if (d.snowLevel) return 0.1;
   return HARDNESS[type] !== undefined ? HARDNESS[type] : 1.5;
+}
+
+// ===== 自制模组（.wenmod v1）：方块注册 / 纹理替换 / 加载卸载 =====
+const WENMOD_LS = 'wen_custom_wenmods_v1';
+const CUSTOM_MODS = [];
+const MOD_BLOCK_ID_BASE = 300;
+
+function modSlug(id) { return String(id || 'mod').toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 32) || 'mod'; }
+function modTexName(modId, key, face) { return 'wmod_' + modSlug(modId) + '_' + modSlug(key) + (face === 'top' ? '_t' : ''); }
+
+function loadCustomMods() {
+  CUSTOM_MODS.length = 0;
+  try {
+    const raw = JSON.parse(localStorage.getItem(WENMOD_LS) || '[]');
+    if (Array.isArray(raw)) raw.forEach(m => { if (m && m.id) CUSTOM_MODS.push(m); });
+  } catch (e) { console.warn('自制模组读取失败', e); }
+  return CUSTOM_MODS;
+}
+function saveCustomMods() {
+  try { localStorage.setItem(WENMOD_LS, JSON.stringify(CUSTOM_MODS)); return true; }
+  catch (e) { console.warn('自制模组保存失败', e); showToast('模组太大，浏览器存档空间不足'); return false; }
+}
+function shapeBoxes(shape) {
+  if (shape === 'slab') return [[0,0,0,1,0.5,1]];
+  if (shape === 'carpet') return [[0,0,0,1,0.0625,1]];
+  if (shape === 'small') return [[0.25,0,0.25,0.75,0.75,0.75]];
+  if (shape === 'pillar') return [[0.25,0,0.25,0.75,1,0.75]];
+  return null;
+}
+
+// 把模组的方块/纹理挂进游戏（可重复调用，先清掉旧的）
+function applyModToGame(mod) {
+  if (!mod || !Array.isArray(mod.blocks)) return;
+  unloadModFromGame(mod.id, true);
+  const ids = [];
+  mod.blocks.forEach(b => {
+    if (!b || !b.name || !b.texSide) return;
+    const side = modTexName(mod.id, b.key || b.name);
+    const top = b.texTop ? modTexName(mod.id, b.key || b.name, 'top') : side;
+    MOD_TEX[side] = b.texSide;
+    if (b.texTop) MOD_TEX[top] = b.texTop;
+    let id = MOD_BLOCK_ID_BASE;
+    while (BLOCKS[id]) id++;
+    const def = { name: b.name, c: b.color || '#8a8a8a', side, snd: b.sound || 'stone', __mod: mod.id };
+    if (top !== side) def.top = top;
+    const boxes = shapeBoxes(b.shape);
+    if (boxes) { def.boxes = boxes; def.partial = true; }
+    if (b.transparent) def.trans = true;
+    BLOCKS[id] = def;
+    HARDNESS[id] = (typeof b.hardness === 'number' && b.hardness >= 0) ? b.hardness : 1.5;
+    BLOCK_IDS['mod:' + modSlug(mod.id) + ':' + (b.key || b.name)] = id;
+    BLOCK_IDS['mod_' + (b.key || b.name)] = id;
+    BLOCK_CN[b.name] = id;
+    ids.push({ id: id, name: b.name });
+  });
+  (mod.overrides || []).forEach(o => { if (o && o.target && o.texture) MOD_TEX[o.target] = o.texture; });
+  mod.gameIds = ids;
+  rebuildBlockMaterials();
+  try { markAllChunksDirty(); if (gameState === 'playing') rebuildWorldMesh(); } catch (e) {}
+}
+function unloadModFromGame(modId, silent) {
+  const mod = CUSTOM_MODS.find(m => m.id === modId);
+  const ids = (mod && mod.gameIds) ? mod.gameIds.map(x => x.id) : [];
+  if (mod) mod.gameIds = [];
+  for (const id of ids) {
+    const def = BLOCKS[id];
+    if (def) { delete BLOCK_CN[def.name]; }
+    delete BLOCKS[id]; delete HARDNESS[id];
+  }
+  for (const k in BLOCK_IDS) { if (ids.includes(BLOCK_IDS[k])) delete BLOCK_IDS[k]; }
+  Object.keys(MOD_TEX).forEach(k => { if (k.indexOf('wmod_' + modSlug(modId) + '_') === 0) delete MOD_TEX[k]; });
+  if (mod && Array.isArray(mod.overrides)) mod.overrides.forEach(o => { if (o && o.target && MOD_TEX[o.target]) delete MOD_TEX[o.target]; });
+  if (!silent) {
+    rebuildBlockMaterials();
+    try { markAllChunksDirty(); if (gameState === 'playing') rebuildWorldMesh(); } catch (e) {}
+  }
+}
+
+function normalizeMod(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('不是有效的模组文件');
+  if (raw.format && raw.format !== 'wenmod/1') throw new Error('模组格式不支持：' + raw.format);
+  const id = modSlug(raw.id || raw.name || 'my_mod');
+  const mod = {
+    format: 'wenmod/1', id,
+    name: String(raw.name || id),
+    version: String(raw.version || '1.0'),
+    author: String(raw.author || '未知作者'),
+    desc: String(raw.desc || ''),
+    icon: raw.icon || '',
+    blocks: [], overrides: [], enabled: !!raw.enabled, gameIds: []
+  };
+  (raw.blocks || []).forEach((b, i) => {
+    if (!b || !b.name) return;
+    const key = modSlug(b.key || ('block_' + (i + 1)));
+    const texSide = b.texSide || b.texture || '';
+    if (!texSide) return;
+    mod.blocks.push({
+      key, name: String(b.name),
+      texSide, texTop: b.texTop || '',
+      hardness: (typeof b.hardness === 'number') ? b.hardness : 1.5,
+      sound: b.sound || 'stone',
+      shape: b.shape || 'cube',
+      transparent: !!b.transparent,
+      color: b.color || '#8a8a8a'
+    });
+  });
+  (raw.overrides || []).forEach(o => { if (o && o.target && o.texture) mod.overrides.push({ target: String(o.target), texture: o.texture }); });
+  if (!mod.blocks.length && !mod.overrides.length) throw new Error('模组里没有任何方块或纹理');
+  return mod;
+}
+
+function importWenModData(raw, source) {
+  const mod = normalizeMod(raw);
+  const oldIdx = CUSTOM_MODS.findIndex(m => m.id === mod.id);
+  if (oldIdx >= 0) { unloadModFromGame(CUSTOM_MODS[oldIdx].id, true); CUSTOM_MODS.splice(oldIdx, 1, mod); }
+  else CUSTOM_MODS.unshift(mod);
+  mod.enabled = true;
+  if (mod.enabled) applyModToGame(mod);
+  saveCustomMods();
+  renderCustomMods();
+  if (typeof renderModList === 'function' && document.getElementById('ml-list')) renderModList();
+  showToast('已导入《' + mod.name + '》：' + mod.blocks.length + ' 个方块，用 /give ' + (mod.blocks[0] ? mod.blocks[0].name : '') + ' 获取');
+  return mod;
+}
+
+function toggleCustomMod(id) {
+  const mod = CUSTOM_MODS.find(m => m.id === id);
+  if (!mod) return;
+  mod.enabled = !mod.enabled;
+  if (mod.enabled) applyModToGame(mod); else unloadModFromGame(mod.id);
+  saveCustomMods();
+  renderCustomMods();
+  if (typeof renderModList === 'function' && document.getElementById('ml-list')) renderModList();
+  showToast(mod.enabled ? ('已加载《' + mod.name + '》') : ('已卸载《' + mod.name + '》'));
+}
+function deleteCustomMod(id) {
+  const mod = CUSTOM_MODS.find(m => m.id === id);
+  if (!mod) return;
+  if (!confirm('确定删除自制模组《' + mod.name + '》？')) return;
+  unloadModFromGame(id);
+  const i = CUSTOM_MODS.indexOf(mod);
+  if (i >= 0) CUSTOM_MODS.splice(i, 1);
+  saveCustomMods();
+  renderCustomMods();
+  if (typeof renderModList === 'function' && document.getElementById('ml-list')) renderModList();
+  showToast('已删除《' + mod.name + '》');
+}
+function giveModBlocks(id) {
+  const mod = CUSTOM_MODS.find(m => m.id === id);
+  if (!mod || !mod.gameIds || !mod.gameIds.length) { showToast('这个模组没有可放置的方块'); return; }
+  mod.gameIds.forEach(g => addItemToInventory(g.id, 64));
+  refreshHotbar();
+  if (document.getElementById('inventory-screen').classList.contains('active')) buildInventoryGrid();
+  showToast('已把《' + mod.name + '》的 ' + mod.gameIds.length + ' 种方块放进物品栏');
+}
+function importWenModFile(file) {
+  if (!file) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try { importWenModData(JSON.parse(String(fr.result)), file.name); }
+    catch (e) { showToast('导入失败：' + e.message); }
+  };
+  fr.readAsText(file);
+}
+function pickWenMod() {
+  let inp = document.getElementById('wenmod-file-input');
+  if (!inp) {
+    inp = document.createElement('input');
+    inp.id = 'wenmod-file-input';
+    inp.type = 'file'; inp.accept = '.wenmod,.json,application/json';
+    inp.style.display = 'none';
+    inp.onchange = () => { if (inp.files && inp.files[0]) importWenModFile(inp.files[0]); inp.value = ''; };
+    document.body.appendChild(inp);
+  }
+  inp.click();
+}
+// 启动时恢复已启用的自制模组（等整份脚本执行完，BLOCK_IDS 等表都就绪后再挂）
+window.addEventListener('load', function bootCustomMods() {
+  try {
+    loadCustomMods();
+    CUSTOM_MODS.forEach(m => { if (m.enabled) applyModToGame(m); });
+  } catch (e) { console.warn('自制模组启动失败', e); }
+});
+
+function renderCustomMods() {
+  const box = document.getElementById('ml-custom');
+  if (!box) return;
+  if (!CUSTOM_MODS.length) {
+    box.innerHTML = '<div class="ml-empty">还没有自制模组。用「WEN 模组制作器」导出 .wenmod 后点上面的「导入模组」。</div>';
+    return;
+  }
+  box.innerHTML = CUSTOM_MODS.map(m => {
+    const on = !!m.enabled;
+    const icon = m.icon ? '<div class="ml-thumb" style="background-image:url(\'' + m.icon + '\')"></div>' : '<div class="ml-thumb ml-thumb-mod">MOD</div>';
+    return '<div class="ml-row' + (on ? ' on' : '') + '">' + icon +
+      '<div class="ml-text">' +
+        '<div class="ml-name">' + m.name + ' <span class="ml-ver">v' + m.version + '</span></div>' +
+        '<div class="ml-desc">' + (m.author ? '作者 ' + m.author + ' · ' : '') + (m.blocks ? m.blocks.length : 0) + ' 个方块' +
+          (m.overrides && m.overrides.length ? (' · 替换 ' + m.overrides.length + ' 张原版纹理') : '') + '</div>' +
+      '</div>' +
+      '<button class="ml-load' + (on ? ' on' : '') + '" onclick="toggleCustomMod(\'' + m.id + '\')">' + (on ? '卸载' : '加载') + '</button>' +
+      '<button class="ml-load" onclick="giveModBlocks(\'' + m.id + '\')" title="把方块放进物品栏">取方块</button>' +
+      '<button class="ml-load ml-del" onclick="deleteCustomMod(\'' + m.id + '\')">删除</button>' +
+    '</div>';
+  }).join('');
+  const cnt = document.getElementById('wc-mod-count');
+  if (cnt) {
+    const owned = Object.keys(loadedMods).filter(id => loadedMods[id]).length;
+    cnt.textContent = '（已加载 ' + (owned + CUSTOM_MODS.filter(m => m.enabled).length) + '）';
+  }
 }
 // 徒手破坏该方块需要的秒数（无工具系统，统一按徒手计算）
 function breakSeconds(type) { return hardnessOf(type) * 1.5; }
