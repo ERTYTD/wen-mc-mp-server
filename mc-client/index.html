@@ -1564,7 +1564,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120612;
+const APP_BUILD = 2026120613;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -4683,12 +4683,13 @@ function buildCape(id) {
   const tex = new THREE.CanvasTexture(cv);
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
-  const geo = new THREE.PlaneGeometry(0.625, 1);
+  const geo = new THREE.PlaneGeometry(0.625, 1.1);
   // 官方披风是 10×16×1 的盒子展开图：x 0..1 是侧面，正面在 x 1..11
   // 直接取正面这一块，避免取到侧面导致整体偏 1 像素
   const uv = geo.attributes.uv;
-  const u0 = 1 / 64, u1 = 11 / 64, v0 = 1 - 16 / 32;
-  uv.setXY(0, u0, 1); uv.setXY(1, u1, 1); uv.setXY(2, u0, v0); uv.setXY(3, u1, v0);
+  // 从背面看时贴图会左右镜像，所以这里把 u 反过来，logo 才是正的
+  const u0 = 0, u1 = 10 / 64, v0 = 1 - 16 / 32;
+  uv.setXY(0, u1, 1); uv.setXY(1, u0, 1); uv.setXY(2, u1, v0); uv.setXY(3, u0, v0);
   uv.needsUpdate = true;
   geo.translate(0, -0.5, 0);            // 枢轴放到肩部
   const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.1 });
