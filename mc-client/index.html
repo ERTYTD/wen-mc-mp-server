@@ -1121,6 +1121,19 @@ body.banned { pointer-events: none; }
 body.banned #ban-overlay { pointer-events: auto; }
 body.banned button, body.banned .account-entry, body.banned .mc-button { filter: grayscale(0.6) brightness(0.75); }
 </style>
+<style id="hide-platform-badge">
+  /* 隐藏托管平台注入的“登录 | 豆包 AI 生成”左下/右下悬浮条（comment.doubao.link 覆盖层） */
+  iframe[src*="comment.doubao.link"],
+  iframe[src*="doubao.link/iframe"]{
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    clip-path: inset(100%) !important;
+    pointer-events: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+</style>
 </head>
 <body>
 
@@ -1673,7 +1686,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120624;
+const APP_BUILD = 2026120625;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
