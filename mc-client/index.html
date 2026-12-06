@@ -1561,7 +1561,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120608;
+const APP_BUILD = 2026120609;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -3258,6 +3258,49 @@ function makeMusicRotation(list, getUrl, volume) {
 
 const menuMusic = makeMusicRotation(MENU_MUSIC, t => t, 0.6);
 const gameMusic = makeMusicRotation(GAME_MUSIC, (t, i) => GAME_MUSIC_BASES[i] + t, 0.55);
+// 单人游戏用本地随机轮播；多人游戏改由服务器决定曲目，全房间同步
+let bgmEl = null, bgmState = null, bgmBaseIdx = 0, bgmPausedByDisc = false;
+function stopBgm() {
+  if (bgmEl) { try { bgmEl.pause(); } catch (e) {} bgmEl.src = ''; bgmEl = null; }
+  bgmPausedByDisc = false;
+}
+function playBgm(track, startedAt, duration) {
+  if (!track) return;
+  startedAt = startedAt || Date.now();
+  // 同一首、同一开始时间就不重复起播（joined 与 bgm 广播可能都收到）
+  if (bgmEl && bgmState && bgmState.track === track && Math.abs(bgmState.startedAt - startedAt) < 2000) return;
+  stopBgm();
+  const off = Math.max(0, (Date.now() - startedAt) / 1000);
+  const a = new Audio(GAME_MUSIC_BASES[bgmBaseIdx] + track);
+  a.volume = 0.55;
+  a.muted = soundMuted;
+  a.preload = 'auto';
+  a.setAttribute('playsinline', '');
+  if (off > 0.4) {
+    a.addEventListener('loadedmetadata', function () {
+      try { if (isFinite(a.duration) && off < a.duration - 1) a.currentTime = off; } catch (e) {}
+    });
+  }
+  a.onerror = function () {
+    if (bgmBaseIdx < GAME_MUSIC_BASES.length - 1) { bgmBaseIdx++; playBgm(track, startedAt, duration); }
+  };
+  bgmEl = a;
+  bgmState = { track: track, startedAt: startedAt, duration: duration };
+  a.play().catch(function () {});
+}
+function multiplayerJoined() {
+  return !!(ws && ws.readyState === 1 && typeof myPlayerId !== 'undefined' && myPlayerId);
+}
+function pauseBgmForDisc() {
+  if (!bgmEl) return;
+  bgmPausedByDisc = true;
+  try { bgmEl.pause(); } catch (e) {}
+}
+function resumeBgmAfterDisc() {
+  if (!bgmEl || !bgmPausedByDisc) return;
+  bgmPausedByDisc = false;
+  bgmEl.play().catch(function () {});
+}
 
 let musicWarned = false;
 function syncMusicWithState() {
@@ -3265,9 +3308,20 @@ function syncMusicWithState() {
     if (!musicWarned) { musicWarned = true; showToast('当前浏览器不支持 ogg 音频，无法播放音乐'); }
     return;
   }
-  if (gameState === 'menu') { gameMusic.stop(); menuMusic.start(); }
-  else { menuMusic.stop(); gameMusic.start(); }
+  if (gameState === 'menu') {
+    gameMusic.stop(); stopBgm(); menuMusic.start();
+  } else {
+    menuMusic.stop();
+    if (multiplayerJoined()) {
+      // 联机：听服务端分配的同一首歌，不再本地随机
+      gameMusic.stop();
+      if (bgmState) playBgm(bgmState.track, bgmState.startedAt, bgmState.duration);
+    } else {
+      gameMusic.start();
+    }
+  }
   menuMusic.kick(); gameMusic.kick();
+  if (bgmEl && bgmPausedByDisc === false && audioCtx) bgmEl.play().catch(function () {});
 }
 
 // ===== 唱片机：装入唱片并按文件名播放对应音乐 =====
@@ -3292,6 +3346,7 @@ function stopDiscMusic(noSync) {
   if (!noSync && wasPlaying && !wasRemote && ws && ws.readyState === 1) {
     sendToServer({ type: 'musicStop' });
   }
+  resumeBgmAfterDisc();
 }
 
 function playDiscAt(x, y, z, key, opts) {
@@ -3306,6 +3361,7 @@ function playDiscAt(x, y, z, key, opts) {
   discPlayer = a;
   discJukeboxPos = jukeboxKey(x, y, z);
   discRemotePlay = remote;
+  pauseBgmForDisc();   // 有唱片在放时先停背景音乐，唱片结束再续上
   const pos = discJukeboxPos;
   // 中途加入/中途同步：从同一个进度接着放
   if (opts.offset && opts.offset > 0.3) {
@@ -5173,6 +5229,10 @@ function handleServerMessage(msg) {
       }
       // 方块快照先暂存，等本地世界清空重建后再套用（避免被 clear 冲掉）
       pendingBlocks = msg.blocks || [];
+      // 房间背景音乐：记下当前曲目与进度，进游戏时接着放
+      if (msg.bgm && msg.bgm.track) {
+        bgmState = { track: msg.bgm.track, startedAt: msg.bgm.startedAt, duration: msg.bgm.duration };
+      }
       // 进服时房间正在放唱片 → 从同一进度接着听
       if (msg.music && msg.music.key && DISCS[msg.music.key]) {
         const off = Math.max(0, (Date.now() - (msg.music.startedAt || Date.now())) / 1000);
@@ -5216,6 +5276,17 @@ function handleServerMessage(msg) {
     }
     case 'musicStop': {
       if (discRemotePlay) stopDiscMusic(true);
+      break;
+    }
+    case 'bgm': {
+      // 服务器分配到下一首背景音乐：全房间同一首、同一进度
+      if (gameState === 'playing') playBgm(msg.track, msg.startedAt, msg.duration);
+      else bgmState = { track: msg.track, startedAt: msg.startedAt, duration: msg.duration };
+      break;
+    }
+    case 'bgmStop': {
+      stopBgm();
+      bgmState = null;
       break;
     }
     case 'sound': {
@@ -5931,6 +6002,8 @@ function leaveServer() {
   clearRemotePlayers();
   myPlayerId = null;
   myRoomCode = null;
+  stopBgm();
+  bgmState = null;
   if (ws) {
     try { ws.onclose = null; ws.close(); } catch (e) {}
     ws = null;
@@ -6973,6 +7046,7 @@ function setupTouchControls() {
   tap(micBtn, () => {
     soundMuted = !soundMuted;
     if (discPlayer) discPlayer.muted = soundMuted;
+    if (bgmEl) bgmEl.muted = soundMuted;
     micBtn.style.backgroundImage = soundMuted ? "url('assets/ui/icon_093.png')" : "url('assets/ui/icon_092.png')";
     showToast(soundMuted ? '已静音' : '声音已开启');
   });

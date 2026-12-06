@@ -801,6 +801,57 @@ function roomInfo(room) {
   return { code: room.code, name: room.name, players: room.players.size, max: room.max };
 }
 
+// ==== 房间级背景音乐（全房间同步随机轮播）====
+// 时长用 ffprobe 提前量好（秒），服务器据此决定下一首什么时候切
+const BGM_TRACKS = [
+  ['an_ordinary_day.ogg', 331], ['calm1.ogg', 261], ['calm2.ogg', 202], ['calm3.ogg', 230],
+  ['comforting_memories.ogg', 275], ['floating_dream.ogg', 205], ['hal1.ogg', 209], ['hal2.ogg', 188],
+  ['hal3.ogg', 191], ['hal4.ogg', 255], ['infinite_amethyst.ogg', 272], ['left_to_bloom.ogg', 343],
+  ['nuance1.ogg', 61], ['nuance2.ogg', 70], ['one_more_day.ogg', 279], ['piano1.ogg', 68],
+  ['piano2.ogg', 90], ['piano3.ogg', 281], ['stand_tall.ogg', 308], ['wending.ogg', 315],
+  ['creative/creative1.ogg', 383], ['creative/creative2.ogg', 332], ['creative/creative3.ogg', 362],
+  ['creative/creative4.ogg', 310], ['creative/creative5.ogg', 497], ['creative/creative6.ogg', 515],
+  ['nether/nether1.ogg', 259], ['nether/nether2.ogg', 304], ['nether/nether3.ogg', 239], ['nether/nether4.ogg', 280],
+  ['nether/crimson_forest/chrysopoeia.ogg', 303], ['nether/nether_wastes/rubedo.ogg', 312],
+  ['nether/soulsand_valley/so_below.ogg', 319], ['water/axolotl.ogg', 303], ['water/dragon_fish.ogg', 372],
+  ['water/shuniji.ogg', 244], ['end/end.ogg', 905], ['end/boss.ogg', 344], ['end/credits.ogg', 603]
+];
+function bgmNextTrack(room) {
+  if (!room.bgmQueue || !room.bgmQueue.length) {
+    // 洗牌，保证一轮内不重复
+    const pool = BGM_TRACKS.slice();
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+    }
+    if (room.bgmLast && pool[0][0] === room.bgmLast) { pool.push(pool.shift()); }
+    room.bgmQueue = pool;
+  }
+  return room.bgmQueue.shift();
+}
+function bgmStart(room) {
+  const [track, sec] = bgmNextTrack(room);
+  const now = Date.now();
+  room.bgm = { track, startedAt: now, endsAt: now + Math.round(sec * 1000), duration: sec };
+  room.bgmLast = track;
+  broadcast(room, { type: 'bgm', track, startedAt: room.bgm.startedAt, endsAt: room.bgm.endsAt, duration: sec });
+  console.log(`[${room.code}] 背景音乐：${track}`);
+}
+function bgmStop(room) {
+  room.bgm = null;
+  broadcast(room, { type: 'bgmStop' });
+}
+// 每 4 秒巡检一次：没歌就起一首，放完就换下一首；房间没人就停
+setInterval(() => {
+  for (const room of allRooms()) {
+    try {
+      if (room.players.size === 0) { if (room.bgm) { room.bgm = null; } continue; }
+      if (!room.bgm) { bgmStart(room); continue; }
+      if (Date.now() > room.bgm.endsAt + 2000) bgmStart(room);
+    } catch (e) {}
+  }
+}, 4000);
+
 // ==== 每台玩家服务器独立分区：mp/<服务器凭证>/ ====
 // 分区分三种文件：meta.json（分区信息）、world.json（最新存档，兼容读取）、world-<seq>.json（最近一次快照）
 const PART_DYN = token => PART_MP + String(token) + '/';
@@ -958,6 +1009,8 @@ wss.on('connection', (ws) => {
         room.players.set(id, player);
         ws._room = room;
         ws._playerId = id;
+        // 房间第一个人进来就开一首，之后所有人共用一个播放列表
+        if (room.players.size === 1 && !room.bgm) { try { bgmStart(room); } catch (e) {} }
 
         // 当前房间方块快照（[[key, type], ...]）
         const blocks = Array.from(room.blocks.entries());
@@ -968,7 +1021,8 @@ wss.on('connection', (ws) => {
           config: room.config || null,
           players: Array.from(room.players.values()).map(publicPlayer),
           blocks,
-          music: room.music || null   // 进服时正在放的唱片，直接从对应进度接着放
+          music: room.music || null,   // 进服时正在放的唱片，直接从对应进度接着放
+          bgm: room.bgm ? { track: room.bgm.track, startedAt: room.bgm.startedAt, endsAt: room.bgm.endsAt, duration: room.bgm.duration } : null
         });
 
         broadcast(room, { type: 'playerJoined', player: publicPlayer(player) }, id);
