@@ -1426,6 +1426,22 @@ function bgmStop(room) {
   room.bgm = null;
   broadcast(room, { type: 'bgmStop' });
 }
+// 每 10 秒巡检一次：清掉已断开但还挂在房间里的“幽灵”玩家（避免别人一直对空气建语音连接）
+setInterval(() => {
+  for (const room of allRooms()) {
+    try {
+      room.players.forEach((p, id) => {
+        const ws = p && p.ws;
+        if (!ws || ws.readyState !== 1) {
+          room.players.delete(id);
+          broadcast(room, { type: 'playerLeft', id });
+          console.log(`[${room.code}] 清理掉线玩家 ${p && p.name}(${id})`);
+        }
+      });
+    } catch (e) {}
+  }
+}, 10000);
+
 // 每 4 秒巡检一次：没歌就起一首，放完就换下一首；房间没人就停
 setInterval(() => {
   for (const room of allRooms()) {
