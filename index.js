@@ -190,7 +190,7 @@ function publicSrv(rec, withToken) {
     code: rec.code, name: rec.name, owner: rec.owner, ownerName: rec.ownerName || '',
     plan: rec.plan, planName: (SERVER_PLANS[rec.plan] || {}).name || rec.plan,
     max: rec.max, mode: rec.mode || 'survival', difficulty: rec.difficulty || 'normal',
-    desc: rec.desc || '', created: rec.created, expires: rec.expires,
+    desc: rec.desc || '', avatar: rec.avatar || '', created: rec.created, expires: rec.expires,
     players: DYN_ROOMS.has(rec.code) ? DYN_ROOMS.get(rec.code).players.size : 0,
     expired: Date.now() > (rec.expires || 0)
   };
@@ -485,7 +485,7 @@ const httpServer = http.createServer(async (req, res) => {
     const name = String(body.name || '').trim().slice(0, 24) || (plan.name + ' · ' + acc.username);
     const rec = {
       code, name, owner: acc.uuid, ownerName: acc.username,
-      plan: plan.id, max: plan.max, mode: 'survival', difficulty: 'normal', desc: '',
+      plan: plan.id, max: plan.max, mode: 'survival', difficulty: 'normal', desc: '', avatar: '',
       token: newSrvToken(code), created: now, expires: now + plan.days * 86400000
     };
     DYN_SERVERS.set(code, rec);
@@ -505,7 +505,7 @@ const httpServer = http.createServer(async (req, res) => {
 
   // 修改服务器配置：PUT /api/srv/config { uuid, api, code, name, desc, max, mode, difficulty }
   if (accPath === '/api/srv/config' && req.method === 'PUT') {
-    const body = await readBody(req);
+    const body = await readBody(req, 4e5);
     const acc = await srvAuth(String(body.uuid || ''), String(body.api || ''));
     if (!acc) return json(res, 403, { ok: false, error: '登录凭证已失效，请重新登录' });
     const rec = DYN_SERVERS.get(String(body.code || ''));
@@ -529,6 +529,13 @@ const httpServer = http.createServer(async (req, res) => {
     if (body.difficulty != null) {
       if (!['peaceful', 'easy', 'normal', 'hard'].includes(body.difficulty)) return json(res, 400, { ok: false, error: '难度不合法' });
       rec.difficulty = body.difficulty;
+    }
+    if (body.avatar != null) {
+      const av = String(body.avatar);
+      if (av === '') rec.avatar = '';
+      else if (/^https?:\/\/[^\s]{6,500}$/.test(av)) rec.avatar = av;
+      else if (/^data:image\/(png|jpeg|jpg);base64,[A-Za-z0-9+/=]+$/.test(av) && av.length <= 300000) rec.avatar = av;
+      else return json(res, 400, { ok: false, error: '头像格式不对，仅支持 PNG / JPG' });
     }
     const room = DYN_ROOMS.get(rec.code);
     if (room) {

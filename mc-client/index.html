@@ -827,6 +827,21 @@ body.force-portrait .rotate-prompt { display: flex; }
 .server-empty .mc-button { padding: 8px 18px; font-size: 15px; }
 #server-list-items .mc-button { width: 100%; text-align: left; padding: 14px 18px; }
 #server-list-items .mc-button.server-selected { outline: 2px solid #ffff55; outline-offset: -4px; }
+.srv-row { display: flex; align-items: center; gap: 12px; }
+.srv-avatar {
+  width: 64px; height: 64px; flex: 0 0 64px; border: 2px solid #000;
+  image-rendering: pixelated; object-fit: cover; background: #111;
+  box-shadow: inset 1px 1px 0 #c6c6c6, inset -1px -1px 0 #555;
+}
+.srv-row-text { min-width: 0; }
+.srv-avatar-edit { display: flex; align-items: center; gap: 14px; margin: 10px 0 14px; }
+.srv-avatar-big {
+  width: 84px; height: 84px; flex: 0 0 84px; border: 2px solid #000;
+  image-rendering: pixelated; object-fit: cover; background: #111;
+  box-shadow: inset 1px 1px 0 #c6c6c6, inset -1px -1px 0 #555;
+}
+.srv-avatar-btns { display: flex; flex-direction: column; gap: 8px; }
+.srv-avatar-btns .mc-button { padding: 8px 14px; font-size: 14px; }
 .server-actions {
   position: absolute; left: 50%; transform: translateX(-50%); bottom: 20px;
   width: min(680px, 96vw); display: flex; gap: 8px; flex-wrap: wrap;
@@ -1338,6 +1353,17 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
   <div class="acc-body">
     <div class="srv-cfg-wrap">
       <div class="srv-cfg-info" id="srv-cfg-info">—</div>
+      <div class="srv-cfg-field"><span>服务器头像（64×64，支持 PNG / JPG）</span>
+        <div class="srv-avatar-edit">
+          <img id="cfg-avatar-img" class="srv-avatar-big" alt="服务器头像">
+          <div class="srv-avatar-btns">
+            <button class="mc-button" onclick="pickSrvAvatar()">从文件导入</button>
+            <button class="mc-button" onclick="clearSrvAvatar()">移除头像</button>
+            <input type="file" id="cfg-avatar-file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                   onchange="handleSrvAvatarFile(this)" style="display:none">
+          </div>
+        </div>
+      </div>
       <div class="srv-cfg-field"><span>服务器名称</span><input id="cfg-name" maxlength="24" placeholder="2-24 个字符"></div>
       <div class="srv-cfg-field"><span>简介 / 公告</span><input id="cfg-desc" maxlength="60" placeholder="显示在服务器列表里（可留空）"></div>
       <div class="srv-cfg-row">
@@ -1515,7 +1541,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120602;
+const APP_BUILD = 2026120603;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5312,6 +5338,87 @@ function srvDisplayName(server) {
   const e = srvEdits()[server.code];
   return (e && e.name) ? e.name : server.name;
 }
+
+// 服务器头像：有自定义头像用自定义的，没有就用 64×64 像素默认图
+const _srvAvatarCache = {};
+function defaultServerAvatar(server) {
+  const key = 'd:' + (server.code || '') + '|' + srvDisplayName(server);
+  if (_srvAvatarCache[key]) return _srvAvatarCache[key];
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, 64, 64);
+  // 像素噪点，仿石头材质
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const r = Math.random();
+      g.fillStyle = r < 0.4 ? '#464646' : (r < 0.75 ? '#4f4f4f' : '#5c5c5c');
+      g.fillRect(x * 4, y * 4, 4, 4);
+    }
+  }
+  g.strokeStyle = '#000'; g.lineWidth = 4; g.strokeRect(2, 2, 60, 60);
+  const ch = (srvDisplayName(server) || '?').trim().charAt(0).toUpperCase() || '?';
+  g.font = 'bold 32px monospace';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#000'; g.fillText(ch, 33, 35);
+  g.fillStyle = '#fff'; g.fillText(ch, 32, 34);
+  const url = cv.toDataURL('image/png');
+  _srvAvatarCache[key] = url;
+  return url;
+}
+function srvAvatarSrc(server) {
+  return server.avatar ? server.avatar : defaultServerAvatar(server);
+}
+
+// ==== 服务器头像编辑（仅服主在配置界面可用） ====
+let cfgAvatar = '';
+function setCfgAvatarPreview() {
+  const img = document.getElementById('cfg-avatar-img');
+  if (!img) return;
+  img.src = cfgAvatar || defaultServerAvatar({ code: cfgCode || '', name: srvDisplayName(srvByCode(cfgCode) || {}) });
+}
+function pickSrvAvatar() {
+  const f = document.getElementById('cfg-avatar-file');
+  if (f) { f.value = ''; f.click(); }
+}
+function clearSrvAvatar() {
+  cfgAvatar = '';
+  setCfgAvatarPreview();
+  showToast('头像已移除，保存后生效');
+}
+function cropTo64(img) {
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 64;
+  const g = cv.getContext('2d');
+  const side = Math.min(img.width, img.height) || 64;
+  const sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+  g.fillStyle = '#111'; g.fillRect(0, 0, 64, 64);
+  g.drawImage(img, sx, sy, side, side, 0, 0, 64, 64);
+  return cv.toDataURL('image/png');
+}
+function handleSrvAvatarFile(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (!/^image\/(png|jpeg|jpg)$/.test(file.type) && !/\.(png|jpg|jpeg)$/i.test(file.name)) {
+    showToast('仅支持 PNG / JPG 图片');
+    return;
+  }
+  if (file.size > 8 * 1024 * 1024) { showToast('图片太大（请小于 8MB）'); return; }
+  const fr = new FileReader();
+  fr.onload = function () {
+    const img = new Image();
+    img.onload = function () {
+      cfgAvatar = cropTo64(img);
+      setCfgAvatarPreview();
+      showToast('头像已就绪，点「保存配置」后生效');
+    };
+    img.onerror = function () { showToast('图片读取失败'); };
+    img.src = fr.result;
+  };
+  fr.onerror = function () { showToast('文件读取失败'); };
+  fr.readAsDataURL(file);
+}
 function srvPlanLabel(server) {
   if (!server.dyn) return '';
   const days = server.expires ? Math.max(0, Math.ceil((server.expires - Date.now()) / 86400000)) : 0;
@@ -5330,6 +5437,7 @@ async function loadServersFromBackend() {
         Object.assign(sv, {
           name: rec.name, max: rec.max, players: rec.players || 0, dyn: true,
           planName: rec.planName, expires: rec.expires, desc: rec.desc,
+          avatar: rec.avatar || '',
           mode: rec.mode, difficulty: rec.difficulty, expired: rec.expired
         });
       });
@@ -5373,8 +5481,13 @@ function renderServerList() {
     btn.style.textAlign = 'left';
     const full = server.players >= server.max;
     btn.innerHTML = `
-      <div style="font-size:16px;">${srvDisplayName(server)}</div>
-      <div style="font-size:16px;color:#ddd;margin-top:2px;">${server.code} · ${server.players}/${server.max} 人在线${full ? ' · 已满' : ''}${srvPlanLabel(server)}</div>
+      <div class="srv-row">
+        <img class="srv-avatar" src="${srvAvatarSrc(server)}" alt="">
+        <div class="srv-row-text">
+          <div style="font-size:16px;">${srvDisplayName(server)}</div>
+          <div style="font-size:16px;color:#ddd;margin-top:2px;">${server.code} · ${server.players}/${server.max} 人在线${full ? ' · 已满' : ''}${srvPlanLabel(server)}</div>
+        </div>
+      </div>
     `;
     btn.onclick = () => { serverSelectedIdx = idx; renderServerList(); };
     container.appendChild(btn);
@@ -5563,6 +5676,8 @@ function openSrvConfig(code) {
     '编号 ' + code + ' · 套餐 ' + (sv.planName || '—') + '\n' +
     '凭证 ' + (mine.token || sv.token || '—') + '\n' +
     '人数上限 ' + sv.max + ' · 到期 ' + fmtDay(sv.expires);
+  cfgAvatar = sv.avatar || '';
+  setCfgAvatarPreview();
   document.getElementById('cfg-name').value = sv.name || '';
   document.getElementById('cfg-desc').value = sv.desc || '';
   document.getElementById('cfg-max').value = sv.max || 30;
@@ -5583,7 +5698,8 @@ async function saveSrvConfig() {
     name, desc: (document.getElementById('cfg-desc').value || '').trim(),
     max: Number(document.getElementById('cfg-max').value) || 30,
     mode: document.getElementById('cfg-mode').value,
-    difficulty: document.getElementById('cfg-diff').value
+    difficulty: document.getElementById('cfg-diff').value,
+    avatar: cfgAvatar || ''
   };
   try {
     const r = await fetch(API_BASE + '/api/srv/config', {
@@ -5594,7 +5710,8 @@ async function saveSrvConfig() {
     const srv = j.server;
     const sv = srvByCode(cfgCode);
     if (sv) Object.assign(sv, {
-      name: srv.name, desc: srv.desc, max: srv.max, mode: srv.mode, difficulty: srv.difficulty
+      name: srv.name, desc: srv.desc, max: srv.max, mode: srv.mode, difficulty: srv.difficulty,
+      avatar: srv.avatar || ''
     });
     const mine = myServers.find(x => x.code === cfgCode);
     if (mine) Object.assign(mine, srv);
