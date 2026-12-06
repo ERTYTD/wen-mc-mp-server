@@ -1654,7 +1654,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120619;
+const APP_BUILD = 2026120620;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5445,8 +5445,8 @@ async function uploadSingleSave() { /* 已停用云端上传 */ }
 
 // 两个固定服务器，每个上限 100 人
 const SERVER_DEFS = [
-  { code: 'WORLD1', name: '生存服务器 · 一区', mapType: 'normal', max: 100 },
-  { code: 'WORLD2', name: '创造服务器 · 二区', mapType: 'normal', max: 100 }
+  { code: 'WORLD1', name: '生存服务器 · 一区', mapType: 'normal', max: 100, mode: 'survival' },
+  { code: 'WORLD2', name: '创造服务器 · 二区', mapType: 'normal', max: 100, mode: 'creative' }
 ];
 let serverList = SERVER_DEFS.map(s => ({ ...s, players: 0 }));
 
@@ -5528,7 +5528,10 @@ function handleServerMessage(msg) {
       // 玩家自建服务器的配置：模式 / 难度 / 公告由后端下发
       if (msg.config) {
         try {
-          if (msg.config.mode) setGamemode(msg.config.mode);
+          if (msg.config.mode) {
+            setGamemode(msg.config.mode);
+            if (typeof refreshHotbar === 'function') refreshHotbar();
+          }
           if (msg.config.difficulty) difficulty = msg.config.difficulty;
           const dcn = { peaceful: '和平', easy: '简单', normal: '普通', hard: '困难' }[msg.config.difficulty];
           if (dcn && typeof cmdInfo === 'function') cmdInfo('难度：' + dcn);
@@ -6244,6 +6247,10 @@ function joinServer(idx) {
     showToast('无法连接联机后端，将以离线模式进入');
   });
 
+  // 进服前先按房间定模式，避免沿用上一次单人世界的游戏模式
+  const targetMode = server.mode || (server.code === 'WORLD2' ? 'creative' : 'survival');
+  gamemode = targetMode === 'creative' ? 'creative' : 'survival';
+
   // 进入游戏世界
   document.getElementById('loading-overlay').classList.add('active');
   document.getElementById('loading-progress').style.width = '30%';
@@ -6270,7 +6277,7 @@ function joinServer(idx) {
 
     setTimeout(() => {
       // 应用已加载模组（空岛出生 / 光影增强等）
-      try { if (!(restore && restore.player)) applyLoadedMods(); } catch (e) { console.error('mod apply failed', e); }
+      try { applyLoadedMods(); } catch (e) { console.error('mod apply failed', e); }
       rebuildWorldMesh();
       createPlayerModel();
       document.getElementById('loading-progress').style.width = '100%';
@@ -6292,8 +6299,12 @@ function joinServer(idx) {
         gameState = 'playing';
         if (typeof syncMusicWithState === 'function') syncMusicWithState();
         if (typeof applyGraphicsSettings === 'function') applyGraphicsSettings();
-        // 按创建菜单里选的模式/难度生效
+        // 服务器房间自带模式（WORLD2 创造 / WORLD1 生存），不再沿用上一次单人世界的状态
+        const roomMode = (server && (server.mode || (server.code === 'WORLD2' ? 'creative' : 'survival'))) || gamemode;
+        if (roomMode === 'creative' || roomMode === 'adventure' || roomMode === 'spectator') gamemode = roomMode;
+        else gamemode = 'survival';
         if (typeof setGamemode === 'function') setGamemode(gamemode);
+        if (typeof refreshHotbar === 'function') refreshHotbar();
         const dcn = { peaceful: '和平', easy: '简单', normal: '普通', hard: '困难' }[difficulty] || '普通';
         if (typeof cmdInfo === 'function') cmdInfo('难度：' + dcn);
       }, 300);
