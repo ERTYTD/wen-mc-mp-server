@@ -1686,7 +1686,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120633;
+const APP_BUILD = 2026120634;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2141,7 +2141,7 @@ function applyShaderMod() {
   scene.children.forEach(obj => {
     if (obj.isAmbientLight) { obj.color.setHex(0xc9a6ff); obj.intensity = 1.8; }
   });
-  if (scene.fog) { scene.fog.near = RENDER_DIST * 0.5; scene.fog.far = RENDER_DIST * 1.25; }
+  if (scene.fog) { scene.fog.near = RENDER_DIST * 0.95; scene.fog.far = RENDER_DIST * 1.9; }
 }
 
 
@@ -3025,7 +3025,7 @@ function getBlockMaterial(t, group) {
     daylightMaterials.push(mat);
   }
   mat.fog = true;
-  if (def.water) { mat.transparent = true; mat.opacity = lit ? 0.8 : 0.75; }
+  if (def.water) { mat.transparent = false; mat.opacity = 1.0; mat.depthWrite = true; }
   if (def.leaf)  { mat.alphaTest = 0.5; }
   if (def.trans) { mat.transparent = true; mat.alphaTest = 0.4; }
 
@@ -3040,11 +3040,11 @@ function getBlockMaterial(t, group) {
       wt.wrapS = wt.wrapT = THREE.RepeatWrapping;
       mat.userData.waterMap = wt;
       mat.map = lit ? wt : tex;
-      mat.userData.baseColor.set(0x7fb8ff);
+      mat.userData.baseColor.set(0x2f6bd0);
     }
     mat.color.copy(mat.userData.baseColor);
     if (!lit) mat.color.multiplyScalar(daylight);
-    if (lit && def.water && waterEnvReady) mat.envMap = waterCubeRT.texture;
+    // 水面反射会整片映成天空色，看起来像地图破洞，已关闭
     mat.needsUpdate = true;
   }, undefined, () => {});
 
@@ -4528,9 +4528,9 @@ function applyGraphicsSettings() {
   }
   // 体积雾：灵动视效更浓、更近，光线追踪略淡但更远
   if (scene && scene.fog) {
-    if (gfxDV)      { scene.fog.near = RENDER_DIST * 0.55; scene.fog.far = RENDER_DIST * 1.16; }
-    else if (gfxRT) { scene.fog.near = RENDER_DIST * 0.7;  scene.fog.far = RENDER_DIST * 1.25; }
-    else            { scene.fog.near = RENDER_DIST * 0.75; scene.fog.far = RENDER_DIST * 1.1; }
+    if (gfxDV)      { scene.fog.near = RENDER_DIST * 0.8;  scene.fog.far = RENDER_DIST * 1.55; }
+    else if (gfxRT) { scene.fog.near = RENDER_DIST * 0.9;  scene.fog.far = RENDER_DIST * 1.75; }
+    else            { scene.fog.near = RENDER_DIST * 0.95; scene.fog.far = RENDER_DIST * 1.9; }
   }
   // 材质模式变了就重建材质与世界网格（受光 / 无光两套）
   try {
@@ -4687,7 +4687,7 @@ function initGame() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87ceeb);
   // 雾只在渲染边缘轻微淡出，保证中远景可见
-  scene.fog = new THREE.Fog(0x87ceeb, RENDER_DIST * 0.75, RENDER_DIST * 1.1);
+  scene.fog = new THREE.Fog(0x87ceeb, RENDER_DIST * 0.95, RENDER_DIST * 1.9);
   
   camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 500);
   
