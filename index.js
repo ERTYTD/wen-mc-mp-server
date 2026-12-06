@@ -150,8 +150,8 @@ const Store = {
 
 // 两个固定服务器（与前端 serverList 一一对应）
 const ROOMS = {
-  WORLD1: { code: 'WORLD1', name: '生存服务器 · 一区', max: MAX_PLAYERS, players: new Map(), blocks: new Map() },
-  WORLD2: { code: 'WORLD2', name: '创造服务器 · 二区', max: MAX_PLAYERS, players: new Map(), blocks: new Map() }
+  WORLD1: { code: 'WORLD1', name: '生存服务器 · 一区', max: MAX_PLAYERS, players: new Map(), blocks: new Map(), config: { mode: 'survival', difficulty: 'normal', desc: '' } },
+  WORLD2: { code: 'WORLD2', name: '创造服务器 · 二区', max: MAX_PLAYERS, players: new Map(), blocks: new Map(), config: { mode: 'creative', difficulty: 'normal', desc: '' } }
 };
 
 let playerCounter = 0;
