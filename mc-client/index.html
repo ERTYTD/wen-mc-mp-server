@@ -1686,7 +1686,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120627;
+const APP_BUILD = 2026120628;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5693,7 +5693,14 @@ function sendToServer(msg) {
 let voiceOn = false;
 let voiceStream = null;
 const voicePeers = new Map();   // 远端玩家 id -> { pc, audio, queue }
-const VOICE_ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.qq.com:3478' }];
+const VOICE_ICE = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun.qq.com:3478' },
+  // 公网 TURN 中继：两端都在对称 NAT / 移动网络时，只靠 STUN 会连不上，必须有 relay
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+];
 
 function voiceAvailable() {
   return !!myRoomCode && !multiplayerOffline && gameState === 'playing';
@@ -5745,20 +5752,77 @@ function voiceOutTrack() {
   return voiceSilence();
 }
 
+// —— 被浏览器/WebView 拦下播放时，蹦一个明显的按钮让玩家点一下 ——
+function voiceNeedUnlock() {
+  if (document.getElementById('voice-unlock')) return;
+  const b = document.createElement('button');
+  b.id = 'voice-unlock';
+  b.textContent = '🔊 点一下开声音';
+  b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:2147483000;' +
+    'padding:10px 18px;border:2px solid #2b2b2b;border-radius:6px;background:#c6c6c6;color:#1a1a1a;' +
+    'font:700 15px/1.2 "Microsoft YaHei",sans-serif;box-shadow:0 4px 0 rgba(0,0,0,.35);cursor:pointer;pointer-events:auto;';
+  b.onclick = (ev) => { ev.stopPropagation(); voiceRetryPlay(); b.remove(); };
+  document.body.appendChild(b);
+}
+function voiceDidPlay() {
+  const b = document.getElementById('voice-unlock');
+  if (b) b.remove();
+}
+
+// —— 语音自检面板（长按语音键 0.6 秒 / 或链接带 ?voice=debug 打开）——
+const voiceStat = { cands: {}, lastErr: '' };
+function voiceDebugOn() { return document.getElementById('voice-debug-panel') || /voice=debug/.test(location.search); }
+function voiceDebugRefresh() {
+  const on = !!document.getElementById('voice-debug-panel') || /voice=debug/.test(location.search);
+  if (!on) return;
+  let el = document.getElementById('voice-debug-panel');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'voice-debug-panel';
+    el.style.cssText = 'position:fixed;left:8px;top:8px;z-index:2147483001;max-width:70vw;padding:8px 10px;' +
+      'background:rgba(0,0,0,.82);color:#8fffa0;font:12px/1.45 monospace;border-radius:6px;white-space:pre-wrap;pointer-events:none;';
+    document.body.appendChild(el);
+  }
+  const lines = [];
+  lines.push('mic: ' + (voiceOn ? 'ON' : 'off') + (voiceStream ? ' tracks=' + voiceStream.getAudioTracks().length : ''));
+  lines.push('peers: ' + voicePeers.size);
+  voicePeers.forEach((e, id) => {
+    const a = e.audio;
+    lines.push('· ' + id.slice(0, 10) + ' cs=' + e.pc.connectionState + ' ice=' + e.pc.iceConnectionState +
+      ' audio=' + (a.srcObject ? 'yes' : 'no') + (a.paused ? ' paused' : '') +
+      ' vol=' + a.volume);
+  });
+  lines.push('cands: ' + JSON.stringify(voiceStat.cands));
+  if (voiceStat.lastErr) lines.push('err: ' + voiceStat.lastErr);
+  el.textContent = lines.join('\n');
+}
+function voiceToggleDebug() {
+  const el = document.getElementById('voice-debug-panel');
+  if (el) el.remove();
+  else voiceDebugRefresh();
+}
+
 // 播放被浏览器自动播放策略拦下时先记下来，等下一次用户操作补播
 const voicePendingPlay = new Set();
 function voiceTryPlay(audio) {
   if (!audio) return;
   try {
     const pr = audio.play();
-    if (pr && pr.catch) pr.catch(() => voicePendingPlay.add(audio));
-  } catch (e) { voicePendingPlay.add(audio); }
+    if (pr && pr.then) {
+      pr.then(() => voiceDidPlay()).catch(() => { voicePendingPlay.add(audio); voiceNeedUnlock(); });
+    }
+  } catch (e) { voicePendingPlay.add(audio); voiceNeedUnlock(); }
 }
 function voiceRetryPlay() {
+  let any = false;
   voicePendingPlay.forEach(a => {
-    try { const pr = a.play(); if (pr && pr.catch) pr.catch(() => voicePendingPlay.add(a)); } catch (e) {}
+    try {
+      const pr = a.play();
+      if (pr && pr.then) pr.then(() => { any = true; voiceDidPlay(); }).catch(() => voicePendingPlay.add(a));
+      else any = true;
+    } catch (e) { voicePendingPlay.add(a); }
   });
-  voicePendingPlay.clear();
+  if (any) voiceDidPlay();
 }
 
 function voicePeerFor(id) {
@@ -5789,7 +5853,11 @@ function voicePeerFor(id) {
     } catch (e) {}
   }
   pc.onicecandidate = (e) => {
-    if (e.candidate) sendToServer({ type: 'rtc', to: id, data: { type: 'candidate', candidate: e.candidate } });
+    if (e.candidate) {
+      const t = (e.candidate.type || 'unknown') + (e.candidate.protocol ? '/' + e.candidate.protocol : '');
+      voiceStat.cands[t] = (voiceStat.cands[t] || 0) + 1;
+      sendToServer({ type: 'rtc', to: id, data: { type: 'candidate', candidate: e.candidate } });
+    }
   };
   pc.ontrack = (e) => {
     const stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
@@ -5799,6 +5867,8 @@ function voicePeerFor(id) {
   pc.onconnectionstatechange = () => {
     if (!voicePeers.has(id)) return;
     if (pc.connectionState === 'failed') {
+      voiceStat.lastErr = 'ICE failed (' + id.slice(0, 8) + ')';
+      showToast('和一位玩家的语音连接失败，正在重试…');
       voiceDrop(id);
       if (voiceAvailable()) setTimeout(() => { if (voiceAvailable() && onlinePlayers.has(id)) voiceConnectPair(id); }, 1200);
     } else if (pc.connectionState === 'closed') {
@@ -5955,9 +6025,17 @@ document.addEventListener('DOMContentLoaded', function () {
   const tBtn = document.getElementById('voice-btn-touch');
   [pcBtn, tBtn].forEach(b => {
     if (!b) return;
+    let holdTimer = null;
+    const startHold = () => { clearTimeout(holdTimer); holdTimer = setTimeout(() => { holdTimer = null; voiceToggleDebug(); }, 600); };
+    const endHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+    b.addEventListener('pointerdown', startHold);
+    b.addEventListener('pointerup', endHold);
+    b.addEventListener('pointerleave', endHold);
     b.addEventListener('click', (e) => { e.stopPropagation(); toggleVoiceChat(); });
   });
 });
+
+setInterval(function () { try { voiceDebugRefresh(); } catch (e) {} }, 1000);
 
 // 兜底：每 4 秒检查一次，确保房间里每个人都连上（掉线重连后也能自动补）
 setInterval(function () {
