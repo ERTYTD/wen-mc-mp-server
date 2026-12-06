@@ -1705,6 +1705,17 @@ wss.on('connection', (ws) => {
         break;
       }
 
+      // 语音信令中转：offer / answer / candidate 只发给同房间的目标玩家
+      case 'rtc': {
+        const room = ws._room;
+        const p = room && room.players.get(ws._playerId);
+        if (!p || !msg.to) return;
+        const target = room.players.get(String(msg.to));
+        if (!target || target.id === p.id) return;
+        send(target.ws, { type: 'rtc', from: p.id, data: msg.data || null });
+        break;
+      }
+
       case 'chat': {
         const room = ws._room;
         const p = room && room.players.get(ws._playerId);
