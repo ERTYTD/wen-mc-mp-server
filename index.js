@@ -106,6 +106,12 @@ const Store = {
     );
   },
 
+  async del(key) {
+    if (this.backend === 'memory') { this.mem.delete(key); return; }
+    if (this.backend === 'file') { delete this.fileData[key]; this.scheduleFlush(); return; }
+    await this.exec('DELETE FROM kv WHERE key = ?', [key]);
+  },
+
   // 全量导出：返回 { key: value(原始字符串) }，用于备份下载
   async dump() {
     if (this.backend === 'memory') return Object.fromEntries(this.mem);
@@ -360,10 +366,17 @@ const httpServer = http.createServer(async (req, res) => {
   if (req.url === '/health') {
     let mpFiles = 0;
     try { mpFiles = (await mpListNames()).length; } catch (e) {}
+    const dynParts = [];
+    for (const rec of DYN_SERVERS.values()) {
+      const m = await readDynMeta(rec.token).catch(() => null);
+      dynParts.push({ code: rec.code, partition: PART_DYN(rec.token), seq: m ? m.seq : 0, lastSnapshotAt: m ? m.lastSnapshotAt : null });
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
       ok: true, store: Store.backend,
       partitions: { singlePlayer: PART_SP, multiplayer: PART_MP },
+      dynPartitions: dynParts,
+      snapshotInterval: SNAPSHOT_INTERVAL,
       mpFiles,
       rooms: Object.fromEntries(allRooms().map(r => [r.code, { name: r.name, players: r.players.size, max: r.max, token: r.token || '', dyn: !!r.dyn }]))
     }));
@@ -489,10 +502,12 @@ const httpServer = http.createServer(async (req, res) => {
       token: newSrvToken(code), created: now, expires: now + plan.days * 86400000
     };
     DYN_SERVERS.set(code, rec);
-    buildDynRoom(rec);
+    const room = buildDynRoom(rec);
     await writeSrvRecord(rec);
+    // 购买成功立刻为这台服务器创建独立分区
+    const partition = await createSrvPartition(rec, room);
     console.log('[服务器] ' + acc.username + ' 开通 ' + name + '（' + code + '，' + plan.name + '）');
-    return json(res, 200, { ok: true, server: publicSrv(rec, true), plan: plan });
+    return json(res, 200, { ok: true, server: publicSrv(rec, true), plan: plan, partition: partition });
   }
 
   // 我购买的服务器：GET /api/srv/mine?uuid=&api=
@@ -547,6 +562,17 @@ const httpServer = http.createServer(async (req, res) => {
     }
     await writeSrvRecord(rec);
     return json(res, 200, { ok: true, server: publicSrv(rec, true) });
+  }
+
+  // 查看我这台服务器的分区状态：GET /api/srv/partition?uuid=&api=&code=
+  if (accPath === '/api/srv/partition' && req.method === 'GET') {
+    const acc = await srvAuth(accUrl.searchParams.get('uuid') || '', accUrl.searchParams.get('api') || '');
+    if (!acc) return json(res, 403, { ok: false, error: '登录凭证已失效，请重新登录' });
+    const rec = DYN_SERVERS.get(String(accUrl.searchParams.get('code') || ''));
+    if (!rec) return json(res, 404, { ok: false, error: '服务器不存在' });
+    if (rec.owner !== acc.uuid) return json(res, 403, { ok: false, error: '这不是你的服务器' });
+    const meta = await readDynMeta(rec.token);
+    return json(res, 200, { ok: true, partition: PART_DYN(rec.token), meta, snapshotInterval: SNAPSHOT_INTERVAL });
   }
 
   // 公开服务器列表（含玩家购买的服务器）：GET /api/srv/list
@@ -775,13 +801,80 @@ function roomInfo(room) {
   return { code: room.code, name: room.name, players: room.players.size, max: room.max };
 }
 
+// ==== 每台玩家服务器独立分区：mp/<服务器凭证>/ ====
+// 分区分三种文件：meta.json（分区信息）、world.json（最新存档，兼容读取）、world-<seq>.json（最近一次快照）
+const PART_DYN = token => PART_MP + String(token) + '/';
+const SNAPSHOT_INTERVAL = Number(process.env.SNAPSHOT_MS) || (5 * 60 * 1000);   // 默认每 5 分钟自动上传一次存档
+function dynKeys(token, seq) {
+  const base = PART_DYN(token);
+  return {
+    base,
+    meta: base + 'meta.json',
+    live: base + 'world.json',
+    snap: seq ? base + 'world-' + seq + '.json' : null
+  };
+}
+async function readDynMeta(token) {
+  const k = dynKeys(token);
+  const raw = await Store.get(k.meta);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (e) { return null; }
+}
+
+// 购买成功时立刻建分区（meta + 初始空快照），保证分区存在
+async function createSrvPartition(rec, room) {
+  const k = dynKeys(rec.token);
+  const now = Date.now();
+  const meta = {
+    code: rec.code, name: rec.name, owner: rec.owner || '', token: rec.token,
+    partition: k.base, createdAt: rec.created || now, seq: 0,
+    lastSnapshotAt: null, lastReason: null, blocks: 0, snapshotInterval: SNAPSHOT_INTERVAL
+  };
+  await Store.put(k.meta, JSON.stringify(meta));
+  await Store.put(k.live, JSON.stringify(Array.from((room && room.blocks ? room.blocks : new Map()).entries())));
+  await snapshotSrv(rec, room, 'create');
+  console.log('[分区] 已创建 ' + k.base + '（' + rec.code + '）');
+  return readDynMeta(rec.token);
+}
+
+// 拍一次快照：写 world-<seq>.json 与 world.json，并删掉上一份 world-<seq-1>.json
+async function snapshotSrv(rec, room, reason) {
+  const token = rec.token;
+  if (!token) return null;
+  const prev = (await readDynMeta(token)) || { seq: 0 };
+  const seq = (prev.seq || 0) + 1;
+  const k = dynKeys(token, seq);
+  const blocks = room ? Array.from(room.blocks.entries()) : [];
+  const payload = {
+    code: rec.code, name: rec.name, seq, at: Date.now(), reason: reason || 'auto',
+    blocks, count: blocks.length
+  };
+  await Store.put(k.snap, JSON.stringify(payload));
+  await Store.put(k.live, JSON.stringify(blocks));
+  // 旧存档删除：只保留最新一份快照
+  if (seq > 1) {
+    try { await Store.del(dynKeys(token, seq - 1).snap); } catch (e) {}
+  }
+  const meta = {
+    code: rec.code, name: rec.name, owner: rec.owner || '', token,
+    partition: k.base, createdAt: prev.createdAt || rec.created || Date.now(), seq,
+    lastSnapshotAt: payload.at, lastReason: payload.reason, blocks: blocks.length,
+    snapshotInterval: SNAPSHOT_INTERVAL
+  };
+  await Store.put(k.meta, JSON.stringify(meta));
+  return payload;
+}
+
 // 房间方块存档写进多人分区：mp/<服务器凭证>_world.json
 function scheduleRoomSave(room) {
   const token = room.token || SRV_TOKENS[room.code];
   if (!token) return;
-  const name = mpFileName(token, 'world.json');
-  Store.scheduleSave(PART_MP + name, () => Array.from(room.blocks.entries()));
-  mpAddIndex(name).catch(e => console.error('多人分区索引写入失败', e && e.message));
+  // 自建服写自己的独立分区，官方两服仍写共用分区
+  const key = room.dyn ? dynKeys(token).live : PART_MP + mpFileName(token, 'world.json');
+  Store.scheduleSave(key, () => Array.from(room.blocks.entries()));
+  if (!room.dyn) {
+    mpAddIndex(mpFileName(token, 'world.json')).catch(e => console.error('多人分区索引写入失败', e && e.message));
+  }
 }
 
 function broadcast(room, msg, exceptId) {
@@ -806,6 +899,11 @@ function leaveRoom(ws) {
     broadcast(room, { type: 'playerLeft', id });
     broadcast(room, { type: 'roomInfo', ...roomInfo(room) });
     console.log(`[${room.code}] 离开 ${p.name}(${id}) 在线 ${room.players.size}/${room.max}`);
+    // 自建服最后一名玩家离开时补一次快照
+    if (room.dyn && room.players.size === 0) {
+      const rec = DYN_SERVERS.get(room.code);
+      if (rec) snapshotSrv(rec, room, 'empty').catch(e => console.error('离开快照失败', e && e.message));
+    }
   }
   ws._room = null;
   ws._playerId = null;
@@ -967,11 +1065,18 @@ async function boot() {
       if (!rec) continue;
       DYN_SERVERS.set(rec.code, rec);
       const room = buildDynRoom(rec);
-      const raw = await Store.get(PART_MP + mpFileName(rec.token, 'world.json'));
+      // 先读该服务器自己的分区，读不到再兼容旧的共用分区
+      let raw = await Store.get(dynKeys(rec.token).live);
+      if (!raw) raw = await Store.get(PART_MP + mpFileName(rec.token, 'world.json'));
       if (raw) {
-        const entries = JSON.parse(raw);
-        if (Array.isArray(entries)) entries.forEach(([k, v]) => room.blocks.set(k, v));
+        try {
+          const parsed = JSON.parse(raw);
+          const entries = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.blocks) ? parsed.blocks : []);
+          entries.forEach(([k, v]) => room.blocks.set(k, v));
+        } catch (e) {}
       }
+      // 没有分区信息就补建一个（老服务器升级上来）
+      if (!(await readDynMeta(rec.token))) await createSrvPartition(rec, room);
       await mpAddIndex(mpFileName(rec.token, 'world.json'));
     }
     if (DYN_SERVERS.size) console.log('已恢复玩家服务器 ' + DYN_SERVERS.size + ' 台');
@@ -989,6 +1094,15 @@ async function boot() {
       }
     } catch (e) { console.error(`[${room.code}] 存档加载失败`, e && e.message); }
   }
+  // 每 5 分钟给每台玩家服务器自动上传一次存档（只保留最新一份，旧的删除）
+  setInterval(async () => {
+    for (const rec of DYN_SERVERS.values()) {
+      try { await snapshotSrv(rec, DYN_ROOMS.get(rec.code), 'auto'); }
+      catch (e) { console.error('[分区] 自动存档失败 ' + rec.code + '：' + (e && e.message)); }
+    }
+  }, SNAPSHOT_INTERVAL);
+  console.log('自动存档：每 ' + Math.round(SNAPSHOT_INTERVAL / 60000) + ' 分钟一次');
+
   // Render 等平台要求绑定 0.0.0.0（全部网卡），端口读 $PORT 环境变量
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`WEN MC multiplayer backend listening on port ${PORT}`);
@@ -998,8 +1112,12 @@ async function boot() {
 boot();
 
 // 优雅退出（响应平台 SIGTERM：先断开所有 WebSocket，再关服务）
-function shutdown(signal) {
+async function shutdown(signal) {
   console.log(`Received ${signal}, shutting down...`);
+  // 关服前给所有自建服补一份快照
+  for (const rec of DYN_SERVERS.values()) {
+    try { await snapshotSrv(rec, DYN_ROOMS.get(rec.code), 'shutdown'); } catch (e) {}
+  }
   Store.flushNow();
   clearInterval(heartbeat);
   wss.clients.forEach(ws => { try { ws.close(1001, 'server restarting'); } catch (e) {} });

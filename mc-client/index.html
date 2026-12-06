@@ -1561,7 +1561,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120605;
+const APP_BUILD = 2026120606;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5731,6 +5731,22 @@ function openSrvConfig(code) {
     '编号 ' + code + ' · 套餐 ' + (sv.planName || '—') + '\n' +
     '凭证 ' + (mine.token || sv.token || '—') + '\n' +
     '人数上限 ' + sv.max + ' · 到期 ' + fmtDay(sv.expires);
+  // 分区与自动存档状态（后端每 5 分钟存一次，旧存档删除）
+  const infoEl = document.getElementById('srv-cfg-info');
+  const acc = (typeof accCurrent === 'function') ? accCurrent() : null;
+  if (acc && acc.uuid && acc.api) {
+    fetch(API_BASE + '/api/srv/partition?uuid=' + encodeURIComponent(acc.uuid) +
+          '&api=' + encodeURIComponent(acc.api) + '&code=' + encodeURIComponent(code))
+      .then(r => r.ok ? r.json() : null)
+      .then(j => {
+        if (!j || !j.ok || !j.meta) return;
+        const t = j.meta.lastSnapshotAt ? new Date(j.meta.lastSnapshotAt) : null;
+        const hs = t ? (('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2)) : '—';
+        infoEl.textContent += '\n分区 ' + j.partition + ' · 第 ' + (j.meta.seq || 0) + ' 份快照（' + (j.meta.blocks || 0) + ' 个方块）' +
+          '\n自动存档：每 5 分钟一次，只保留最新 · 上次 ' + hs;
+      })
+      .catch(() => {});
+  }
   cfgAvatar = sv.avatar || '';
   setCfgAvatarPreview();
   document.getElementById('cfg-name').value = sv.name || '';
