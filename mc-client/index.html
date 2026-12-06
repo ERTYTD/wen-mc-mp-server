@@ -1143,6 +1143,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
       <div class="action-btn" id="btn-hand" style="background-image:url('assets/ui/icon_013.png')" aria-label="放置/破坏"></div>
       <div class="action-btn" id="btn-sneak" style="background-image:url('assets/ui/icon_037.png')" aria-label="潜行"></div>
       <div class="action-btn" id="btn-sprint" style="background-image:url('assets/ui/icon_039.png')" aria-label="疾跑"></div>
+      <div class="action-btn" id="btn-down" style="background-image:url('assets/ui/icon_006.png');display:none" aria-label="下降（双击直落地面）"></div>
     </div>
   </div>
   <div class="pause-menu" id="pause-menu">
@@ -1653,7 +1654,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120617;
+const APP_BUILD = 2026120619;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -1695,8 +1696,7 @@ async function applyClientHotUpdate(build) {
   // 客户端无法自己写磁盘：交给本地壳去下载并覆盖 index.html，然后整页重载。
   if (location.protocol === 'file:') {
     if (window.WenUpdater && typeof window.WenUpdater.apply === 'function') {
-      try { if (typeof uploadSingleSave === 'function') uploadSingleSave(); } catch (e) {}
-      showUpdateTip('发现新版本 ' + build + '，正在后台覆盖 .minecraft（存档已上传）');
+      showUpdateTip('发现新版本 ' + build + '，正在后台覆盖 .minecraft');
       window.WenUpdater.apply(String(build));
       return build;
     }
@@ -1706,8 +1706,7 @@ async function applyClientHotUpdate(build) {
   if (!r.ok) throw new Error('local updater ' + r.status);
   const j = await r.json().catch(() => ({}));
   if (!j || !j.ok) throw new Error('local updater failed');
-  try { if (typeof uploadSingleSave === 'function') uploadSingleSave(); } catch (e) {}
-  showUpdateTip('发现新版本 ' + build + '，已写入 .minecraft，3 秒后自动重启（存档已上传）');
+  showUpdateTip('发现新版本 ' + build + '，已写入 .minecraft，3 秒后自动重启');
   await new Promise(res => setTimeout(res, 3000));
   try {
     const u = new URL(location.href);
@@ -1748,9 +1747,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('focus', checkForUpdate);
 
-// 页面关闭 / 切后台时尽量把单人存档存回云端
-window.addEventListener('beforeunload', () => { uploadSingleSave(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) uploadSingleSave(); });
+// 单人存档不再上传云端：退出即丢弃，重进就是新世界
 
 // ===== 表情轮盘（基岩版 4 槽：上=1 右=2 下=3 左=4） =====
 const EMOTES = [
@@ -5441,55 +5438,10 @@ function saveKey() {
 function spUrl(path, a) {
   return API_BASE + path + '?uuid=' + encodeURIComponent(a.uuid) + '&api=' + encodeURIComponent(a.api || '');
 }
-async function putSpSave(data) {
-  const a = accCurrent();
-  if (!a || !a.uuid || !a.api) return false;
-  try {
-    await fetch(spUrl('/api/sp/save', a), {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data })
-    });
-    return true;
-  } catch (e) { return false; }
-}
-
-async function fetchSingleSave() {
-  const a = (typeof accCurrent === 'function') ? accCurrent() : null;
-  if (!a || !a.uuid || !a.api) return null;   // 未登录：不读单人分区
-  try {
-    const r = await fetch(spUrl('/api/sp/load', a));
-    if (r.ok) {
-      const j = await r.json();
-      if (j && j.ok && j.data) return j.data;
-    }
-    // 兼容旧单人分区（single:昵称）：读到就迁进账号分区
-    const old = await fetch(API_BASE + '/api/save/' + encodeURIComponent('single:' + playerName));
-    if (old.ok) {
-      const oj = await old.json();
-      if (oj && oj.data) { await putSpSave(oj.data); return oj.data; }
-    }
-    return null;
-  } catch (e) { return null; }
-}
-
-async function uploadSingleSave() {
-  if (gameState !== 'playing' && gameState !== 'paused') return;
-  const a = (typeof accCurrent === 'function') ? accCurrent() : null;
-  if (!a || !a.uuid || !a.api) return;   // 未登录：单人分区不写
-  const data = {
-    version: '1.18.2',
-    player: { x: player.x, y: player.y, z: player.z, yaw, pitch },
-    timeOfDay, respawnPoint, currentSkin,
-    modifiedBlocks: Array.from(modifiedBlocks.entries()),
-    inventory
-  };
-  try {
-    await fetch(spUrl('/api/sp/save', a), {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      keepalive: true,
-      body: JSON.stringify({ data })
-    });
-  } catch (e) { /* 离线静默 */ }
-}
+// ===== 单人存档：按需求不再上云，只存在于当前这次游戏里，退出立刻清空 =====
+async function putSpSave() { return false; }
+async function fetchSingleSave() { return null; }
+async function uploadSingleSave() { /* 已停用云端上传 */ }
 
 // 两个固定服务器，每个上限 100 人
 const SERVER_DEFS = [
@@ -6895,6 +6847,7 @@ function setWeather(w, sec) {
 }
 
 function respawnPlayer() {
+  dropToGroundActive = false;
   const sp = respawnPoint || findSpawnPoint();
   player.x = sp.x; player.y = sp.y; player.z = sp.z;
   player.vx = 0; player.vy = 0; player.vz = 0;
@@ -7362,6 +7315,27 @@ function setupTouchControls() {
 
   // ---- 右下动作键 ----
   hold(document.getElementById('btn-jump'), () => { keys['Space'] = true; }, () => { keys['Space'] = false; });
+
+  // 下降键（创造/旁观/飞行状态才显示）：按住持续下降，300ms 内双击直落地面
+  const downBtn = document.getElementById('btn-down');
+  let lastDownTap = 0;
+  if (downBtn) {
+    downBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (gameState !== 'playing') return;
+      const now = Date.now();
+      if (now - lastDownTap < 320) { lastDownTap = 0; dropToGroundNow(); return; }
+      lastDownTap = now;
+      keys['ShiftLeft'] = true;
+    }, { passive: false });
+    const releaseDown = () => { keys['ShiftLeft'] = false; };
+    downBtn.addEventListener('touchend', (e) => { e.stopPropagation(); releaseDown(); });
+    downBtn.addEventListener('touchcancel', releaseDown);
+    // 桌面端点击也能用（方便调试）
+    downBtn.addEventListener('mousedown', (e) => { if (gameState === 'playing') { const now = Date.now(); if (now - lastDownTap < 320) { lastDownTap = 0; dropToGroundNow(); } else { lastDownTap = now; keys['ShiftLeft'] = true; } } });
+    downBtn.addEventListener('mouseup', releaseDown);
+    downBtn.addEventListener('mouseleave', releaseDown);
+  }
   hold(document.getElementById('btn-sprint'), () => { touchSprint = true; }, () => { touchSprint = false; });
   hold(document.getElementById('btn-sneak'), () => { touchSneak = true; }, () => { touchSneak = false; });
 
@@ -8111,6 +8085,25 @@ function movePlayerAxis(axis, amount) {
   return true;
 }
 
+// 手机端「下降”键：创造/旁观模式（飞行状态）才显示
+let dropToGroundActive = false;
+let downBtnShown = null;
+function updateDownBtn(flyMode) {
+  const el = document.getElementById('btn-down');
+  if (!el) return;
+  if (downBtnShown === flyMode) return;
+  downBtnShown = flyMode;
+  el.style.display = flyMode ? '' : 'none';
+}
+function dropToGroundNow() {
+  if (gameState !== 'playing') return;
+  const flyMode = (gamemode === 'creative' || gamemode === 'spectator');
+  if (!flyMode) return;
+  dropToGroundActive = true;
+  player.vy = -22;
+  showToast('直落地面…');
+}
+
 function updatePlayer(delta) {
   const speed = 5;
   const gravity = 25;
@@ -8176,7 +8169,11 @@ function updatePlayer(delta) {
     }
   }
 
-  if (flyMode) {
+  updateDownBtn(flyMode);
+  if (flyMode && dropToGroundActive) {
+    // 双击下降键：一路垂直落到地面，落地后自动恢复飞行
+    player.vy = -22;
+  } else if (flyMode) {
     // 创造/旁观模式：空格上升，Shift 下降，无重力
     let flyVy = 0;
     if (keys['Space']) flyVy += 1;
@@ -8211,6 +8208,11 @@ function updatePlayer(delta) {
       if (player.vy < 0) player.onGround = true;
       player.vy = 0;
     }
+  }
+
+  if (dropToGroundActive && (player.onGround || player.y < -60)) {
+    dropToGroundActive = false;
+    if (player.onGround) showToast('已落地');
   }
 
   // 世界边境：墙开启时任何模式都不能越过四面力场墙；/border off 后可越墙到外侧测试崩溃区
@@ -8300,7 +8302,7 @@ function gameLoop() {
         lastPosSync = now;
       }
       // 定时把单人世界存档上传云端（30 秒一次）
-      if (now - lastCloudSave > 30000) { uploadSingleSave(); lastCloudSave = now; }
+
     }
 
     // 视角（支持第一/第三人称）
@@ -8421,8 +8423,8 @@ async function confirmPlayerName() {
   document.getElementById('loading-overlay').classList.add('active');
   document.getElementById('loading-progress').style.width = '30%';
 
-  // 先拉取该昵称的云端单人存档
-  const restore = await fetchSingleSave();
+  // 单人存档不再从云端恢复：每次进单人游戏都是全新世界
+  const restore = null;
 
   setTimeout(() => {
     // 找出生点（水面以上的陆地）；有存档则恢复存档位置
@@ -8495,7 +8497,13 @@ function resumeGame() {
 }
 
 function exitToMenu() {
-  uploadSingleSave();
+  // 退出即清空单人存档：方块改动、唱片机、掉落直落状态全部丢掉
+  try {
+    modifiedBlocks.clear();
+    jukeboxDisc.clear();
+    if (typeof stopDiscMusic === 'function') stopDiscMusic();
+  } catch (e) {}
+  dropToGroundActive = false;
   gameState = 'menu';
   if (typeof syncMusicWithState === 'function') syncMusicWithState();
   leaveServer();
