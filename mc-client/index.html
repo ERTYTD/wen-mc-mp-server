@@ -481,7 +481,7 @@ body.force-portrait .rotate-prompt { display: flex; }
 .loading-bar { display: none; }
 .loading-progress { display: none; }
 #bs-load {
-  width: min(94vw, 1240px);
+  width: min(80vw, 940px);
   display: flex; flex-direction: column; align-items: center;
   margin-top: 0;
 }
@@ -503,7 +503,7 @@ body.force-portrait .rotate-prompt { display: flex; }
 .bs-inset {
   background: #141414; padding: 14px 16px 12px;
   border: 2px solid #fff; box-shadow: inset 0 0 0 2px #2b2b2b;
-  min-height: clamp(120px, 18vh, 200px);
+  min-height: clamp(170px, 25vh, 290px);
   display: flex; flex-direction: column; justify-content: space-between;
 }
 .bs-tip {
@@ -1746,7 +1746,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120639;
+const APP_BUILD = 2026120640;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
