@@ -617,6 +617,24 @@ const httpServer = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true, deleted: removedKeys.length, partitions, partitionsCount: partitions.length });
   }
 
+  // 管理：清空服务器上所有单人存档分区（sp/ 前缀）
+  if (accPath === '/api/admin/reset-single-saves') {
+    const qk = new URL(req.url, 'http://x').searchParams.get('key') || '';
+    const bk = (req.method === 'POST' ? ((await readBody(req, 4e5)) || {}).key : '');
+    if (String(qk || bk) !== ADMIN_KEY) return json(res, 403, { ok: false, error: '管理密钥错误' });
+    const removed = [];
+    try {
+      const dump = await Store.dump();
+      for (const k of Object.keys(dump)) {
+        if (!k.startsWith(PART_SP)) continue;
+        await Store.del(k);
+        removed.push(k);
+      }
+    } catch (e) { console.error('清理单人存档失败', e && e.message); }
+    console.log('[管理] 已清空单人存档 ' + removed.length + ' 条');
+    return json(res, 200, { ok: true, deleted: removed.length, keys: removed.slice(0, 20) });
+  }
+
   // 公开服务器列表（含玩家购买的服务器）：GET /api/srv/list
   if (accPath === '/api/srv/list' && req.method === 'GET') {
     const list = Array.from(DYN_SERVERS.values())
@@ -634,6 +652,10 @@ const httpServer = http.createServer(async (req, res) => {
     if (!acc) return json(res, 404, { ok: false, error: '账号不存在，请先登录' });
     if (!api || api !== acc.api) return json(res, 403, { ok: false, error: '登录凭证已失效，请重新登录' });
     const key = PART_SP + acc.uuid;
+    // 单人存档已改为不上云：写入直接忽略，不再落库
+    if (req.method === 'PUT' || req.method === 'POST') {
+      return json(res, 200, { ok: true, disabled: true, note: '单人存档不再上传服务器' });
+    }
     if (req.method === 'GET') {
       try {
         const raw = await Store.get(key);
