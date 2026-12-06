@@ -23,8 +23,8 @@ html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'MC Pix',
 /* 主菜单全景：官方六面立方体贴图，摄像机在盒心不动，盒子绕竖轴约 2°/秒缓慢旋转 */
 #panorama-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1;
   background: #0a0a12 url('assets/panorama/panorama_0.png') center/cover no-repeat; }
-#pano-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
-  filter: blur(1.2px) brightness(1.18) saturate(1.03); transform: scale(1.04); }
+#pano-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: auto;
+  filter: brightness(1.16) saturate(1.03); transform: scale(1.02); }
 #panorama-bg::after { content: ''; position: absolute; inset: 0;
   background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0.10) 0%, rgba(0,0,0,0.34) 72%, rgba(0,0,0,0.5) 100%); }
 
@@ -1561,7 +1561,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120606;
+const APP_BUILD = 2026120607;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -3049,7 +3049,7 @@ function initAudio() {
   if (!audioCtx) {
     try {
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      loadAllSounds();
+      loadUiSound();
     } catch (e) { audioCtx = null; return; }
   }
   if (audioCtx.state !== 'running') {
@@ -3062,8 +3062,7 @@ function initAudio() {
   // 每次触摸都给被拦截的音乐一次重试机会
   menuMusic.kick();
   gameMusic.kick();
-  // 还在解码中就把新手势再解一次，保证音效库齐全
-  loadAllSounds();
+  // 音效库按需解码，这里不再整体重扫
 }
 
 function materialOf(type) {
@@ -4778,13 +4777,17 @@ function initMenuPreview() {
 
 function startPreviewLoop() {
   cancelAnimationFrame(previewRAF);
-  const loop = () => {
+  let lastDraw = 0;
+  const loop = (now) => {
     previewRAF = requestAnimationFrame(loop);
-    if (!previewRenderer || gameState !== 'menu') return;
+    if (!previewRenderer || gameState !== 'menu' || document.hidden) return;
+    now = now || performance.now();
+    if (now - lastDraw < 33) return;   // 30fps 足够
+    lastDraw = now;
     if (previewModel) previewModel.rotation.y += 0.012;
     previewRenderer.render(previewScene, previewCamera);
   };
-  loop();
+  loop(performance.now());
 }
 
 function refreshMenuPreview() {
@@ -7914,6 +7917,12 @@ function gameLoop() {
     if (typeof console !== 'undefined') console.error('gameLoop error:', err);
   }
 
+  // 主界面/加载页不渲染世界，避免菜单背后的全景 + 3D 世界 + 预览三套渲染叠加
+  const worldVisible = (gameState === 'playing' || gameState === 'paused');
+  if (!worldVisible) {
+    lastTime = performance.now();
+    return;
+  }
   renderer.render(scene, camera);
 
   // 光影：水面反射定期刷新 + 水面波纹/焦散滚动
@@ -8202,19 +8211,27 @@ function normalizeSkinCanvas(img) {
 
       function resize() {
         var w = cv.clientWidth || window.innerWidth, h = cv.clientHeight || window.innerHeight;
-        // 低分辨率渲染再放大，模拟原版 256×256 预渲染 + 模糊
-        r.setSize(Math.max(160, Math.round(w * 0.28)), Math.max(90, Math.round(h * 0.28)), false);
+        // 低分辨率渲染再放大（canvas 自身放大就带柔和感），手机上省一大截填充率
+        r.setSize(Math.max(128, Math.round(w * 0.2)), Math.max(80, Math.round(h * 0.2)), false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
       }
       window.addEventListener('resize', resize);
       var last = performance.now(), yaw = 0;
+      var menuVisible = true, visCheckAt = 0, lastDraw = 0;
+      var FRAME_MS = 50;           // 20fps 足够 2°/秒 的慢速旋转，省电省 GPU
       function loop(now) {
         requestAnimationFrame(loop);
-        var menu = document.getElementById('menu-screen');
-        if (!menu || getComputedStyle(menu).display === 'none') { last = now || performance.now(); return; }
         now = now || performance.now();
-        var dt = Math.min(0.1, (now - last) / 1000); last = now;
+        // 每 250ms 才查一次菜单可见性，避免每帧强制样式计算
+        if (now - visCheckAt > 250) {
+          visCheckAt = now;
+          var menu = document.getElementById('menu-screen');
+          menuVisible = !!(menu && getComputedStyle(menu).display !== 'none');
+        }
+        if (!menuVisible || document.hidden) { last = now; return; }
+        if (now - lastDraw < FRAME_MS) return;
+        var dt = Math.min(0.1, (now - last) / 1000); last = now; lastDraw = now;
         yaw += dt * (2 * Math.PI / 180);   // 2°/秒，画面自左向右移动
         group.rotation.y = yaw;
         r.render(scene, camera);
