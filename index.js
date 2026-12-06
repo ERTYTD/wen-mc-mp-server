@@ -361,7 +361,8 @@ const LOG_CFG_KEY = 'cfg:qqlog';
 const DEFAULT_LOG_CFG = {
   enabled: false, mode: 'onebot',
   url: '', token: '', group: '',
-  webhook: '', appId: '', secret: '', groupOpenid: ''
+  webhook: '', appId: '', secret: '', groupOpenid: '',
+  monthlyLimit: 4
 };
 let logCfg = Object.assign({}, DEFAULT_LOG_CFG);
 let logCfgLoaded = false;
@@ -426,6 +427,54 @@ async function httpJson(url, opts, timeoutMs) {
   } finally { clearTimeout(timer); }
 }
 
+// 官方主动消息配额（按自然月计）
+async function qqQuotaTick() {
+  const limit = Number(logCfg.monthlyLimit) || 4;
+  if (limit <= 0) return true;
+  const ym = new Date().toISOString().slice(0, 7);
+  let st = { ym: ym, n: 0 };
+  try {
+    const raw = await Store.get('cfg:qqlog:quota');
+    if (raw) { const o = JSON.parse(raw); if (o && o.ym === ym) st = o; }
+  } catch (e) {}
+  if (st.n >= limit) return false;
+  st.n += 1;
+  try { Store.put('cfg:qqlog:quota', JSON.stringify(st)); } catch (e) {}
+  return true;
+}
+
+// 回调签名：QQ 用 Ed25519，seed 就是机器人 Secret（32 字节 hex）
+function qqEd25519Key(secret) {
+  const seed = Buffer.from(String(secret || ''), 'hex');
+  if (seed.length !== 32) return null;
+  const pkcs8 = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]);
+  return crypto.createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
+}
+function qqVerify(secret, sigHex, ts, raw) {
+  try {
+    const key = qqEd25519Key(secret);
+    if (!key) return false;
+    const pub = crypto.createPublicKey(key);
+    return crypto.verify(null, Buffer.from(ts + raw), pub, Buffer.from(sigHex, 'hex'));
+  } catch (e) { return false; }
+}
+function readRawBody(req, limit) {
+  return new Promise(resolve => {
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > (limit || 4e5)) req.destroy(); });
+    req.on('end', () => resolve(body));
+  });
+}
+async function qqSendPassive(groupOpenid, msgId, content) {
+  const token = await qqOfficialToken();
+  logSeq += 1;
+  return httpJson('https://api.sgroup.qq.com/v2/groups/' + encodeURIComponent(groupOpenid) + '/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'QQBot ' + token, 'X-Union-Appid': logCfg.appId },
+    body: JSON.stringify({ content: String(content).slice(0, 4000), msg_type: 0, msg_id: msgId, msg_seq: logSeq })
+  });
+}
+
 async function qqOfficialToken() {
   const now = Date.now();
   if (qqTokenCache.token && now - qqTokenCache.at < (qqTokenCache.ttl - 60) * 1000) return qqTokenCache.token;
@@ -453,6 +502,9 @@ async function deliverLog(text) {
   }
   if (cfg.mode === 'qqbot') {
     if (!cfg.appId || !cfg.secret || !cfg.groupOpenid) throw new Error('未配置 appId / secret / groupOpenid');
+    // 官方机器人主动消息有配额（默认每群每月 4 条），超了就只留在面板上
+    const quota = await qqQuotaTick();
+    if (!quota) { console.log('[日志推送] 官方主动消息配额已用完，本条只留在面板'); return; }
     const token = await qqOfficialToken();
     logSeq += 1;
     const j = await httpJson('https://api.sgroup.qq.com/v2/groups/' + encodeURIComponent(cfg.groupOpenid) + '/messages', {
@@ -733,6 +785,54 @@ const httpServer = http.createServer(async (req, res) => {
     if (rec.owner !== acc.uuid) return json(res, 403, { ok: false, error: '这不是你的服务器' });
     const meta = await readDynMeta(rec.token);
     return json(res, 200, { ok: true, partition: PART_DYN(rec.token), meta, snapshotInterval: SNAPSHOT_INTERVAL });
+  }
+
+  // QQ 官方机器人回调：地址校验(op13) / @机器人 拉日志 / 自动记录群 openid
+  if (accPath === '/api/qq/callback' && req.method === 'POST') {
+    await loadLogCfg();
+    const raw = await readRawBody(req, 4e5);
+    let ev = {};
+    try { ev = JSON.parse(raw || '{}'); } catch (e) {}
+    const sig = String(req.headers['x-signature-ed25519'] || '');
+    const ts = String(req.headers['x-signature-timestamp'] || '');
+    if (logCfg.secret && !qqVerify(logCfg.secret, sig, ts, raw)) {
+      console.warn('[QQ] 回调签名校验失败，已拒绝');
+      return json(res, 401, { ok: false, error: '签名校验失败' });
+    }
+    if (ev.op === 13) {
+      const plain = String((ev.d && ev.d.plain_token) || '');
+      const eventTs = String((ev.d && ev.d.event_ts) || '');
+      let signature = '';
+      try {
+        const key = qqEd25519Key(logCfg.secret);
+        if (key) signature = crypto.sign(null, Buffer.from(eventTs + plain), key).toString('hex');
+      } catch (e) {}
+      return json(res, 200, { plain_token: plain, signature: signature });
+    }
+    if (ev.t === 'GROUP_AT_MESSAGE_CREATE' || ev.t === 'GROUP_MESSAGE_CREATE') {
+      const d = ev.d || {};
+      const go = String(d.group_openid || '');
+      if (go && go !== logCfg.groupOpenid) {
+        logCfg.groupOpenid = go; saveLogCfg();
+        console.log('[QQ] 已自动记录群 openid：' + go);
+      }
+      const txt = String(d.content || '').trim();
+      let reply;
+      if (/状态|status|在线|人数/i.test(txt)) {
+        const rooms = allRooms().map(r => r.code + ' ' + r.name + '：' + r.players.size + '/' + r.max + ' 人');
+        reply = '【WEN 后台】服务器状态\n' + rooms.join('\n') +
+          '\n日志队列：' + logQueue.length + ' 条｜本月已推送批次：' + logStats.batches + '｜最近错误：' + (logStats.lastError || '无');
+      } else if (/帮助|help|命令/i.test(txt)) {
+        reply = '【WEN 后台】可用指令\n日志：拉最近 30 条\n状态：看在线人数与队列\n帮助：这条说明';
+      } else {
+        const recent = logQueue.slice(-30).map(it => logLineText([it])).join('\n');
+        reply = '【WEN 后台】最近日志\n' + (recent || '（暂无日志，服务器很安静）');
+      }
+      try { await qqSendPassive(go, d.id, reply); }
+      catch (e) { console.error('[QQ] 被动回复失败：' + (e && e.message)); }
+      return json(res, 200, { ok: true });
+    }
+    return json(res, 200, { ok: true });
   }
 
   // 管理：日志推送配置 / 状态 / 连通性测试
