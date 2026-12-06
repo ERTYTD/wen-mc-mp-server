@@ -908,6 +908,31 @@ body.force-portrait .rotate-prompt { display: flex; }
 .realms-card-sub { color: #bbb; font-size: 15px; margin-top: 3px; }
 .realms-card .mc-button { padding: 9px 20px; font-size: 15px; }
 
+/* ===== 选项里的模组管理 ===== */
+.opt-mod-block { margin: 14px 0 6px; border-top: 1px solid #cfcfcf; padding-top: 12px; }
+.opt-mod-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.opt-mod-head .t { flex: 1; font-size: 14px; color: #3f3f3f; font-weight: 600; }
+.opt-mod-note { color: #7a7a7a; font-size: 11px; margin-bottom: 8px; line-height: 1.5; }
+.opt-mod-btn {
+  flex: 0 0 auto; white-space: nowrap;
+  font-family: inherit; font-size: 11px; color: #fff; cursor: pointer;
+  background: linear-gradient(#7a7a84, #52525c); border: 2px solid #1b1b1f; padding: 3px 8px;
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.2);
+}
+.opt-mod-btn:hover { filter: brightness(1.15); }
+.opt-mod-btn.danger { background: linear-gradient(#b04a4a, #7c2a2a); }
+.opt-mod-list { display: flex; flex-direction: column; gap: 6px; max-height: 168px; overflow-y: auto; }
+.opt-mod-row {
+  display: flex; align-items: center; gap: 8px; background: #e9e9e9;
+  border: 1px solid #b8b8b8; padding: 6px 8px;
+}
+.opt-mod-row.off { opacity: .62; }
+.opt-mod-ico { width: 26px; height: 26px; flex: 0 0 auto; border: 1px solid #8d8d8d; background-size: cover; background-position: center; image-rendering: pixelated; display:flex;align-items:center;justify-content:center;font-size:10px;color:#666;background-color:#dcdcdc; }
+.opt-mod-txt { flex: 1 1 auto; min-width: 0; }
+.opt-mod-name { font-size: 13px; color: #2b2b2b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opt-mod-sub { font-size: 11px; color: #787878; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opt-mod-empty { color: #8a8a8a; font-size: 12px; padding: 8px 2px; }
+
 /* ===== 主界面选项（全屏页） ===== */
 #gfx-screen {
   position: fixed; inset: 0; z-index: 148; display: none;
@@ -1179,6 +1204,14 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
         </div>
         <input type="range" class="setting-slider" id="sensitivity-slider" min="0" max="100" value="50" oninput="updateSensitivity(this.value)">
       </div>
+      <div class="opt-mod-block">
+        <div class="opt-mod-head">
+          <span class="t">模组</span>
+          <button class="opt-mod-btn" onclick="pickWenMod()">＋ 导入自制模组</button>
+        </div>
+        <div class="opt-mod-note">导入 .wenmod 后在这里停用或移除；停用会立刻撤掉方块与纹理替换，移除会同时删掉本机存档里的模组文件。</div>
+        <div class="opt-mod-list" id="settings-mod-list"></div>
+      </div>
       <div class="settings-buttons">
         <button class="mc-button" onclick="downloadMap()">下载地图</button>
         <button class="mc-button" onclick="closeSettings()">完成</button>
@@ -1329,6 +1362,14 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
         </div>
         <div class="bg-note">默认背景免费并已解锁；游乐园背景免费可选；其余背景用绿宝石一次性解锁，选中后立即应用。</div>
         <div id="bg-grid" class="bg-grid"></div>
+      </div>
+      <div class="opt-mod-block">
+        <div class="opt-mod-head">
+          <span class="t">模组</span>
+          <button class="opt-mod-btn" onclick="pickWenMod()">＋ 导入自制模组</button>
+        </div>
+        <div class="opt-mod-note">这里的改动立刻生效：停用会撤掉方块和纹理替换，移除会从本机存档里删掉该模组。</div>
+        <div class="opt-mod-list" id="gfx-mod-list"></div>
       </div>
       <div class="gfx-note">画面增强只影响游戏内渲染，可在任何时候切换，设置会保存在本机。</div>
       <div class="gfx-row">
@@ -1612,7 +1653,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120616;
+const APP_BUILD = 2026120617;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -3266,7 +3307,7 @@ function importWenModData(raw, source) {
   mod.enabled = true;
   if (mod.enabled) applyModToGame(mod);
   saveCustomMods();
-  renderCustomMods();
+  renderCustomMods(); renderOptionsMods();
   if (typeof renderModList === 'function' && document.getElementById('ml-list')) renderModList();
   showToast('已导入《' + mod.name + '》：' + mod.blocks.length + ' 个方块，用 /give ' + (mod.blocks[0] ? mod.blocks[0].name : '') + ' 获取');
   return mod;
@@ -3278,7 +3319,7 @@ function toggleCustomMod(id) {
   mod.enabled = !mod.enabled;
   if (mod.enabled) applyModToGame(mod); else unloadModFromGame(mod.id);
   saveCustomMods();
-  renderCustomMods();
+  renderCustomMods(); renderOptionsMods();
   if (typeof renderModList === 'function' && document.getElementById('ml-list')) renderModList();
   showToast(mod.enabled ? ('已加载《' + mod.name + '》') : ('已卸载《' + mod.name + '》'));
 }
@@ -3290,7 +3331,7 @@ function deleteCustomMod(id) {
   const i = CUSTOM_MODS.indexOf(mod);
   if (i >= 0) CUSTOM_MODS.splice(i, 1);
   saveCustomMods();
-  renderCustomMods();
+  renderCustomMods(); renderOptionsMods();
   if (typeof renderModList === 'function' && document.getElementById('ml-list')) renderModList();
   showToast('已删除《' + mod.name + '》');
 }
@@ -3330,6 +3371,38 @@ window.addEventListener('load', function bootCustomMods() {
     CUSTOM_MODS.forEach(m => { if (m.enabled) applyModToGame(m); });
   } catch (e) { console.warn('自制模组启动失败', e); }
 });
+
+// 选项页里的模组管理列表（游戏内选项 + 主界面选项各一份）
+function escHtml(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function renderOptionsMods() {
+  let html;
+  if (!CUSTOM_MODS.length) {
+    html = '<div class="opt-mod-empty">还没有导入过模组。点右上角「＋ 导入自制模组」，选一个 .wenmod 文件即可。</div>';
+  } else {
+    html = CUSTOM_MODS.map(m => {
+      const on = !!m.enabled;
+      const icon = m.icon
+        ? '<div class="opt-mod-ico" style="background-image:url(\'' + m.icon + '\')"></div>'
+        : '<div class="opt-mod-ico">MOD</div>';
+      return '<div class="opt-mod-row' + (on ? '' : ' off') + '">' + icon +
+        '<div class="opt-mod-txt">' +
+          '<div class="opt-mod-name">' + escHtml(m.name) + ' <span style="font-size:11px;color:#8a8a8a">v' + escHtml(m.version) + '</span></div>' +
+          '<div class="opt-mod-sub">' + escHtml(m.author || '匿名') + ' · ' + (m.blocks ? m.blocks.length : 0) + ' 个方块' +
+            (m.overrides && m.overrides.length ? ' · 替换 ' + m.overrides.length + ' 张纹理' : '') +
+            ' · ' + (on ? '已启用' : '已停用') + '</div>' +
+        '</div>' +
+        '<button class="opt-mod-btn" onclick="toggleCustomMod(\'' + m.id + '\')">' + (on ? '停用' : '启用') + '</button>' +
+        '<button class="opt-mod-btn danger" onclick="deleteCustomMod(\'' + m.id + '\')">移除</button>' +
+      '</div>';
+    }).join('');
+  }
+  ['settings-mod-list', 'gfx-mod-list'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  });
+}
 
 function renderCustomMods() {
   const box = document.getElementById('ml-custom');
@@ -4502,6 +4575,7 @@ function openGraphicsMenu() {
   try { document.exitPointerLock(); } catch (e) {}
   renderGfxToggles();
   if (typeof renderMenuBgGrid === 'function') renderMenuBgGrid();
+  if (typeof renderOptionsMods === 'function') renderOptionsMods();
   document.getElementById('gfx-screen').classList.add('active');
 }
 function closeGraphicsMenu() {
@@ -5271,10 +5345,10 @@ function selectSlot(i) {
 
 // ===== 设置界面 =====
 function openSettings() {
-  if (!accRequireLogin('选项设置')) return;
   try { document.exitPointerLock(); } catch (e) {}
   document.getElementById('settings-screen').classList.add('active');
   loadSensitivity();
+  if (typeof renderOptionsMods === 'function') renderOptionsMods();
   document.exitPointerLock();
 }
 function closeSettings() {
