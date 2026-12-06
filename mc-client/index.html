@@ -1686,7 +1686,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120634;
+const APP_BUILD = 2026120635;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -3003,8 +3003,8 @@ function getBlockMaterial(t, group) {
   if (lit && def.water) {
     mat = new THREE.MeshPhongMaterial({
       color: new THREE.Color(def.c), vertexColors: true, side: THREE.DoubleSide,
-      transparent: true, opacity: 0.8, shininess: 90,
-      specular: new THREE.Color(0x9fc8ff), reflectivity: 0.55
+      transparent: true, opacity: 0.75, shininess: 6,
+      specular: new THREE.Color(0x0a0a0a), reflectivity: 0
     });
   } else if (lit) {
     mat = new THREE.MeshLambertMaterial({
@@ -3025,7 +3025,7 @@ function getBlockMaterial(t, group) {
     daylightMaterials.push(mat);
   }
   mat.fog = true;
-  if (def.water) { mat.transparent = false; mat.opacity = 1.0; mat.depthWrite = true; }
+  if (def.water) { mat.transparent = true; mat.opacity = 0.85; mat.depthWrite = false; }
   if (def.leaf)  { mat.alphaTest = 0.5; }
   if (def.trans) { mat.transparent = true; mat.alphaTest = 0.4; }
 
@@ -3035,12 +3035,11 @@ function getBlockMaterial(t, group) {
     mat.map = tex;
     if (def.water) {
       // 水面波纹/焦散：复制一份可平铺贴图做缓慢滚动
-      const wt = tex.clone();
-      wt.needsUpdate = true;
-      wt.wrapS = wt.wrapT = THREE.RepeatWrapping;
-      mat.userData.waterMap = wt;
-      mat.map = lit ? wt : tex;
-      mat.userData.baseColor.set(0x2f6bd0);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      mat.specular && mat.specular.set(0x0a0a0a); if (mat.shininess!==undefined) mat.shininess = 6;
+      mat.userData.waterMap = tex;
+      mat.map = tex;
+      mat.userData.baseColor.set(0xffffff);
     }
     mat.color.copy(mat.userData.baseColor);
     if (!lit) mat.color.multiplyScalar(daylight);
@@ -3831,7 +3830,7 @@ function removeItemFromSlot(slotIndex, count = 1) {
 
 // ===== 无限世界（程序化生成） =====
 const WORLD_HEIGHT = 400;
-const RENDER_DIST = 28; // 渲染半径（格）
+const RENDER_DIST = 44; // 渲染半径（格）：太小会让大湖/平原中间出现"天空洞"
 const modifiedBlocks = new Map(); // 玩家修改过的方块
 
 // ===== 世界边境 / 远地（Far Lands）阈值，单位：格 =====
@@ -8752,7 +8751,7 @@ function gameLoop() {
         lastSandTime = now;
       }
       // 玩家跨区块：只补建边缘区块 / 释放远处区块
-      if (now - lastMeshTime > 250 && shouldRebuild()) {
+      if (now - lastMeshTime > 200) {
         updateChunkWindow();
         lastMeshTime = now;
       }
