@@ -1123,14 +1123,13 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
   <div class="crosshair"></div>
   <div class="hotbar" id="hotbar"></div>
   <div class="touch-controls" id="touch-controls">
-    <!-- 顶部：背包 / 菜单 / 聊天 / 视角 / 麦克风 -->
+    <!-- 顶部：背包 / 菜单 / 聊天 / 表情 / 视角 -->
     <div class="touch-top">
       <button class="ticon" id="t-inv" style="background-image:url('assets/ui/icon_094.png')" aria-label="背包"></button>
       <button class="ticon" id="t-menu" style="background-image:url('assets/ui/icon_088.png')" aria-label="菜单"></button>
       <button class="ticon" id="t-chat" style="background-image:url('assets/ui/icon_089.png')" aria-label="聊天"></button>
       <button class="ticon" id="t-emote" style="background-image:url('assets/ui/emote_icon.png')" aria-label="表情"></button>
       <button class="ticon" id="t-view" style="background-image:url('assets/ui/icon_085.png')" aria-label="视角"></button>
-      <button class="ticon" id="t-mic" style="background-image:url('assets/ui/icon_092.png')" aria-label="声音"></button>
     </div>
     <!-- 左下摇杆 -->
     <div class="joystick-zone" id="joystick-zone">
@@ -1204,6 +1203,12 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
           <span class="value" id="sensitivity-value">50%</span>
         </div>
         <input type="range" class="setting-slider" id="sensitivity-slider" min="0" max="100" value="50" oninput="updateSensitivity(this.value)">
+      </div>
+      <div class="setting-row">
+        <div class="setting-label">
+          <span>声音</span>
+          <button class="mc-button" id="sound-toggle" style="min-width:96px;padding:6px 14px" onclick="toggleSound()">开</button>
+        </div>
       </div>
       <div class="opt-mod-block">
         <div class="opt-mod-head">
@@ -1654,7 +1659,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120621;
+const APP_BUILD = 2026120622;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5348,6 +5353,15 @@ function openSettings() {
   if (typeof renderOptionsMods === 'function') renderOptionsMods();
   document.exitPointerLock();
 }
+function toggleSound() {
+  soundMuted = !soundMuted;
+  if (discPlayer) discPlayer.muted = soundMuted;
+  if (bgmEl) bgmEl.muted = soundMuted;
+  const el = document.getElementById('sound-toggle');
+  if (el) el.textContent = soundMuted ? '已静音' : '开';
+  showToast(soundMuted ? '已静音' : '声音已开启');
+}
+
 function closeSettings() {
   document.getElementById('settings-screen').classList.remove('active');
   if (gameState === 'playing' && !isTouchDevice) {
@@ -5532,9 +5546,11 @@ function handleServerMessage(msg) {
             setGamemode(msg.config.mode);
             if (typeof refreshHotbar === 'function') refreshHotbar();
           }
-          if (msg.config.difficulty) difficulty = msg.config.difficulty;
-          const dcn = { peaceful: '和平', easy: '简单', normal: '普通', hard: '困难' }[msg.config.difficulty];
-          if (dcn && typeof cmdInfo === 'function') cmdInfo('难度：' + dcn);
+          if (msg.config.difficulty && msg.config.difficulty !== difficulty) {
+            difficulty = msg.config.difficulty;
+            const dcn = { peaceful: '和平', easy: '简单', normal: '普通', hard: '困难' }[difficulty];
+            if (dcn && typeof cmdInfo === 'function') cmdInfo('难度：' + dcn);
+          }
           if (msg.config.desc) addChatMessage('[系统] ' + msg.config.desc);
         } catch (e) {}
       }
@@ -7382,14 +7398,6 @@ function setupTouchControls() {
   tap(document.getElementById('t-chat'), () => { if (gameState === 'playing') openChat(); });
   tap(document.getElementById('t-view'), () => {
     cycleViewMode();
-  });
-  const micBtn = document.getElementById('t-mic');
-  tap(micBtn, () => {
-    soundMuted = !soundMuted;
-    if (discPlayer) discPlayer.muted = soundMuted;
-    if (bgmEl) bgmEl.muted = soundMuted;
-    micBtn.style.backgroundImage = soundMuted ? "url('assets/ui/icon_093.png')" : "url('assets/ui/icon_092.png')";
-    showToast(soundMuted ? '已静音' : '声音已开启');
   });
 
   // ---- 右侧拖动转视角 ----
