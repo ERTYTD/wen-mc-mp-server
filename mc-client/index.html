@@ -1515,7 +1515,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120601;
+const APP_BUILD = 2026120602;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2968,13 +2968,56 @@ function loadAllSounds() {
   loadUiSound();
 }
 
-function initAudio() {
-  if (audioCtx) { if (audioCtx.state === 'suspended') audioCtx.resume(); return; }
+let audioUnlocked = false;
+// 手机端一次触摸常常只解锁一次，这里在触摸后连做几次“恢复 + 重播”兜底
+let audioNudgeBusy = false;
+function nudgeAudio() {
+  if (audioNudgeBusy) return;
+  audioNudgeBusy = true;
+  [0, 200, 500, 900, 1500, 2500, 4000].forEach(function (ms) {
+    setTimeout(function () {
+      if (audioCtx && audioCtx.state !== 'running') {
+        const pr = audioCtx.resume();
+        if (pr && pr.catch) pr.catch(function () {});
+      }
+      menuMusic.kick();
+      gameMusic.kick();
+    }, ms);
+  });
+  setTimeout(function () { audioNudgeBusy = false; }, 4500);
+}
+// 手机端解锁：播放 0 长度静音 buffer，绕开 WebAudio 的自动播放锁
+function unlockAudio() {
+  if (audioUnlocked || !audioCtx) return;
   try {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    loadAllSounds();
-    syncMusicWithState();
-  } catch (e) { audioCtx = null; }
+    const b = audioCtx.createBuffer(1, 1, 22050);
+    const src = audioCtx.createBufferSource();
+    src.buffer = b;
+    src.connect(audioCtx.destination);
+    src.start(0);
+    audioUnlocked = true;
+  } catch (e) {}
+}
+
+function initAudio() {
+  if (!audioCtx) {
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      loadAllSounds();
+    } catch (e) { audioCtx = null; return; }
+  }
+  if (audioCtx.state !== 'running') {
+    const pr = audioCtx.resume();
+    if (pr && pr.catch) pr.catch(function () {});
+  }
+  unlockAudio();
+  syncMusicWithState();
+  nudgeAudio();
+  // 每次触摸都给被拦截的音乐一次重试机会
+  menuMusic.kick();
+  gameMusic.kick();
+  // 还在解码中就把新手势再解一次，保证音效库齐全
+  loadAllSounds();
 }
 
 function materialOf(type) {
@@ -3033,7 +3076,15 @@ function playSoundAtOthers(pre, mat, x, y, z) {
 function playBlockSound(pre, mat, vol = 0.5, pitchSpread = 0.28, noSync = false) {
   if (!noSync && (pre === 'dig' || pre === 'step')) sendSoundEvent(pre, mat);
   if (soundMuted) return;
-  if (!audioCtx || audioCtx.state !== 'running') return;
+  if (!audioCtx) return;
+  if (audioCtx.state !== 'running') {
+    // 手机端首次触碰后 AudioContext 常是 suspended，先恢复再补播
+    const pr = audioCtx.resume();
+    if (pr && pr.then) pr.then(function () {
+      if (audioCtx.state === 'running') playBlockSound(pre, mat, vol, pitchSpread, true);
+    }).catch(function () {});
+    return;
+  }
   const list = soundBuf[pre + '_' + mat];
   if (!list) { loadSoundSet(pre, mat, (SOUND_COUNTS[pre] || {})[mat] || 4); return; }
   const avail = list.filter(Boolean);
@@ -3051,7 +3102,14 @@ function playBlockSound(pre, mat, vol = 0.5, pitchSpread = 0.28, noSync = false)
 // 界面点击音
 function playUiClick() {
   if (soundMuted) return;
-  if (!audioCtx || audioCtx.state !== 'running') return;
+  if (!audioCtx) return;
+  if (audioCtx.state !== 'running') {
+    const pr = audioCtx.resume();
+    if (pr && pr.then) pr.then(function () {
+      if (audioCtx.state === 'running') playUiClick();
+    }).catch(function () {});
+    return;
+  }
   const buf = soundBuf.ui && soundBuf.ui[0];
   if (!buf) return;
   const src = audioCtx.createBufferSource();
@@ -3067,7 +3125,11 @@ function playUiClick() {
 // ===== 背景音乐：随机播放，播完打标签，全部播完再清空重来 =====
 const MENU_MUSIC = ['assets/sound/menu/menu1.ogg', 'assets/sound/menu/menu2.ogg',
                     'assets/sound/menu/menu3.ogg', 'assets/sound/menu/menu4.ogg'];
-const GAME_MUSIC_BASE = 'https://raw.githubusercontent.com/ERTYTD/wen-mc-mp-server/main/music/game/';
+// 游戏内 BGM 走 CDN（手机网络可达），失败自动回退 GitHub raw
+const GAME_MUSIC_BASES = [
+  'https://fastly.jsdelivr.net/gh/ERTYTD/wen-mc-mp-server@main/music/game/',
+  'https://raw.githubusercontent.com/ERTYTD/wen-mc-mp-server/main/music/game/'
+];
 const GAME_MUSIC = [
   'an_ordinary_day.ogg','calm1.ogg','calm2.ogg','calm3.ogg','comforting_memories.ogg',
   'floating_dream.ogg','hal1.ogg','hal2.ogg','hal3.ogg','hal4.ogg','infinite_amethyst.ogg',
@@ -3082,10 +3144,19 @@ const GAME_MUSIC = [
   'end/end.ogg','end/boss.ogg','end/credits.ogg'
 ];
 
+// 手机浏览器是否支持 ogg（iPhone Safari 不支持）
+function oggSupported() {
+  try {
+    const a = document.createElement('audio');
+    return !!(a.canPlayType && a.canPlayType('audio/ogg; codecs="vorbis"'));
+  } catch (e) { return false; }
+}
+
 // 一套「随机不重复」播放器：播完一首即标记已播，全部播完清空重来
 function makeMusicRotation(list, getUrl, volume) {
   const played = new Set();
-  let el = null, alive = false;
+  let el = null, alive = false, blocked = false, baseIdx = 0;
+
   function pick() {
     const rest = list.filter(t => !played.has(t));
     if (!rest.length) played.clear();
@@ -3093,39 +3164,65 @@ function makeMusicRotation(list, getUrl, volume) {
     return pool[Math.floor(Math.random() * pool.length)];
   }
   function stop() {
-    alive = false;
-    if (el) { el.onended = null; try { el.pause(); } catch (e) {} el.src = ''; el = null; }
+    alive = false; blocked = false;
+    if (el) { el.onended = null; el.onerror = null; try { el.pause(); } catch (e) {} el.src = ''; el = null; }
   }
   function spin() {
     if (!alive) return;
     const track = pick();
     played.add(track);
-    const a = new Audio(getUrl(track));
+    const a = new Audio(getUrl(track, baseIdx));
     a.volume = volume;
     a.loop = false;
     a.preload = 'auto';
+    a.setAttribute('playsinline', '');
     el = a;
+    blocked = false;
     a.onended = function () { if (!alive) return; el = null; spin(); };
     a.onerror = function () {
       if (!alive) return;
-      el = null;
-      setTimeout(function () { if (alive) spin(); }, 1200);
+      // 主源拿不到时回退到备用源重试同一首
+      if (baseIdx < GAME_MUSIC_BASES.length - 1 && getUrl.length > 1) {
+        baseIdx++; spin();
+      } else {
+        el = null;
+        setTimeout(function () { if (alive) spin(); }, 1500);
+      }
     };
-    a.play().catch(function () { /* 自动播放被拦截时等下一次交互 */ });
+    const pr = a.play();
+    // 手机端不在手势里调用会被拦截 → 标记 blocked，等下一次触摸重试
+    if (pr && pr.catch) pr.catch(function () { blocked = true; });
   }
   return {
-    start: function () { if (alive) return; alive = true; spin(); },
+    start: function () { if (alive) return; alive = true; blocked = false; spin(); },
     stop: stop,
+    // 每次用户手势都调一次：被拦截的恢复播放，暂停过的继续
+    kick: function () {
+      if (!alive) return;
+      if (el && blocked) {
+        const pr = el.play();
+        if (pr && pr.then) pr.then(function () { blocked = false; }).catch(function () {});
+      } else if (el && el.paused) {
+        const pr = el.play();
+        if (pr && pr.catch) pr.catch(function () {});
+      }
+    },
     get running() { return alive; }
   };
 }
 
-const menuMusic = makeMusicRotation(MENU_MUSIC, t => t, 0.55);
-const gameMusic = makeMusicRotation(GAME_MUSIC, t => GAME_MUSIC_BASE + t, 0.5);
+const menuMusic = makeMusicRotation(MENU_MUSIC, t => t, 0.6);
+const gameMusic = makeMusicRotation(GAME_MUSIC, (t, i) => GAME_MUSIC_BASES[i] + t, 0.55);
 
+let musicWarned = false;
 function syncMusicWithState() {
-  if (gameState === 'menu') { gameMusic.stop(); if (audioCtx) menuMusic.start(); }
-  else { menuMusic.stop(); if (audioCtx) gameMusic.start(); }
+  if (!oggSupported()) {
+    if (!musicWarned) { musicWarned = true; showToast('当前浏览器不支持 ogg 音频，无法播放音乐'); }
+    return;
+  }
+  if (gameState === 'menu') { gameMusic.stop(); menuMusic.start(); }
+  else { menuMusic.stop(); gameMusic.start(); }
+  menuMusic.kick(); gameMusic.kick();
 }
 
 // ===== 唱片机：装入唱片并按文件名播放对应音乐 =====
@@ -4071,9 +4168,14 @@ function initGame() {
   loadStructures();
 
   // 音频必须在用户手势后才能启动，这里挂全局首个交互
-  ['pointerdown', 'keydown', 'touchstart'].forEach(ev =>
+  ['pointerdown', 'keydown', 'touchstart', 'pointerup', 'touchend', 'click'].forEach(ev =>
     window.addEventListener(ev, initAudio, { passive: true })
   );
+  // 切回前台时恢复音频与音乐
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    initAudio();
+  }, false);
   // 手机端横屏提示监听
   window.addEventListener('resize', updateRotatePrompt);
   window.addEventListener('orientationchange', updateRotatePrompt);
