@@ -325,6 +325,18 @@ body.force-portrait .rotate-prompt { display: flex; }
 }
 .touch-top .ticon:active { opacity: 0.55; }
 
+/* 多人语音按钮（桌面端悬浮在右上角） */
+.voice-btn {
+  position: absolute; right: 12px; top: 8px; width: 38px; height: 38px;
+  padding: 0; border: none; background-color: transparent; cursor: pointer;
+  background-size: 100% 100%; background-repeat: no-repeat;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+  opacity: 0.94; pointer-events: auto; z-index: 8;
+}
+.voice-btn:hover { opacity: 1; }
+.voice-btn.on { filter: drop-shadow(0 0 7px rgba(120,255,130,.85)); }
+.voice-btn:active { opacity: .6; }
+
 /* 左下方向摇杆 */
 .joystick-zone {
   position: absolute; left: 14px; bottom: 18px;
@@ -1122,12 +1134,14 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <div id="game-hud">
   <div class="crosshair"></div>
   <div class="hotbar" id="hotbar"></div>
+  <button class="voice-btn" id="voice-btn-pc" style="background-image:url('assets/ui/icon_093.png');display:none" aria-label="多人语音" title="开语音"></button>
   <div class="touch-controls" id="touch-controls">
-    <!-- 顶部：背包 / 菜单 / 聊天 / 表情 / 视角 -->
+    <!-- 顶部：背包 / 菜单 / 聊天 / 语音 / 表情 / 视角 -->
     <div class="touch-top">
       <button class="ticon" id="t-inv" style="background-image:url('assets/ui/icon_094.png')" aria-label="背包"></button>
       <button class="ticon" id="t-menu" style="background-image:url('assets/ui/icon_088.png')" aria-label="菜单"></button>
       <button class="ticon" id="t-chat" style="background-image:url('assets/ui/icon_089.png')" aria-label="聊天"></button>
+      <button class="ticon" id="voice-btn-touch" style="background-image:url('assets/ui/icon_093.png');display:none" aria-label="多人语音" title="开语音"></button>
       <button class="ticon" id="t-emote" style="background-image:url('assets/ui/emote_icon.png')" aria-label="表情"></button>
       <button class="ticon" id="t-view" style="background-image:url('assets/ui/icon_085.png')" aria-label="视角"></button>
     </div>
@@ -1659,7 +1673,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120622;
+const APP_BUILD = 2026120623;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5539,6 +5553,7 @@ function handleServerMessage(msg) {
     case 'joined': {
       myPlayerId = msg.playerId;
       myRoomCode = msg.room && msg.room.code;
+      if (typeof voicePaint === 'function') voicePaint();
       // 玩家自建服务器的配置：模式 / 难度 / 公告由后端下发
       if (msg.config) {
         try {
@@ -5571,15 +5586,20 @@ function handleServerMessage(msg) {
       });
       break;
     }
+    case 'rtc':
+      if (typeof voiceSignal === 'function') voiceSignal(msg.from, msg.data);
+      break;
     case 'playerJoined':
       addRemotePlayer(msg.player);
       showToast(msg.player.name + ' 加入了游戏');
+      if (voiceOn) voiceOffer(msg.player.id);
       break;
     case 'playerUpdate':
       updateRemotePlayer(msg.id, msg);
       break;
     case 'playerLeft':
       removeRemotePlayer(msg.id);
+      if (typeof voiceDrop === 'function') voiceDrop(msg.id);
       break;
     case 'blockBroken': {
       const key = msg.x + ',' + msg.y + ',' + msg.z;
@@ -5655,6 +5675,190 @@ function sendToServer(msg) {
     ws.send(JSON.stringify(msg));
   }
 }
+
+// ===== 多人实时语音（WebRTC 全互联，信令走已有 WebSocket）=====
+let voiceOn = false;
+let voiceStream = null;
+const voicePeers = new Map();   // 远端玩家 id -> { pc, audio, queue }
+const VOICE_ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.qq.com:3478' }];
+
+function voiceAvailable() {
+  return !!myRoomCode && !multiplayerOffline && gameState === 'playing';
+}
+function voiceIdNum(id) {
+  const m = String(id || '').match(/p_(\d+)_/);
+  return m ? parseInt(m[1], 10) : 0;
+}
+function voicePaint() {
+  const on = voiceOn;
+  [document.getElementById('voice-btn-pc'), document.getElementById('voice-btn-touch')].forEach(b => {
+    if (!b) return;
+    b.style.backgroundImage = "url('assets/ui/" + (on ? 'icon_092.png' : 'icon_093.png') + "')";
+    b.classList.toggle('on', on);
+    b.title = on ? '语音已开（点击关闭）' : '开语音';
+  });
+  const pcBtn = document.getElementById('voice-btn-pc');
+  if (pcBtn) pcBtn.style.display = voiceAvailable() && !isTouchDevice ? 'block' : 'none';
+  const tBtn = document.getElementById('voice-btn-touch');
+  if (tBtn) tBtn.style.display = voiceAvailable() ? 'block' : 'none';
+}
+
+function voicePeerFor(id) {
+  if (voicePeers.has(id)) return voicePeers.get(id);
+  const pc = new RTCPeerConnection({ iceServers: VOICE_ICE });
+  const audio = document.createElement('audio');
+  audio.autoplay = true;
+  audio.setAttribute('playsinline', '');
+  audio.style.display = 'none';
+  document.body.appendChild(audio);
+  const ent = { pc, audio, queue: [], pendingOffer: null };
+  voicePeers.set(id, ent);
+  pc.onicecandidate = (e) => {
+    if (e.candidate) sendToServer({ type: 'rtc', to: id, data: { type: 'candidate', candidate: e.candidate } });
+  };
+  pc.ontrack = (e) => {
+    if (e.streams && e.streams[0]) {
+      audio.srcObject = e.streams[0];
+      const pr = audio.play();
+      if (pr && pr.catch) pr.catch(() => {});
+    }
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed' || pc.connectionState === 'closed') voiceDrop(id);
+  };
+  if (voiceStream) voiceStream.getTracks().forEach(t => { try { pc.addTrack(t, voiceStream); } catch (e) {} });
+  return ent;
+}
+
+function voiceAttachTracks(ent) {
+  if (!voiceStream || !ent || !ent.pc) return;
+  const senders = ent.pc.getSenders();
+  voiceStream.getTracks().forEach(t => {
+    if (!senders.some(sn => sn.track === t)) {
+      try { ent.pc.addTrack(t, voiceStream); } catch (e) {}
+    }
+  });
+}
+
+async function voiceFlushIce(ent) {
+  for (const c of ent.queue.splice(0)) {
+    try { await ent.pc.addIceCandidate(c); } catch (e) {}
+  }
+}
+
+async function voiceOffer(id) {
+  if (!voiceOn || !voiceStream || !myRoomCode) return;
+  if (voiceIdNum(myPlayerId) > 0 && voiceIdNum(myPlayerId) > voiceIdNum(id)) return; // 只让先加入的一方发起
+  const ent = voicePeerFor(id);
+  voiceAttachTracks(ent);
+  if (ent.pc.signalingState !== 'stable') return;
+  try {
+    const offer = await ent.pc.createOffer();
+    await ent.pc.setLocalDescription(offer);
+    sendToServer({ type: 'rtc', to: id, data: { type: 'offer', sdp: offer.sdp } });
+  } catch (e) { console.warn('[语音] offer 失败', e); }
+}
+
+async function voiceSignal(from, data) {
+  if (!data || !data.type) return;
+  // 自己还没开麦时先收下 offer，开麦后直接应答，避免来回重发
+  if (data.type === 'offer' && !voiceOn && voiceAvailable()) {
+    voicePeerFor(from).pendingOffer = data.sdp;
+    return;
+  }
+  // 对方后开麦时发 hello，由 id 小的一方发起 offer
+  if (data.type === 'hello') {
+    if (voiceOn && voiceAvailable() && voiceIdNum(myPlayerId) < voiceIdNum(from)) {
+      const ent = voicePeers.get(from);
+      if (ent && ent.pc.signalingState !== 'stable') voiceDrop(from); // 旧的半截连接作废，重新来一遍
+      voiceOffer(from);
+    }
+    return;
+  }
+  if (!voiceOn || !voiceAvailable()) return;
+  const ent = voicePeerFor(from);
+  try {
+    if (data.type === 'offer') {
+      await ent.pc.setRemoteDescription({ type: 'offer', sdp: data.sdp });
+      voiceAttachTracks(ent);
+      await voiceFlushIce(ent);
+      const ans = await ent.pc.createAnswer();
+      await ent.pc.setLocalDescription(ans);
+      sendToServer({ type: 'rtc', to: from, data: { type: 'answer', sdp: ans.sdp } });
+    } else if (data.type === 'answer') {
+      await ent.pc.setRemoteDescription({ type: 'answer', sdp: data.sdp });
+      await voiceFlushIce(ent);
+    } else if (data.type === 'candidate' && data.candidate) {
+      if (ent.pc.remoteDescription && ent.pc.remoteDescription.type) await ent.pc.addIceCandidate(data.candidate).catch(() => {});
+      else ent.queue.push(data.candidate);
+    }
+  } catch (e) { console.warn('[语音] 信令处理失败', e); }
+}
+
+function voiceDrop(id) {
+  const ent = voicePeers.get(id);
+  if (!ent) return;
+  try { ent.pc.close(); } catch (e) {}
+  if (ent.audio) { ent.audio.srcObject = null; ent.audio.remove(); }
+  voicePeers.delete(id);
+}
+
+async function toggleVoiceChat() {
+  if (!voiceAvailable()) { showToast('语音聊天只能在多人服务器里用'); return; }
+  if (voiceOn) {
+    stopVoiceChat();
+    showToast('语音聊天已关闭');
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast('这个浏览器不支持语音聊天');
+    return;
+  }
+  try {
+    voiceStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false
+    });
+  } catch (e) {
+    const n = (e && e.name) || '';
+    showToast(n === 'NotAllowedError' ? '请在浏览器里允许麦克风权限' : n === 'NotFoundError' ? '没找到麦克风设备' : '麦克风打开失败');
+    return;
+  }
+  voiceOn = true;
+  voicePeers.forEach(ent => voiceAttachTracks(ent));
+  voicePaint();
+  showToast('语音聊天已开启，房间内其他人能听到你');
+  onlinePlayers.forEach((p, id) => {
+    const ent = voicePeers.get(id);
+    if (ent && ent.pendingOffer) {
+      const sdp = ent.pendingOffer;
+      ent.pendingOffer = null;
+      voiceSignal(id, { type: 'offer', sdp });
+      return;
+    }
+    if (voiceIdNum(myPlayerId) <= voiceIdNum(id)) voiceOffer(id);
+    else sendToServer({ type: 'rtc', to: id, data: { type: 'hello' } });
+  });
+}
+
+function stopVoiceChat() {
+  voiceOn = false;
+  if (voiceStream) {
+    voiceStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+    voiceStream = null;
+  }
+  Array.from(voicePeers.keys()).forEach(id => voiceDrop(id));
+  voicePaint();
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  const pcBtn = document.getElementById('voice-btn-pc');
+  const tBtn = document.getElementById('voice-btn-touch');
+  [pcBtn, tBtn].forEach(b => {
+    if (!b) return;
+    b.addEventListener('click', (e) => { e.stopPropagation(); toggleVoiceChat(); });
+  });
+});
 
 
 // 角色走路摆动：speedRatio 0~1 表示当前移动速度相对步行速度
@@ -6313,6 +6517,7 @@ function joinServer(idx) {
           document.getElementById('game-canvas').requestPointerLock();
         }
         gameState = 'playing';
+        if (typeof voicePaint === 'function') voicePaint();
         if (typeof syncMusicWithState === 'function') syncMusicWithState();
         if (typeof applyGraphicsSettings === 'function') applyGraphicsSettings();
         // 服务器房间自带模式（WORLD2 创造 / WORLD1 生存），不再沿用上一次单人世界的状态
@@ -6330,6 +6535,7 @@ function joinServer(idx) {
 
 // 断开后端并清掉所有远程玩家模型
 function leaveServer() {
+  if (typeof stopVoiceChat === 'function') stopVoiceChat();
   intentionalLeave = true;
   clearTimeout(reconnectTimer);
   reconnectDelay = 0;
@@ -8516,6 +8722,7 @@ function resumeGame() {
 }
 
 function exitToMenu() {
+  if (typeof stopVoiceChat === 'function') stopVoiceChat();
   // 退出即清空单人存档：方块改动、唱片机、掉落直落状态全部丢掉
   try {
     modifiedBlocks.clear();
