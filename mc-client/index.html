@@ -1593,7 +1593,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120614;
+const APP_BUILD = 2026120615;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -4713,18 +4713,31 @@ function buildCape(id) {
   const tex = new THREE.CanvasTexture(cv);
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
-  const geo = new THREE.PlaneGeometry(0.625, 1.1);
-  // 官方披风是 10×16×1 的盒子展开图：x 0..1 是侧面，正面在 x 1..11
-  // 直接取正面这一块，避免取到侧面导致整体偏 1 像素
+  // 官方披风是 10×16×1 像素的薄盒子（贴图 64×32，布局按 Java 版 box UV）
+  const geo = new THREE.BoxGeometry(0.625, 1, 0.0625);
   const uv = geo.attributes.uv;
-  // 从背面看时贴图会左右镜像，所以这里把 u 反过来，logo 才是正的
-  const u0 = 0, u1 = 10 / 64, v0 = 1 - 16 / 32;
-  uv.setXY(0, u1, 1); uv.setXY(1, u0, 1); uv.setXY(2, u1, v0); uv.setXY(3, u0, v0);
+  // 面顺序：right(+x) left(-x) top(+y) bottom(-y) front(+z) back(-z)
+  const regions = [
+    [0, 1, 1, 16],    // 右侧棱（1 像素包边）
+    [11, 1, 1, 16],   // 左侧棱
+    [1, 0, 10, 1],    // 顶部
+    [12, 0, 10, 1],   // 底部
+    [1, 1, 10, 16],   // 正面：图案所在面
+    [12, 1, 10, 16]   // 背面：贴图右半部分（纯色内衬）
+  ];
+  regions.forEach(function (r, fi) {
+    const x = r[0], y = r[1], w = r[2], h = r[3];
+    const u0 = x / 64, u1 = (x + w) / 64;
+    const v0 = 1 - (y + h) / 32, v1 = 1 - y / 32;
+    const pts = [[u0, v1], [u1, v1], [u0, v0], [u1, v0]];
+    for (let k = 0; k < 4; k++) uv.setXY(fi * 4 + k, pts[k][0], pts[k][1]);
+  });
   uv.needsUpdate = true;
   geo.translate(0, -0.5, 0);            // 枢轴放到肩部
   const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.1 });
   const cape = new THREE.Mesh(geo, mat);
-  cape.position.set(0, 1.52, -0.17);    // 身体背面（避开外套第二层，留出让位）
+  cape.position.set(0, 1.52, -0.19);    // 身体背面（避开外套第二层，留出让位）
+  cape.rotation.y = Math.PI;            // 图案面朝后（从背后看得见）
   cape.rotation.x = 0.06;               // 下摆再往后一点，避免和腿/外套穿插
   cape.userData.capeId = id;
   return cape;
