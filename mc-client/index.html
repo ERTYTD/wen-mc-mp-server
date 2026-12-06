@@ -465,14 +465,67 @@ body.force-portrait .rotate-prompt { display: flex; }
 }
 .toast.show { opacity: 1; }
 
+/* ===== 基岩版风格加载界面 ===== */
 .loading-overlay {
-  position: fixed; inset: 0; background: #000; z-index: 500; display: none;
+  position: fixed; inset: 0; z-index: 500; display: none;
   align-items: center; justify-content: center; flex-direction: column;
+  background: #0a0a0a center/cover no-repeat url('assets/bg/default.jpg');
 }
+.loading-overlay::before {
+  content: ''; position: absolute; inset: 0; background: rgba(0,0,0,0.12);
+  pointer-events: none;
+}
+.loading-overlay > * { position: relative; z-index: 1; }
 .loading-overlay.active { display: flex; }
-.loading-text { color: #fff; font-size: 20px; margin-bottom: 20px; }
-.loading-bar { width: 300px; height: 20px; border: 2px solid #fff; }
-.loading-progress { height: 100%; background: #5a9e3a; width: 0%; transition: width 0.3s; }
+.loading-text { display: none; }
+.loading-bar { display: none; }
+.loading-progress { display: none; }
+#bs-load {
+  width: min(80vw, 940px);
+  display: flex; flex-direction: column; align-items: center;
+  margin-top: 6vh;
+}
+.bs-logo {
+  width: min(52vw, 640px); max-height: 26vh; object-fit: contain;
+  margin-bottom: clamp(20px, 5vh, 64px);
+  image-rendering: -webkit-optimize-contrast;
+  filter: drop-shadow(0 6px 10px rgba(0,0,0,0.5));
+}
+.bs-title {
+  font-size: clamp(16px, 2vw, 26px); color: #3b3b3b; letter-spacing: 2px;
+  text-align: center; margin: 2px 0 12px;
+}
+.bs-panel {
+  width: 100%; background: #e6e6e6; padding: 14px 12px 12px;
+  border: 2px solid #8f8f8f;
+  box-shadow: inset 0 0 0 2px #ffffff, 0 8px 24px rgba(0,0,0,0.35);
+}
+.bs-inset {
+  background: #141414; padding: 14px 16px 12px;
+  border: 2px solid #fff; box-shadow: inset 0 0 0 2px #2b2b2b;
+  min-height: clamp(120px, 18vh, 200px);
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.bs-tip {
+  color: #f2f2f2; font-size: clamp(13px, 1.5vw, 20px); line-height: 1.6;
+  text-align: center; padding: 10px 6px 16px;
+  text-shadow: 2px 2px 0 rgba(0,0,0,0.8);
+}
+.bs-bar {
+  position: relative; height: 12px; background: #1d1d1d;
+  border: 1px solid #000; box-shadow: inset 0 0 0 1px #3a3a3a;
+}
+.bs-bar > div {
+  position: absolute; inset: 0 auto 0 0; width: 0%;
+  background: linear-gradient(#79c442, #4f8b2f);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.35);
+  transition: width 0.25s linear;
+}
+.bs-bar::after {
+  content: ''; position: absolute; inset: 0;
+  background-image: repeating-linear-gradient(90deg, rgba(0,0,0,0.45) 0 1px, transparent 1px 12px);
+  pointer-events: none;
+}
 
 /* 操作提示 */
 .controls-hint {
@@ -1332,8 +1385,16 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 </div>
 
 <div class="loading-overlay" id="loading-overlay">
-  <div class="loading-text" id="loading-text">正在生成世界...</div>
-  <div class="loading-bar"><div class="loading-progress" id="loading-progress"></div></div>
+  <div id="bs-load">
+    <img class="bs-logo" src="assets/loading_logo.png" alt="Minecraft">
+    <div class="bs-panel">
+      <div class="bs-title" id="bs-title">正在加载.</div>
+      <div class="bs-inset">
+        <div class="bs-tip" id="bs-tip">正在生成地形…</div>
+        <div class="bs-bar"><div id="loading-progress"></div></div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="modal-overlay" id="skin-overlay">
@@ -1686,7 +1747,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120636;
+const APP_BUILD = 2026120637;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2811,6 +2872,56 @@ setInterval(() => {
     el.textContent = el.dataset.orig.split('').map(() => OBF_SET[Math.floor(Math.random() * OBF_SET.length)]).join('');
   });
 }, 1);
+
+// ===== 基岩版风格加载屏 =====
+const BS_TIPS = [
+  '试试用末影珍珠在地图上闪现移动。可别头晕了！',
+  '牛会跟着拿小麦的玩家走，赶路时可以顺手牵一头。',
+  '下界合金装备要在锻造台上用下界合金锭升级。',
+  '苦力怕怕猫，养一只猫能让它绕着走。',
+  '睡觉可以跳过夜晚，但前提是没有怪物在身边。',
+  '水桶能救命：从高处跳下前先往脚下倒一桶水。',
+  '附魔台周围摆书架，最高能升到 30 级附魔。',
+  '岩浆可以用水浇成黑曜石，再用钻石镐挖下来。',
+  '船不只在水上能用，冰面上划起来也很快。',
+  '把南瓜戴在头上，末影人就不会主动攻击你。',
+  '火把插在方块侧面也能照亮，不必非要插在地上。',
+  '破坏树叶有机会掉苹果和树苗，多种几棵树不亏。',
+  '在工作台里把木头拆成木板，是几乎所有配方的起点。',
+  '潜行状态下不会从方块边缘掉下去。',
+  '给盔甲附上摔落保护，高空作业会安心很多。',
+  '下雨时钓鱼更容易钓到好东西。',
+  '别在下界睡觉，床会炸。',
+  '用命名牌给生物起名，它就不会被系统清掉。',
+];
+let _bsStartedAt = 0, _bsCrawl = null;
+function bsLoadingStart(tip) {
+  const ov = document.getElementById('loading-overlay');
+  const bar = document.getElementById('loading-progress');
+  const tipEl = document.getElementById('bs-tip');
+  tipEl.textContent = tip || BS_TIPS[Math.floor(Math.random() * BS_TIPS.length)];
+  bar.style.width = '2%';
+  ov.classList.add('active');
+  _bsStartedAt = performance.now();
+  let p = 2;
+  if (_bsCrawl) clearInterval(_bsCrawl);
+  _bsCrawl = setInterval(() => {
+    if (p < 92) { p += 1 + Math.random() * 4; if (p > 92) p = 92; bar.style.width = p + '%'; }
+  }, 160);
+}
+function bsLoadingProgress(pct) {
+  const bar = document.getElementById('loading-progress');
+  if (bar) bar.style.width = pct + '%';
+}
+function bsLoadingDone(cb) {
+  if (_bsCrawl) { clearInterval(_bsCrawl); _bsCrawl = null; }
+  bsLoadingProgress(100);
+  const wait = Math.max(250, 1500 - (performance.now() - _bsStartedAt));
+  setTimeout(() => {
+    document.getElementById('loading-overlay').classList.remove('active');
+    if (cb) cb();
+  }, wait);
+}
 
 function showToast(msg) {
   const t = document.getElementById('toast');
@@ -6633,8 +6744,8 @@ function joinServer(idx) {
   gamemode = targetMode === 'creative' ? 'creative' : 'survival';
 
   // 进入游戏世界
-  document.getElementById('loading-overlay').classList.add('active');
-  document.getElementById('loading-progress').style.width = '30%';
+  bsLoadingStart();
+  bsLoadingProgress(30);
 
   setTimeout(() => {
     const sp = findSpawnPoint();
@@ -6654,17 +6765,14 @@ function joinServer(idx) {
     initInventory();
     refreshHotbar();
 
-    document.getElementById('loading-progress').style.width = '60%';
+    bsLoadingProgress(60);
 
     setTimeout(() => {
       // 应用已加载模组（空岛出生 / 光影增强等）
       try { applyLoadedMods(); } catch (e) { console.error('mod apply failed', e); }
       rebuildWorldMesh();
       createPlayerModel();
-      document.getElementById('loading-progress').style.width = '100%';
-
-      setTimeout(() => {
-        document.getElementById('loading-overlay').classList.remove('active');
+      bsLoadingDone(() => {
         document.getElementById('menu-screen').style.display = 'none';
         document.getElementById('game-canvas').style.display = 'block';
         document.getElementById('game-hud').style.display = 'block';
@@ -8902,8 +9010,8 @@ function startSinglePlayer() {
 // 直接开始生成世界（不再弹名称输入）
 async function confirmPlayerName() {
   // 开始生成世界
-  document.getElementById('loading-overlay').classList.add('active');
-  document.getElementById('loading-progress').style.width = '30%';
+  bsLoadingStart();
+  bsLoadingProgress(30);
 
   // 单人存档不再从云端恢复：每次进单人游戏都是全新世界
   const restore = null;
@@ -8935,15 +9043,12 @@ async function confirmPlayerName() {
     }
     refreshHotbar();
 
-    document.getElementById('loading-progress').style.width = '60%';
+    bsLoadingProgress(60);
 
     setTimeout(() => {
       rebuildWorldMesh();
       createPlayerModel();
-      document.getElementById('loading-progress').style.width = '100%';
-
-      setTimeout(() => {
-        document.getElementById('loading-overlay').classList.remove('active');
+      bsLoadingDone(() => {
         document.getElementById('menu-screen').style.display = 'none';
         document.getElementById('game-canvas').style.display = 'block';
         document.getElementById('game-hud').style.display = 'block';
