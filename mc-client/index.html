@@ -21,12 +21,11 @@ html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'MC Pix',
   z-index: 100;
 }
 /* 主菜单全景：官方六面立方体贴图，摄像机在盒心不动，盒子绕竖轴约 2°/秒缓慢旋转 */
-#panorama-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1;
-  background: #0a0a12 url('assets/panorama/panorama_0.png') center/cover no-repeat; }
-#pano-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: auto;
-  filter: brightness(1.16) saturate(1.03); transform: scale(1.02); }
-#panorama-bg::after { content: ''; position: absolute; inset: 0;
-  background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0.10) 0%, rgba(0,0,0,0.34) 72%, rgba(0,0,0,0.5) 100%); }
+/* 主菜单背景：静态图（可在选项里切换），默认图免费 */
+#menu-bg { position: absolute; inset: 0; z-index: -1;
+  background: #0a0a12 url('assets/bg/default.jpg') center/cover no-repeat; }
+#menu-bg::after { content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.26) 74%, rgba(0,0,0,0.44) 100%); }
 
 #game-canvas {
   position: fixed; inset: 0; width: 100%; height: 100%;
@@ -909,6 +908,28 @@ body.force-portrait .rotate-prompt { display: flex; }
   background: #171717; flex-direction: column;
 }
 #gfx-screen.active { display: flex; }
+.bg-block { background: rgba(0,0,0,0.28); border: 2px solid #000; padding: 12px 14px; margin-bottom: 14px; }
+.bg-block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bg-balance { font-size: 14px; color: #ffe45e; text-shadow: 1px 1px 0 #000; }
+.bg-balance b { color: #55ff55; }
+.bg-note { font-size: 13px; color: #c8c8c8; margin: 6px 0 12px; line-height: 1.5; }
+.bg-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.bg-card { border: 2px solid #000; background: #2a2a2a; overflow: hidden; }
+.bg-card .bg-thumb { width: 100%; height: 84px; background-size: cover; background-position: center; image-rendering: auto; }
+.bg-card .bg-meta { padding: 8px 10px 10px; }
+.bg-card .bg-name { font-size: 14px; color: #fff; text-shadow: 1px 1px 0 #000; }
+.bg-card .bg-price { font-size: 13px; color: #9fe08f; margin: 4px 0 8px; display: flex; align-items: center; gap: 4px; }
+.bg-card .bg-price img { width: 16px; height: 16px; image-rendering: pixelated; }
+.bg-card .bg-act { width: 100%; padding: 7px 6px; font-size: 13px; border: 2px solid #000; cursor: pointer;
+  background-image: url('assets/ui/btn-normal.png'); background-size: 100% 100%; color: #fff;
+  font-family: inherit; text-shadow: 1px 1px 0 rgba(0,0,0,0.5); }
+.bg-card .bg-act:hover { filter: brightness(1.15); }
+.bg-card .bg-act.current { background-image: url('assets/ui/btn-disabled.png'); color: #8f8f8f; cursor: default; }
+.bg-card.current { box-shadow: 0 0 0 2px #55ff55 inset; }
+@media (max-width: 768px) {
+  .bg-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .bg-card .bg-thumb { height: 60px; }
+}
 .gfx-wrap { width: min(680px, 96vw); display: flex; flex-direction: column; gap: 10px; }
 .gfx-note { color: #9a9a9a; font-size: 16px; line-height: 1.6; }
 .gfx-row {
@@ -1193,7 +1214,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 </div>
 
 <div id="menu-screen">
-  <div id="panorama-bg"><canvas id="pano-canvas"></canvas></div>
+  <div id="menu-bg"></div>
   <div class="logo-container">
     <img id="main-logo" src="assets/logo-java.png" alt="Minecraft">
   </div>
@@ -1295,6 +1316,14 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
   </div>
   <div class="acc-body">
     <div class="gfx-wrap">
+      <div class="bg-block">
+        <div class="bg-block-head">
+          <div class="gfx-row-name">主菜单背景</div>
+          <div class="bg-balance">绿宝石余额：<b id="bg-emerald">0</b></div>
+        </div>
+        <div class="bg-note">默认背景免费并已解锁；游乐园背景免费可选；其余背景用绿宝石一次性解锁，选中后立即应用。</div>
+        <div id="bg-grid" class="bg-grid"></div>
+      </div>
       <div class="gfx-note">画面增强只影响游戏内渲染，可在任何时候切换，设置会保存在本机。</div>
       <div class="gfx-row">
         <div class="gfx-row-main">
@@ -1564,7 +1593,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120613;
+const APP_BUILD = 2026120614;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -4237,6 +4266,7 @@ function openGraphicsMenu() {
   if (!accRequireLogin('选项')) return;
   try { document.exitPointerLock(); } catch (e) {}
   renderGfxToggles();
+  if (typeof renderMenuBgGrid === 'function') renderMenuBgGrid();
   document.getElementById('gfx-screen').classList.add('active');
 }
 function closeGraphicsMenu() {
@@ -8288,84 +8318,78 @@ function normalizeSkinCanvas(img) {
 </script>
 
 <script>
-// ===== 主菜单全景天空盒（六面 cubemap）=====
-// panorama_0 前 / 1 右 / 2 后 / 3 左 / 4 上(天空) / 5 下(地面)
-// 摄像机固定在盒心，盒子整体绕 Y 轴旋转，约 2°/秒（原版每 tick 0.1°），一圈约 3 分钟。
-(function () {
-  var ready = false;
-  function boot() {
-    if (ready || !window.THREE) return;
-    var cv = document.getElementById('pano-canvas');
-    if (!cv) return;
-    try {
-      // 显式走 WebGL1：部分 WebView / 驱动在 WebGL2 下上传立方体贴图会失败（整屏全黑）
-      var gl = cv.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: false }) ||
-               cv.getContext('experimental-webgl');
-      if (!gl) throw new Error('no webgl');
-      var r = new THREE.WebGLRenderer({ canvas: cv, context: gl, antialias: false, alpha: false });
-      r.setPixelRatio(1);
-      var scene = new THREE.Scene();
-      var camera = new THREE.PerspectiveCamera(72, 1, 0.1, 100);
-      // 六个面各用一张单图（比 GL cubemap 兼容性好，也不会被背面渲染镜像）
-      // 0 前(-Z) 1 右(+X) 2 后(+Z) 3 左(-X) 4 顶(+Y 天空) 5 底(-Y 地面)
-      var L = new THREE.TextureLoader();
-      L.crossOrigin = '';
-      var group = new THREE.Group();
-      scene.add(group);
-      var faces = [
-        { i: 0, pos: [0, 0, -1], rot: [0, 0, 0] },
-        { i: 1, pos: [1, 0, 0], rot: [0, -Math.PI / 2, 0] },
-        { i: 2, pos: [0, 0, 1], rot: [0, Math.PI, 0] },
-        { i: 3, pos: [-1, 0, 0], rot: [0, Math.PI / 2, 0] },
-        { i: 4, pos: [0, 1, 0], rot: [Math.PI / 2, 0, 0] },
-        { i: 5, pos: [0, -1, 0], rot: [-Math.PI / 2, 0, 0] }
-      ];
-      var loaded = 0;
-      faces.forEach(function (f) {
-        var tex = L.load('assets/panorama/panorama_' + f.i + '.png', function () {
-          if (++loaded === 6 && !ready) { ready = true; resize(); loop(); }
-        });
-        tex.minFilter = THREE.LinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        tex.generateMipmaps = false;
-        var m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: tex }));
-        m.position.set(f.pos[0], f.pos[1], f.pos[2]);
-        m.rotation.set(f.rot[0], f.rot[1], f.rot[2]);
-        group.add(m);
-      });
-
-      function resize() {
-        var w = cv.clientWidth || window.innerWidth, h = cv.clientHeight || window.innerHeight;
-        // 低分辨率渲染再放大（canvas 自身放大就带柔和感），手机上省一大截填充率
-        r.setSize(Math.max(128, Math.round(w * 0.2)), Math.max(80, Math.round(h * 0.2)), false);
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-      }
-      window.addEventListener('resize', resize);
-      var last = performance.now(), yaw = 0;
-      var menuVisible = true, visCheckAt = 0, lastDraw = 0;
-      var FRAME_MS = 50;           // 20fps 足够 2°/秒 的慢速旋转，省电省 GPU
-      function loop(now) {
-        requestAnimationFrame(loop);
-        now = now || performance.now();
-        // 每 250ms 才查一次菜单可见性，避免每帧强制样式计算
-        if (now - visCheckAt > 250) {
-          visCheckAt = now;
-          var menu = document.getElementById('menu-screen');
-          menuVisible = !!(menu && getComputedStyle(menu).display !== 'none');
-        }
-        if (!menuVisible || document.hidden) { last = now; return; }
-        if (now - lastDraw < FRAME_MS) return;
-        var dt = Math.min(0.1, (now - last) / 1000); last = now; lastDraw = now;
-        yaw += dt * (2 * Math.PI / 180);   // 2°/秒，画面自左向右移动
-        group.rotation.y = yaw;
-        r.render(scene, camera);
-      }
-      resize();
-    } catch (e) { /* 不支持 WebGL 时退回静态底图 */ }
+// ===== 主菜单背景：静态图，可在「选项」里解锁/切换 =====
+// 价格来自需求：默认免费、游乐园免费可选，其余依次 10/20/20/25/30 绿宝石
+const MENU_BGS = [
+  { id: 'default', name: '默认背景', price: 0, img: 'assets/bg/default.jpg' },
+  { id: 'park',    name: '游乐园背景', price: 0, img: 'assets/bg/park.jpg' },
+  { id: 'origins', name: '创造的起点', price: 10, img: 'assets/bg/origins.jpg' },
+  { id: 'snake',   name: '蛇年新春', price: 20, img: 'assets/bg/snake.jpg' },
+  { id: 'starry',  name: '星沙王庭', price: 20, img: 'assets/bg/starry.jpg' },
+  { id: 'sword',   name: '剑尊无极', price: 25, img: 'assets/bg/sword.jpg' },
+  { id: 'sea',     name: '碧海金辉', price: 30, img: 'assets/bg/sea.jpg' }
+];
+const MENU_BG_KEY = 'wen_menu_bg';
+function menuBgById(id) { return MENU_BGS.find(b => b.id === id) || MENU_BGS[0]; }
+function menuBgOwned(id) {
+  if (id === 'default' || id === 'park') return true;
+  try { return !!marketOwned['bg_' + id]; } catch (e) { return false; }
+}
+function menuBgCurrent() {
+  try { const v = localStorage.getItem(MENU_BG_KEY); if (v && MENU_BGS.some(b => b.id === v)) return v; } catch (e) {}
+  return 'default';
+}
+function applyMenuBg() {
+  const el = document.getElementById('menu-bg');
+  const b = menuBgById(menuBgCurrent());
+  if (el) el.style.backgroundImage = 'url("' + b.img + '")';
+}
+function selectMenuBg(id) {
+  if (!menuBgOwned(id)) return;
+  try { localStorage.setItem(MENU_BG_KEY, id); } catch (e) {}
+  applyMenuBg();
+  renderMenuBgGrid();
+  showToast('主菜单背景已切换为「' + menuBgById(id).name + '」');
+}
+function buyMenuBg(id) {
+  const b = menuBgById(id);
+  if (menuBgOwned(id)) { selectMenuBg(id); return; }
+  if (MARKET_WALLET.emerald < b.price) {
+    showToast('绿宝石不足，还差 ' + (b.price - MARKET_WALLET.emerald));
+    return;
   }
-  if (window.THREE) boot(); else window.addEventListener('load', boot);
-})();
+  if (!confirm('用 ' + b.price + ' 绿宝石解锁「' + b.name + '」？')) return;
+  MARKET_WALLET.emerald -= b.price;
+  marketOwned['bg_' + id] = true;
+  saveMarketState();
+  updateMarketCurrency();
+  try { localStorage.setItem(MENU_BG_KEY, id); } catch (e) {}
+  applyMenuBg();
+  renderMenuBgGrid();
+  showToast('已解锁并应用「' + b.name + '」');
+}
+function renderMenuBgGrid() {
+  const grid = document.getElementById('bg-grid');
+  const bal = document.getElementById('bg-emerald');
+  if (bal) bal.textContent = MARKET_WALLET.emerald;
+  if (!grid) return;
+  const cur = menuBgCurrent();
+  grid.innerHTML = MENU_BGS.map(b => {
+    const owned = menuBgOwned(b.id);
+    const isCur = b.id === cur;
+    const priceHtml = owned
+      ? (b.price === 0 ? '<span>免费</span>' : '<span>已解锁</span>')
+      : '<img src="' + CUR_ICON.emerald + '"><span>' + b.price + '</span>';
+    const act = isCur
+      ? '<button class="bg-act current">使用中</button>'
+      : '<button class="bg-act" onclick="' + (owned ? "selectMenuBg('" + b.id + "')" : "buyMenuBg('" + b.id + "')") + '">' + (owned ? '使用' : '解锁') + '</button>';
+    return '<div class="bg-card' + (isCur ? ' current' : '') + '">' +
+      '<div class="bg-thumb" style="background-image:url(\'' + b.img + '\')"></div>' +
+      '<div class="bg-meta"><div class="bg-name">' + b.name + '</div>' +
+      '<div class="bg-price">' + priceHtml + '</div>' + act + '</div></div>';
+  }).join('');
+}
+applyMenuBg();
 </script>
 
 </body>
