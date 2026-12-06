@@ -1686,7 +1686,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120629;
+const APP_BUILD = 2026120633;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2830,7 +2830,7 @@ const B = {
   CHISELED_DEEPSLATE:30, SCULK:31, GLASS:32, SANDSTONE:33, GRAVEL:34, WOOL:35, BASALT:36, FENCE:37,
   COAL_ORE:38, IRON_ORE:39, COPPER_ORE:40, GOLD_ORE:41, REDSTONE_ORE:42, LAPIS_ORE:43,
   DIAMOND_ORE:44, EMERALD_ORE:45, GRANITE:46, DIORITE:47, ANDESITE:48, MOSSY_COBBLE:49, BRICKS:50,
-  JUKEBOX:51
+  JUKEBOX:51, CRAFTING_TABLE:52
 };
 
 // 碰撞箱按 Wiki 原版数值（坐标 0~1，[x0,y0,z0,x1,y1,z1]）
@@ -2897,7 +2897,8 @@ const BLOCKS = {
   [B.ANDESITE]:      { name:'安山岩',   c:'#8a8a8a', side:'andesite',      snd:'stone' },
   [B.MOSSY_COBBLE]:  { name:'苔石圆石', c:'#6a8a5a', side:'mossy_cobblestone', snd:'stone' },
   [B.BRICKS]:        { name:'砖块',     c:'#9a5a4a', side:'bricks',        snd:'stone' },
-  [B.JUKEBOX]:       { name:'唱片机', c:'#6a4a2a', side:'jukebox_side', top:'jukebox_top', snd:'wood' }
+  [B.JUKEBOX]:       { name:'唱片机', c:'#6a4a2a', side:'jukebox_side', top:'jukebox_top', snd:'wood' },
+  [B.CRAFTING_TABLE]:{ name:'工作台', c:'#b98b52', side:'crafting_table_side', top:'crafting_table_top', icon:'crafting_table_front', snd:'wood' }
 };
 
 // 雪层可叠 1~8 层（原版每层 0.125 格）
@@ -3056,7 +3057,7 @@ function blockIconStyle(type) {
   if (isDiscItem(type)) return discIconStyle(type);
   const def = BLOCKS[type];
   if (!def) return '';
-  return `background-image:url('${blockTexUrl(def.side)}');background-size:cover;background-position:center;image-rendering:pixelated;background-color:${def.c};`;
+  return `background-image:url('${blockTexUrl(def.icon || def.side)}');background-size:cover;background-position:center;image-rendering:pixelated;background-color:${def.c};`;
 }
 
 // ===== 音乐唱片（物品，不是方块；type 为 "disc:<key>"）=====
@@ -3209,7 +3210,8 @@ const HARDNESS = {
   [B.COAL_ORE]:3.0, [B.IRON_ORE]:3.0, [B.COPPER_ORE]:3.0, [B.GOLD_ORE]:3.0,
   [B.REDSTONE_ORE]:3.0, [B.LAPIS_ORE]:3.0, [B.DIAMOND_ORE]:3.0, [B.EMERALD_ORE]:3.0,
   [B.GRANITE]:1.5, [B.DIORITE]:1.5, [B.ANDESITE]:1.5, [B.MOSSY_COBBLE]:2.0, [B.BRICKS]:1.5,
-  [B.JUKEBOX]:2.0
+  [B.JUKEBOX]:2.0,
+  [B.CRAFTING_TABLE]:2.0
 };
 function hardnessOf(type) {
   const d = BLOCKS[type];
@@ -4127,7 +4129,7 @@ const STRUCTURE_BLOCK_MAP = {
   'sculk_shrieker': B.SCULK,
   'glass': B.GLASS, 'glass_pane': B.GLASS,
   'oak_planks': B.PLANK, 'oak_plank': B.PLANK, 'oak_log': B.LOG, 'oak_wood': B.LOG,
-  'stripped_oak_log': B.LOG, 'oak_leaves': B.LEAF, 'bookshelf': B.PLANK, 'crafting_table': B.PLANK,
+  'stripped_oak_log': B.LOG, 'oak_leaves': B.LEAF, 'bookshelf': B.PLANK, 'crafting_table': B.CRAFTING_TABLE,
   'oak_fence': B.FENCE, 'oak_slab': B.SLAB_OAK, 'stone_slab': B.SLAB_STONE,
   'smooth_stone': B.STONE, 'smooth_stone_slab': B.SLAB_STONE,
   'gray_wool': B.WOOL, 'black_wool': B.WOOL, 'cyan_wool': B.WOOL, 'white_wool': B.WOOL,
@@ -5774,20 +5776,76 @@ async function toggleVoiceChat() {
   try { voiceSendCtx = new AC({ sampleRate: VOICE_SR }); } catch (e) { voiceSendCtx = new AC(); }
   try { await voiceSendCtx.resume(); } catch (e) {}
   voiceSendSrc = voiceSendCtx.createMediaStreamSource(voiceStream);
-  voiceSendProc = voiceSendCtx.createScriptProcessor(1024, 1, 1);
   voiceSendSink = voiceSendCtx.createGain();
   voiceSendSink.gain.value = 0;   // 自己不需要听到自己
-  voiceSendProc.onaudioprocess = (ev) => {
-    if (!voiceOn || !myRoomCode) return;
+
+  // 优先用 AudioWorklet（跑在音频线程，不受游戏主线程掉帧影响，语音不会断续）
+  let usedWorklet = false;
+  if (voiceSendCtx.audioWorklet) {
     try {
-      const input = ev.inputBuffer.getChannelData(0);
-      const pcm = voiceDownsample(input, voiceSendCtx.sampleRate, VOICE_SR);
-      sendToServer({ type: 'voice', seq: ++voiceSeq, data: voicePcmToB64(pcm) });
-    } catch (err) {}
-  };
-  voiceSendSrc.connect(voiceSendProc);
-  voiceSendProc.connect(voiceSendSink);
-  voiceSendSink.connect(voiceSendCtx.destination);
+      // 用内联源码的 Blob 加载 worklet：网页、EXE、APK 都能用，不依赖额外资源文件
+      if (!window.__voiceWorkletURL) {
+        const src = [
+          "class VoiceCaptureProcessor extends AudioWorkletProcessor {",
+          "  constructor(o){ super(); const t=(o&&o.processorOptions&&o.processorOptions.targetRate)||16000;",
+          "    this.ratio = sampleRate / t; this.acc=[]; this.n=0; this.frame=1024; this.i16=new Int16Array(this.frame); }",
+          "  process(inputs){",
+          "    const ch = inputs[0] && inputs[0][0]; if(!ch) return true;",
+          "    for(let i=0;i<ch.length;i++) this.acc.push(ch[i]);",
+          "    while(this.acc.length >= this.ratio){",
+          "      const take = Math.floor(this.ratio); let sum=0;",
+          "      for(let j=0;j<take;j++) sum += this.acc[j];",
+          "      let v = sum/take; this.acc.splice(0,take);",
+          "      this.i16[this.n++] = v>1?32767:v<-1?-32768:(v<0? v*32768 : v*32767);",
+          "      if(this.n>=this.frame){ this.port.postMessage(this.i16.slice(0)); this.n=0; }",
+          "    }",
+          "    if(this.acc.length > this.ratio*6) this.acc.splice(0, this.acc.length - Math.floor(this.ratio*6));",
+          "    return true; }",
+          "}",
+          "registerProcessor('voice-capture', VoiceCaptureProcessor);"
+        ].join('\n');
+        window.__voiceWorkletURL = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+      }
+      await voiceSendCtx.audioWorklet.addModule(window.__voiceWorkletURL);
+      const node = new AudioWorkletNode(voiceSendCtx, 'voice-capture', {
+        processorOptions: { targetRate: VOICE_SR }
+      });
+      node.port.onmessage = (ev) => {
+        if (!voiceOn || !myRoomCode) return;
+        try {
+          const i16 = ev.data;
+          const bytes = new Uint8Array(i16.buffer);
+          let bin = '';
+          for (let i = 0; i < bytes.length; i += 8192) {
+            bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+          }
+          sendToServer({ type: 'voice', seq: ++voiceSeq, data: btoa(bin) });
+        } catch (err) {}
+      };
+      voiceSendSrc.connect(node);
+      node.connect(voiceSendSink);
+      voiceSendSink.connect(voiceSendCtx.destination);
+      voiceSendProc = node;
+      usedWorklet = true;
+    } catch (e) { console.warn('[语音] worklet 不可用，回退 ScriptProcessor', e); }
+  }
+
+  // 回退方案：ScriptProcessor（老浏览器）
+  if (!usedWorklet) {
+    voiceSendProc = voiceSendCtx.createScriptProcessor(1024, 1, 1);
+    voiceSendProc.onaudioprocess = (ev) => {
+      if (!voiceOn || !myRoomCode) return;
+      try {
+        const input = ev.inputBuffer.getChannelData(0);
+        const pcm = voiceDownsample(input, voiceSendCtx.sampleRate, VOICE_SR);
+        sendToServer({ type: 'voice', seq: ++voiceSeq, data: voicePcmToB64(pcm) });
+      } catch (err) {}
+    };
+    voiceSendSrc.connect(voiceSendProc);
+    voiceSendProc.connect(voiceSendSink);
+    voiceSendSink.connect(voiceSendCtx.destination);
+  }
+
   voiceOn = true;
   voicePaint();
   showToast('已开始广播，本服务器所有人都会听到你');
@@ -5845,10 +5903,10 @@ function voiceReceiveInner(msg) {
   const ch = buffer.getChannelData(0);
   for (let i = 0; i < n; i++) ch[i] = pcm[i] / 32768;
   let st = voiceRecvState.get(msg.from);
-  if (!st) { st = { nextTime: 0, lastAt: 0, name: '' }; voiceRecvState.set(msg.from, st); }
+  if (!st) { st = { nextTime: 0, lastAt: 0, name: '', gaps: 0 }; voiceRecvState.set(msg.from, st); }
   const now = ctx.currentTime;
   // 缓冲 120ms 抗抖动；落后太多或超前太多就重新对齐
-  if (st.nextTime < now - 0.05 || st.nextTime > now + 0.5) st.nextTime = now + 0.12;
+  if (st.nextTime < now || st.nextTime > now + 0.6) st.nextTime = now + 0.22;
   const src = ctx.createBufferSource();
   src.buffer = buffer;
   const g = ctx.createGain();
@@ -6621,6 +6679,11 @@ function joinServer(idx) {
           document.getElementById('game-canvas').requestPointerLock();
         }
         gameState = 'playing';
+        // 进服后补一次全量重建：贴图/方块数据可能比首批区块网格晚到，
+        // 晚到时会出现“空的方块/时空裂缝”那种整面缺失
+        setTimeout(function () {
+          try { if (gameState === 'playing') { markAllChunksDirty(); rebuildWorldMesh(); } } catch (e) {}
+        }, 1500);
         if (typeof voicePaint === 'function') voicePaint();
         if (typeof syncMusicWithState === 'function') syncMusicWithState();
         if (typeof applyGraphicsSettings === 'function') applyGraphicsSettings();
@@ -6701,6 +6764,7 @@ function openInventory() {
   document.exitPointerLock();
 }
 function closeInventory() {
+  try { craftReturnAll(); } catch (e) {}
   document.getElementById('inventory-screen').classList.remove('active');
   if (!isTouchDevice) document.getElementById('game-canvas').requestPointerLock();
   else enterImmersive();
@@ -6716,22 +6780,95 @@ function makeInvSlot(item, onclick) {
   if (onclick) s.onclick = onclick;
   return s;
 }
+
+// ===== 合成系统（2×2 无序配方）=====
+let craftSlots = [null, null, null, null];
+let heldItem = null;   // 手里“拿着”的物品（点击拾取）
+const CRAFT_RECIPES = [
+  { need: { [B.LOG]: 1 },    out: { type: B.PLANK,          count: 4 } },
+  { need: { [B.PLANK]: 4 },  out: { type: B.CRAFTING_TABLE, count: 1 } },
+  { need: { [B.COBBLE]: 4 }, out: { type: B.STONE_BRICKS,   count: 1 } },
+  { need: { [B.SAND]: 4 },   out: { type: B.GLASS,          count: 1 } },
+  { need: { [B.LOG]: 4 },    out: { type: B.PLANK,          count: 16 } },
+];
+function craftCounts() {
+  const c = {};
+  craftSlots.forEach(s => { if (s && s.count > 0) c[s.type] = (c[s.type] || 0) + s.count; });
+  return c;
+}
+function craftMatch() {
+  const counts = craftCounts();
+  const types = Object.keys(counts);
+  if (!types.length) return null;
+  for (const r of CRAFT_RECIPES) {
+    const keys = Object.keys(r.need);
+    if (keys.length !== types.length) continue;
+    if (!keys.every(k => (counts[k] || 0) >= r.need[k])) continue;
+    return r;
+  }
+  return null;
+}
+function craftTakeResult() {
+  const r = craftMatch();
+  if (!r) return;
+  if (!addItemToInventory(r.out.type, r.out.count)) { showToast('背包已满'); return; }
+  // 按配方消耗材料
+  Object.keys(r.need).forEach(k => {
+    let left = r.need[k];
+    for (let i = 0; i < craftSlots.length && left > 0; i++) {
+      const s = craftSlots[i];
+      if (!s || String(s.type) !== String(k)) continue;
+      const use = Math.min(left, s.count);
+      s.count -= use; left -= use;
+      if (s.count <= 0) craftSlots[i] = null;
+    }
+  });
+  buildInventoryGrid();
+}
+function invPickOrPlace(dest, index) {
+  // dest: 'inv' 或 'craft'；index: 目标格子下标
+  const arr = dest === 'inv' ? inventory : craftSlots;
+  const cur = arr[index];
+  if (!heldItem) {
+    if (cur) { heldItem = cur; arr[index] = null; }
+  } else if (cur && String(cur.type) === String(heldItem.type)) {
+    const add = Math.min(heldItem.count, MAX_STACK - cur.count);
+    cur.count += add; heldItem.count -= add;
+    if (heldItem.count <= 0) heldItem = null;
+  } else {
+    arr[index] = heldItem; heldItem = cur || null;
+  }
+  buildInventoryGrid();
+}
+function craftReturnAll() {
+  if (heldItem) { addItemToInventory(heldItem.type, heldItem.count); heldItem = null; }
+  for (let i = 0; i < craftSlots.length; i++) {
+    if (craftSlots[i]) { addItemToInventory(craftSlots[i].type, craftSlots[i].count); craftSlots[i] = null; }
+  }
+}
+
 function buildInventoryGrid() {
   // 盔甲槽（4 个，占位；暂无装备系统）
   const armor = document.getElementById('inv-armor');
   armor.innerHTML = '';
   for (let i = 0; i < 4; i++) armor.appendChild(makeInvSlot(null));
 
-  // 2×2 合成格 + 结果槽（占位；暂无合成系统）
+  // 2×2 合成格 + 结果槽
   const craft = document.getElementById('inv-craft');
   craft.innerHTML = '';
-  for (let i = 0; i < 4; i++) craft.appendChild(makeInvSlot(null));
-  document.getElementById('inv-result').innerHTML = '';
+  for (let i = 0; i < 4; i++) {
+    craft.appendChild(makeInvSlot(craftSlots[i], () => invPickOrPlace('craft', i)));
+  }
+  const res = craftMatch();
+  const resEl = document.getElementById('inv-result');
+  resEl.innerHTML = res ? slotInnerHTML({ type: res.out.type, count: res.out.count }) : '';
+  resEl.onclick = res ? craftTakeResult : null;
+  resEl.title = res ? '点击把合成结果放进背包' : '';
 
   // 主背包 27 格（索引 9..35）
   const main = document.getElementById('inv-main');
   main.innerHTML = '';
-  for (let i = 9; i < 36; i++) main.appendChild(makeInvSlot(inventory[i]));
+  for (let i = 9; i < 36; i++) main.appendChild(makeInvSlot(inventory[i], () => invPickOrPlace('inv', i)));
 
   // 快捷栏 9 格（索引 0..8），点击切换手持
   const hb = document.getElementById('inv-hotbar');
