@@ -468,7 +468,7 @@ body.force-portrait .rotate-prompt { display: flex; }
 /* ===== 基岩版风格加载界面 ===== */
 .loading-overlay {
   position: fixed; inset: 0; z-index: 500; display: none;
-  align-items: center; justify-content: center; flex-direction: column;
+  align-items: center; justify-content: flex-start; flex-direction: column;
   background: #0a0a0a center/cover no-repeat url('assets/bg/default.jpg');
 }
 .loading-overlay::before {
@@ -483,7 +483,7 @@ body.force-portrait .rotate-prompt { display: flex; }
 #bs-load {
   width: min(80vw, 940px);
   display: flex; flex-direction: column; align-items: center;
-  margin-top: 6vh;
+  margin-top: 11vh;
 }
 .bs-logo {
   width: min(52vw, 640px); max-height: 26vh; object-fit: contain;
@@ -1386,7 +1386,6 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 
 <div class="loading-overlay" id="loading-overlay">
   <div id="bs-load">
-    <img class="bs-logo" src="assets/loading_logo.png" alt="Minecraft">
     <div class="bs-panel">
       <div class="bs-title" id="bs-title">正在加载.</div>
       <div class="bs-inset">
@@ -1747,7 +1746,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120637;
+const APP_BUILD = 2026120638;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
