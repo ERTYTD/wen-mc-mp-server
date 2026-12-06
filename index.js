@@ -947,6 +947,139 @@ const httpServer = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true, servers: list });
   }
 
+  // ==== Bug 反馈（仿 bugs.mojang.com）====
+  const BUG_KEY = 'bugs:list';
+  const BUG_NEXT_KEY = 'bugs:next';
+  const BUG_MAX = 500;
+  const bugHits = new Map();
+  const bugNow = () => Date.now();
+  const bugIdOf = n => 'WEB-' + n;
+
+  async function bugAll() {
+    try { const raw = await Store.get(BUG_KEY); const arr = raw ? JSON.parse(raw) : []; return Array.isArray(arr) ? arr : []; } catch (e) { return []; }
+  }
+  async function bugSave(arr) { try { await Store.put(BUG_KEY, JSON.stringify(arr.slice(0, BUG_MAX))); } catch (e) {} }
+  function bugRateOk(ip) {
+    const now = bugNow();
+    const rec = bugHits.get(ip) || { n: 0, t: now };
+    if (now - rec.t > 60 * 1000) { rec.n = 0; rec.t = now; }
+    rec.n += 1; bugHits.set(ip, rec);
+    return rec.n <= 12;
+  }
+  const BUG_STATUS = ['open', 'triage', 'confirmed', 'fixed', 'wontfix', 'duplicate'];
+  const BUG_SEV = ['crash', 'major', 'minor', 'trivial'];
+
+  if (accPath === '/api/bugs' && req.method === 'GET') {
+    const q = String(accUrl.searchParams.get('q') || '').trim().toLowerCase();
+    const status = String(accUrl.searchParams.get('status') || '').trim();
+    const sort = String(accUrl.searchParams.get('sort') || 'new');
+    let arr = await bugAll();
+    const all = arr.slice();
+    const counts = {};
+    BUG_STATUS.forEach(k => counts[k] = 0);
+    all.forEach(b => { if (counts[b.status] !== undefined) counts[b.status] += 1; });
+    if (status) arr = arr.filter(b => b.status === status);
+    if (q) arr = arr.filter(b => (b.id + ' ' + b.title + ' ' + (b.module || '') + ' ' + (b.desc || '')).toLowerCase().includes(q));
+    if (sort === 'votes') arr = arr.slice().sort((a, b) => (b.votes || 0) - (a.votes || 0));
+    else arr = arr.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return json(res, 200, { ok: true, total: all.length, counts, bugs: arr.slice(0, 120).map(b => ({
+      id: b.id, title: b.title, module: b.module, status: b.status, severity: b.severity,
+      votes: b.votes || 0, reporter: b.reporter || '匿名玩家', createdAt: b.createdAt,
+      comments: (b.comments || []).length, attachments: (b.attachments || []).length, version: b.version || ''
+    })) });
+  }
+
+  if (accPath === '/api/bugs' && req.method === 'POST') {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    if (!bugRateOk(ip)) return json(res, 429, { ok: false, error: '提交太频繁，请稍后再试' });
+    const body = await readBody(req, 8e5);
+    const title = String(body.title || '').trim().slice(0, 120);
+    if (title.length < 4) return json(res, 400, { ok: false, error: '标题太短（至少 4 个字）' });
+    const sev = BUG_SEV.includes(body.severity) ? body.severity : 'minor';
+    let n = 1;
+    try { n = parseInt((await Store.get(BUG_NEXT_KEY)) || '1', 10) || 1; } catch (e) {}
+    await Store.put(BUG_NEXT_KEY, String(n + 1));
+    const files = Array.isArray(body.attachments) ? body.attachments.slice(0, 2) : [];
+    const atts = files.filter(f => f && typeof f.data === 'string' && f.data.length < 5e5)
+      .map(f => ({ name: String(f.name || 'screenshot.png').slice(0, 60), data: f.data }));
+    const bug = {
+      id: bugIdOf(n),
+      title,
+      module: String(body.module || '游戏本体').slice(0, 40),
+      desc: String(body.desc || '').slice(0, 2000),
+      steps: String(body.steps || '').slice(0, 2000),
+      expected: String(body.expected || '').slice(0, 600),
+      actual: String(body.actual || '').slice(0, 600),
+      browser: String(body.browser || '').slice(0, 80),
+      device: String(body.device || '').slice(0, 80),
+      version: String(body.version || '').slice(0, 40),
+      severity: sev,
+      status: 'open',
+      votes: 0,
+      voters: [],
+      reporter: String(body.reporter || '匿名玩家').trim().slice(0, 24),
+      clientId: String(body.clientId || '').slice(0, 64),
+      createdAt: bugNow(),
+      updatedAt: bugNow(),
+      comments: [],
+      attachments: atts,
+      timeline: [{ at: bugNow(), text: '创建了这个 Bug' }]
+    };
+    const arr = await bugAll();
+    arr.unshift(bug);
+    await bugSave(arr);
+    console.log('[Bug] 新增 ' + bug.id + ' ' + title);
+    return json(res, 200, { ok: true, bug: { id: bug.id, title: bug.title } });
+  }
+
+  const bugMatch = accPath.match(/^\/api\/bugs\/(WEB-\d+)(?:\/(vote|comment|status))?$/);
+  if (bugMatch) {
+    const id = bugMatch[1];
+    const action = bugMatch[2] || '';
+    const arr = await bugAll();
+    const bug = arr.find(b => b.id === id);
+    if (!bug) return json(res, 404, { ok: false, error: 'Bug 不存在' });
+    if (!action && req.method === 'GET') return json(res, 200, { ok: true, bug });
+    if (action === 'vote' && req.method === 'POST') {
+      const body = await readBody(req, 1e4);
+      const cid = String(body.clientId || '').slice(0, 64);
+      if (!cid) return json(res, 400, { ok: false, error: '缺少 clientId' });
+      bug.voters = Array.isArray(bug.voters) ? bug.voters : [];
+      const voted = bug.voters.includes(cid);
+      if (voted) { bug.voters = bug.voters.filter(v => v !== cid); bug.votes = Math.max(0, (bug.votes || 0) - 1); }
+      else { bug.voters.push(cid); bug.votes = (bug.votes || 0) + 1; }
+      bug.updatedAt = bugNow();
+      await bugSave(arr);
+      return json(res, 200, { ok: true, votes: bug.votes, voted: !voted });
+    }
+    if (action === 'comment' && req.method === 'POST') {
+      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      if (!bugRateOk(ip)) return json(res, 429, { ok: false, error: '评论太频繁' });
+      const body = await readBody(req, 2e4);
+      const text = String(body.text || '').trim().slice(0, 1000);
+      if (!text) return json(res, 400, { ok: false, error: '评论不能为空' });
+      bug.comments = bug.comments || [];
+      bug.comments.push({ by: String(body.name || '匿名玩家').slice(0, 24), text, at: bugNow() });
+      bug.updatedAt = bugNow();
+      await bugSave(arr);
+      return json(res, 200, { ok: true, comments: bug.comments.length });
+    }
+    if (action === 'status' && req.method === 'POST') {
+      const body = await readBody(req, 1e4);
+      const k = String(body.key || req.headers['x-admin-key'] || accUrl.searchParams.get('key') || '');
+      if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+      const st = String(body.status || '');
+      if (!BUG_STATUS.includes(st)) return json(res, 400, { ok: false, error: '状态不合法' });
+      bug.status = st;
+      bug.updatedAt = bugNow();
+      bug.timeline = bug.timeline || [];
+      bug.timeline.push({ at: bugNow(), text: '状态改为 ' + st });
+      await bugSave(arr);
+      return json(res, 200, { ok: true, status: st });
+    }
+    return json(res, 405, { ok: false, error: '方法不支持' });
+  }
+
   // ==== 分区一：单人游戏（按登录账号读取）====
   if (accPath === '/api/sp/load' || accPath === '/api/sp/save') {
     const uuid = String(accUrl.searchParams.get('uuid') || '').trim();
