@@ -1541,7 +1541,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120603;
+const APP_BUILD = 2026120604;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5339,36 +5339,11 @@ function srvDisplayName(server) {
   return (e && e.name) ? e.name : server.name;
 }
 
-// 服务器头像：有自定义头像用自定义的，没有就用 64×64 像素默认图
-const _srvAvatarCache = {};
-function defaultServerAvatar(server) {
-  const key = 'd:' + (server.code || '') + '|' + srvDisplayName(server);
-  if (_srvAvatarCache[key]) return _srvAvatarCache[key];
-  const cv = document.createElement('canvas');
-  cv.width = 64; cv.height = 64;
-  const g = cv.getContext('2d');
-  g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, 64, 64);
-  // 像素噪点，仿石头材质
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const r = Math.random();
-      g.fillStyle = r < 0.4 ? '#464646' : (r < 0.75 ? '#4f4f4f' : '#5c5c5c');
-      g.fillRect(x * 4, y * 4, 4, 4);
-    }
-  }
-  g.strokeStyle = '#000'; g.lineWidth = 4; g.strokeRect(2, 2, 60, 60);
-  const ch = (srvDisplayName(server) || '?').trim().charAt(0).toUpperCase() || '?';
-  g.font = 'bold 32px monospace';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = '#000'; g.fillText(ch, 33, 35);
-  g.fillStyle = '#fff'; g.fillText(ch, 32, 34);
-  const url = cv.toDataURL('image/png');
-  _srvAvatarCache[key] = url;
-  return url;
-}
+// 服务器头像：有自定义头像用自定义的，没有就用官方「未知服务器」默认图
+const DEFAULT_SRV_AVATAR = 'assets/ui/unknown_server.png';
+
 function srvAvatarSrc(server) {
-  return server.avatar ? server.avatar : defaultServerAvatar(server);
+  return server.avatar ? server.avatar : DEFAULT_SRV_AVATAR;
 }
 
 // ==== 服务器头像编辑（仅服主在配置界面可用） ====
@@ -5376,7 +5351,7 @@ let cfgAvatar = '';
 function setCfgAvatarPreview() {
   const img = document.getElementById('cfg-avatar-img');
   if (!img) return;
-  img.src = cfgAvatar || defaultServerAvatar({ code: cfgCode || '', name: srvDisplayName(srvByCode(cfgCode) || {}) });
+  img.src = cfgAvatar || DEFAULT_SRV_AVATAR;
 }
 function pickSrvAvatar() {
   const f = document.getElementById('cfg-avatar-file');
