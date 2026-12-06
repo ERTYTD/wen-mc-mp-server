@@ -1722,6 +1722,24 @@ wss.on('connection', (ws) => {
       }
 
       // 语音信令中转：offer / answer / candidate 只发给同房间的目标玩家
+      // 语音广播：广播端发 PCM 帧，服务器原样转发给同房间所有其他人（接收端不用做任何操作）
+      case 'voice': {
+        const room = ws._room;
+        const p = room && room.players.get(ws._playerId);
+        if (!p || typeof msg.data !== 'string') return;
+        if (msg.data.length > 8000) return;           // 单帧上限，防滥用
+        const now = Date.now();
+        p.voiceWin = p.voiceWin || { t: now, n: 0 };
+        if (now - p.voiceWin.t > 1000) { p.voiceWin.t = now; p.voiceWin.n = 0; }
+        if (++p.voiceWin.n > 80) return;              // 每秒最多 80 帧
+        const out = JSON.stringify({ type: 'voice', from: p.id, seq: msg.seq || 0, data: msg.data });
+        room.players.forEach((other) => {
+          if (other.id === p.id) return;
+          if (other.ws.readyState === 1) other.ws.send(out);
+        });
+        break;
+      }
+
       case 'rtc': {
         const room = ws._room;
         const p = room && room.players.get(ws._playerId);
