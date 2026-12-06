@@ -482,7 +482,8 @@ body.force-portrait .rotate-prompt { display: flex; }
   .m-only { display: flex !important; }
   .hide-on-mobile { display: none !important; }
   #menu-preview { display: flex; width: 126px; height: 166px; }
-  .small-btn { width: 68%; min-width: 0; font-size: 12px; padding: 7px 10px; align-self: flex-start; }
+  /* 语言/选项与上面三个按钮同宽同排版 */
+  .small-btn { width: 100%; min-width: 0; font-size: 13px; padding: 9px 12px; align-self: stretch; }
   .splash-text { display: none; }
   .controls-hint { display: none; }
   .hotbar-slot { width: 36px; height: 36px; }
@@ -1563,7 +1564,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120611;
+const APP_BUILD = 2026120612;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -8259,6 +8260,13 @@ function normalizeSkinCanvas(img) {
             SKINS[p.id].tex.magFilter = THREE.NearestFilter;
             SKINS[p.id].tex.minFilter = THREE.NearestFilter;
           }
+          // 皮肤贴图加载完成后，重建菜单预览人物（否则会停留在程序化配色）
+          try {
+            if (typeof currentSkin !== 'undefined' && currentSkin === p.id) {
+              if (typeof refreshMenuPreview === 'function') refreshMenuPreview();
+              if (typeof createPlayerModel === 'function' && typeof scene !== 'undefined' && scene) createPlayerModel();
+            }
+          } catch (e) {}
           // 皮肤面板的缩略图也换成真实皮肤（取正面脸部 8×8 放大）
           try {
             var hc = document.createElement('canvas');
