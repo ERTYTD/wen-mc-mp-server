@@ -999,9 +999,24 @@ const httpServer = http.createServer(async (req, res) => {
     let n = 1;
     try { n = parseInt((await Store.get(BUG_NEXT_KEY)) || '1', 10) || 1; } catch (e) {}
     await Store.put(BUG_NEXT_KEY, String(n + 1));
-    const files = Array.isArray(body.attachments) ? body.attachments.slice(0, 2) : [];
-    const atts = files.filter(f => f && typeof f.data === 'string' && f.data.length < 5e5)
-      .map(f => ({ name: String(f.name || 'screenshot.png').slice(0, 60), data: f.data }));
+    const files = Array.isArray(body.attachments) ? body.attachments.slice(0, 6) : [];
+    let imgN = 0, vidN = 0;
+    const atts = [];
+    for (const f of files) {
+      if (!f) continue;
+      if (f.kind === 'video') {
+        if (vidN >= 1) continue;
+        const url = String(f.url || '');
+        if (!/^\/api\/bug-files\/b[\w.-]+\.(mp4|webm|mov)$/.test(url)) continue;
+        vidN++;
+        atts.push({ kind: 'video', url, name: String(f.name || 'video.mp4').slice(0, 60) });
+      } else {
+        if (imgN >= 2) continue;
+        if (typeof f.data !== 'string' || f.data.length >= 5e5 || !/^data:image\//.test(f.data)) continue;
+        imgN++;
+        atts.push({ kind: 'image', name: String(f.name || 'screenshot.png').slice(0, 60), data: f.data });
+      }
+    }
     const bug = {
       id: bugIdOf(n),
       title,
@@ -1078,6 +1093,59 @@ const httpServer = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, status: st });
     }
     return json(res, 405, { ok: false, error: '方法不支持' });
+  }
+
+  const BUG_MEDIA_DIR = path.join(DATA_DIR, 'bugmedia');
+  try { fs.mkdirSync(BUG_MEDIA_DIR, { recursive: true }); } catch (e) {}
+
+  if (accPath === '/api/bug-files' && req.method === 'POST') {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    if (!bugRateOk(ip)) return json(res, 429, { ok: false, error: '上传太频繁，请稍后再试' });
+    const body = await readBody(req, 10e6);
+    const dataUrl = String(body.data || '');
+    const m = dataUrl.match(/^data:(video\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i);
+    if (!m) return json(res, 400, { ok: false, error: '只支持 mp4 / webm / mov 视频' });
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 6 * 1024 * 1024) return json(res, 413, { ok: false, error: '视频太大（上限 6MB，建议录 10 秒以内）' });
+    const mime = m[1].toLowerCase();
+    const ext = mime.indexOf('webm') >= 0 ? '.webm' : mime.indexOf('quicktime') >= 0 ? '.mov' : '.mp4';
+    const fname = 'b' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + ext;
+    try { fs.writeFileSync(path.join(BUG_MEDIA_DIR, fname), buf); }
+    catch (e) { return json(res, 500, { ok: false, error: '存储失败' }); }
+    console.log('[Bug] 视频上传 ' + fname + ' ' + Math.round(buf.length / 1024) + 'KB');
+    return json(res, 200, { ok: true, url: '/api/bug-files/' + fname, size: buf.length });
+  }
+
+  if (accPath.indexOf('/api/bug-files/') === 0 && req.method === 'GET') {
+    const file = path.basename(accPath.slice('/api/bug-files/'.length));
+    if (!/^b[\w.-]+\.(mp4|webm|mov)$/.test(file)) return json(res, 404, { ok: false, error: '文件不存在' });
+    const full = path.join(BUG_MEDIA_DIR, file);
+    if (!fs.existsSync(full)) return json(res, 404, { ok: false, error: '文件不存在' });
+    const stat = fs.statSync(full);
+    const type = /\.webm$/.test(file) ? 'video/webm' : /\.mov$/.test(file) ? 'video/quicktime' : 'video/mp4';
+    const range = String(req.headers.range || '');
+    const rm = /bytes=(\d*)-(\d*)/.exec(range);
+    if (rm) {
+      const start = rm[1] ? parseInt(rm[1], 10) : 0;
+      let end = rm[2] ? parseInt(rm[2], 10) : stat.size - 1;
+      if (!isFinite(start) || start >= stat.size) {
+        res.writeHead(416, { 'Content-Range': 'bytes */' + stat.size });
+        return res.end();
+      }
+      end = Math.min(end, stat.size - 1);
+      res.writeHead(206, {
+        'Content-Type': type, 'Content-Length': end - start + 1,
+        'Content-Range': 'bytes ' + start + '-' + end + '/' + stat.size,
+        'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400',
+        'Access-Control-Allow-Origin': '*'
+      });
+      return fs.createReadStream(full, { start, end }).pipe(res);
+    }
+    res.writeHead(200, {
+      'Content-Type': type, 'Content-Length': stat.size, 'Accept-Ranges': 'bytes',
+      'Cache-Control': 'public, max-age=86400', 'Access-Control-Allow-Origin': '*'
+    });
+    return fs.createReadStream(full).pipe(res);
   }
 
   // ==== 分区一：单人游戏（按登录账号读取）====
