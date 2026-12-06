@@ -575,6 +575,48 @@ const httpServer = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true, partition: PART_DYN(rec.token), meta, snapshotInterval: SNAPSHOT_INTERVAL });
   }
 
+  // 管理：清空全部服务器存档，并为每台服务器重新建一个空分区
+  // POST /api/admin/reset-worlds { key: ADMIN_KEY }
+  if (accPath === '/api/admin/reset-worlds' && req.method === 'POST') {
+    const body = (await readBody(req, 4e5)) || {};
+    const queryKey = new URL(req.url, 'http://x').searchParams.get('key') || '';
+    if (String(body.key || queryKey) !== ADMIN_KEY) return json(res, 403, { ok: false, error: '管理密钥错误' });
+    const removedKeys = [];
+    // 1) 在线房间先清空内存方块，避免重启后又被写回去
+    for (const room of allRooms()) room.blocks.clear();
+    // 2) 全量导出 KV，删掉所有服务器相关键（保留账号、单人分区 sp/）
+    try {
+      const dump = await Store.dump();
+      for (const k of Object.keys(dump)) {
+        const isServerSave = k.startsWith(PART_MP) || k === MP_INDEX ||
+          k.startsWith('room:') || k.startsWith('saves/room');
+        if (!isServerSave) continue;
+        await Store.del(k);
+        removedKeys.push(k);
+      }
+    } catch (e) { console.error('清空存档失败', e && e.message); }
+
+    // 3) 每台服务器重建独立分区（meta + world.json + world-1.json 空档）
+    const partitions = [];
+    for (const code of Object.keys(ROOMS)) {
+      const room = ROOMS[code];
+      const token = SRV_TOKENS[code];
+      if (!token) continue;
+      await Store.put(dynKeys(token).live, '[]');
+      partitions.push({ code, name: room.name, partition: PART_MP + mpFileName(token, 'world.json'), official: true });
+    }
+    for (const rec of DYN_SERVERS.values()) {
+      const room = DYN_ROOMS.get(rec.code) || buildDynRoom(rec);
+      room.blocks.clear();
+      await createSrvPartition(rec, room);
+      partitions.push({ code: rec.code, name: rec.name, partition: PART_DYN(rec.token), official: false });
+    }
+    // 4) 重建完再清一次多人索引，避免残留旧文件名
+    await Store.put(MP_INDEX, JSON.stringify([]));
+    console.log('[管理] 已清空服务器存档，重建分区 ' + partitions.length + ' 个，删除键 ' + removedKeys.length + ' 个');
+    return json(res, 200, { ok: true, deleted: removedKeys.length, partitions, partitionsCount: partitions.length });
+  }
+
   // 公开服务器列表（含玩家购买的服务器）：GET /api/srv/list
   if (accPath === '/api/srv/list' && req.method === 'GET') {
     const list = Array.from(DYN_SERVERS.values())
