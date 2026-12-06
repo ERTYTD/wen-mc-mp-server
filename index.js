@@ -967,7 +967,8 @@ wss.on('connection', (ws) => {
           room: roomInfo(room),
           config: room.config || null,
           players: Array.from(room.players.values()).map(publicPlayer),
-          blocks
+          blocks,
+          music: room.music || null   // 进服时正在放的唱片，直接从对应进度接着放
         });
 
         broadcast(room, { type: 'playerJoined', player: publicPlayer(player) }, id);
@@ -1026,6 +1027,32 @@ wss.on('connection', (ws) => {
         if (!p._sndTs || now - p._sndTs > 1000) { p._sndTs = now; p._sndCount = 0; }
         if (++p._sndCount > 20) return;
         broadcast(room, { type: 'sound', id: p.id, name: p.name, pre, mat, x, y, z }, p.id);
+        break;
+      }
+
+      case 'music': {
+        const room = ws._room;
+        const p = room && room.players.get(ws._playerId);
+        if (!p) return;
+        const key = String(msg.key || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 24);
+        if (!key) return;
+        const x = Number(msg.x), y = Number(msg.y), z = Number(msg.z);
+        room.music = {
+          key, x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0, z: Number.isFinite(z) ? z : 0,
+          startedAt: Date.now(), playerId: p.id, playerName: p.name
+        };
+        broadcast(room, {
+          type: 'music', id: p.id, name: p.name, key,
+          x: room.music.x, y: room.music.y, z: room.music.z, startedAt: room.music.startedAt
+        }, p.id);
+        break;
+      }
+
+      case 'musicStop': {
+        const room = ws._room;
+        if (!room) return;
+        room.music = null;
+        broadcast(room, { type: 'musicStop' });
         break;
       }
 

@@ -1561,7 +1561,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120607;
+const APP_BUILD = 2026120608;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -3273,35 +3273,58 @@ function syncMusicWithState() {
 // ===== 唱片机：装入唱片并按文件名播放对应音乐 =====
 const jukeboxDisc = new Map();   // "x,y,z" -> 唱片 key
 let discPlayer = null;           // 当前播放的 HTMLAudioElement
+let discRemotePlay = false;      // 当前这首是不是别人同步过来的
 let discJukeboxPos = null;      // 当前发声的唱片机位置 "x,y,z"
 
 function jukeboxKey(x, y, z) { return x + ',' + y + ',' + z; }
 
-function stopDiscMusic() {
+function stopDiscMusic(noSync) {
+  const wasPlaying = !!discPlayer;
   if (discPlayer) {
     try { discPlayer.pause(); } catch (e) {}
     discPlayer.src = '';
     discPlayer = null;
   }
+  const wasRemote = discRemotePlay;
+  discRemotePlay = false;
   discJukeboxPos = null;
+  // 本地主动停止 → 通知其他人也停（远程同步触发的停止不再回传）
+  if (!noSync && wasPlaying && !wasRemote && ws && ws.readyState === 1) {
+    sendToServer({ type: 'musicStop' });
+  }
 }
 
-function playDiscAt(x, y, z, key) {
+function playDiscAt(x, y, z, key, opts) {
   const def = DISCS[key];
   if (!def) return;
-  stopDiscMusic();
+  opts = opts || {};
+  const remote = !!opts.noSync;
+  stopDiscMusic(remote);
   const a = new Audio('assets/sound/music/' + def.ogg);
   a.volume = 0.7;
   a.muted = soundMuted;
   discPlayer = a;
   discJukeboxPos = jukeboxKey(x, y, z);
+  discRemotePlay = remote;
   const pos = discJukeboxPos;
+  // 中途加入/中途同步：从同一个进度接着放
+  if (opts.offset && opts.offset > 0.3) {
+    a.addEventListener('loadedmetadata', function () {
+      try { if (isFinite(a.duration) && opts.offset < a.duration) a.currentTime = opts.offset; } catch (e) {}
+    });
+  }
   a.addEventListener('ended', () => {
     jukeboxDisc.delete(pos);
-    if (discJukeboxPos === pos) { discPlayer = null; discJukeboxPos = null; }
+    if (discJukeboxPos === pos) { discPlayer = null; discJukeboxPos = null; discRemotePlay = false; }
     refreshHotbar();
+    // 自己放的唱片结束 → 通知同房间其他人也停
+    if (!remote && ws && ws.readyState === 1) sendToServer({ type: 'musicStop' });
   });
   a.play().catch(() => {});
+  // 自己开播 → 广播给同房间所有人一起听
+  if (!remote && ws && ws.readyState === 1 && gameState === 'playing') {
+    sendToServer({ type: 'music', key: key, x: x, y: y, z: z });
+  }
 }
 
 // 把唱片放入唱片机；已有唱片先弹出
@@ -5150,6 +5173,11 @@ function handleServerMessage(msg) {
       }
       // 方块快照先暂存，等本地世界清空重建后再套用（避免被 clear 冲掉）
       pendingBlocks = msg.blocks || [];
+      // 进服时房间正在放唱片 → 从同一进度接着听
+      if (msg.music && msg.music.key && DISCS[msg.music.key]) {
+        const off = Math.max(0, (Date.now() - (msg.music.startedAt || Date.now())) / 1000);
+        playDiscAt(msg.music.x || 0, msg.music.y || 0, msg.music.z || 0, msg.music.key, { noSync: true, offset: off });
+      }
       // 生成其他玩家模型（真实皮肤 + 头顶名字）
       (msg.players || []).forEach(p => {
         if (p.id !== myPlayerId) addRemotePlayer(p);
@@ -5176,6 +5204,18 @@ function handleServerMessage(msg) {
       const key = msg.x + ',' + msg.y + ',' + msg.z;
       modifiedBlocks.set(key, msg.blockType);
       setBlock(msg.x, msg.y, msg.z, msg.blockType);
+      break;
+    }
+    case 'music': {
+      // 其他玩家放了唱片 → 自己这边一起响
+      if (!DISCS[msg.key]) break;
+      const off = Math.max(0, (Date.now() - (msg.startedAt || Date.now())) / 1000);
+      playDiscAt(msg.x || 0, msg.y || 0, msg.z || 0, msg.key, { noSync: true, offset: off });
+      addChatMessage('[音乐] ' + (msg.name || '玩家') + ' 播放了 ' + DISCS[msg.key].name);
+      break;
+    }
+    case 'musicStop': {
+      if (discRemotePlay) stopDiscMusic(true);
       break;
     }
     case 'sound': {
