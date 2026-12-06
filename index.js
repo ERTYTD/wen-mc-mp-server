@@ -356,6 +356,166 @@ function json(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+// ===== 后台日志实时推送（QQ 群 / OneBot / 通用 Webhook） =====
+const LOG_CFG_KEY = 'cfg:qqlog';
+const DEFAULT_LOG_CFG = {
+  enabled: false, mode: 'onebot',
+  url: '', token: '', group: '',
+  webhook: '', appId: '', secret: '', groupOpenid: ''
+};
+let logCfg = Object.assign({}, DEFAULT_LOG_CFG);
+let logCfgLoaded = false;
+const logQueue = [];
+const LOG_MAX_QUEUE = 300;
+let logBusy = false;
+let logSeq = 0;
+const logStats = { sent: 0, batches: 0, dropped: 0, lastAt: 0, lastError: '' };
+let qqTokenCache = { token: '', at: 0, ttl: 0 };
+
+// 接管 console，把每条日志进队列（同时保留原输出到 Railway 面板）
+(function hookConsole() {
+  const orig = { log: console.log, info: console.info, warn: console.warn, error: console.error };
+  function fmtArg(a) {
+    if (typeof a === 'string') return a;
+    if (a instanceof Error) return a.stack || a.message;
+    try { return JSON.stringify(a); } catch (e) { return String(a); }
+  }
+  function push(level, args) {
+    try {
+      let text = args.map(fmtArg).join(' ');
+      if (!text) return;
+      if (text.length > 700) text = text.slice(0, 700) + '…';
+      logQueue.push({ t: Date.now(), level, text });
+      while (logQueue.length > LOG_MAX_QUEUE) { logQueue.shift(); logStats.dropped++; }
+    } catch (e) {}
+  }
+  ['log', 'info', 'warn', 'error'].forEach(k => {
+    console[k] = (...args) => { push(k, args); orig[k].apply(console, args); };
+  });
+})();
+
+async function loadLogCfg() {
+  if (logCfgLoaded) return;
+  logCfgLoaded = true;
+  try {
+    const raw = await Store.get(LOG_CFG_KEY);
+    if (raw) logCfg = Object.assign({}, DEFAULT_LOG_CFG, JSON.parse(raw));
+  } catch (e) { /* 首次没有配置 */ }
+  startLogTimer();
+}
+function saveLogCfg() { try { Store.put(LOG_CFG_KEY, JSON.stringify(logCfg)); } catch (e) {} }
+function maskVal(v) { if (!v) return ''; const s = String(v); return s.length <= 4 ? '****' : s.slice(0, 4) + '****' + s.slice(-2); }
+
+function logLineText(items) {
+  return items.map(it => {
+    const d = new Date(it.t);
+    const p = n => String(n).padStart(2, '0');
+    return '[' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + '] ' + it.text;
+  }).join('\n');
+}
+
+async function httpJson(url, opts, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 8000);
+  try {
+    const r = await fetch(url, Object.assign({ signal: ctrl.signal }, opts));
+    const text = await r.text();
+    let j = null; try { j = JSON.parse(text); } catch (e) {}
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + text.slice(0, 120));
+    return j || text;
+  } finally { clearTimeout(timer); }
+}
+
+async function qqOfficialToken() {
+  const now = Date.now();
+  if (qqTokenCache.token && now - qqTokenCache.at < (qqTokenCache.ttl - 60) * 1000) return qqTokenCache.token;
+  const j = await httpJson('https://bots.qq.com/app/getAppAccessToken', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ appId: logCfg.appId, clientSecret: logCfg.secret })
+  });
+  if (!j || !j.access_token) throw new Error('取 access_token 失败：' + JSON.stringify(j).slice(0, 160));
+  qqTokenCache = { token: j.access_token, at: now, ttl: Number(j.expires_in) || 7200 };
+  return qqTokenCache.token;
+}
+
+async function deliverLog(text) {
+  const cfg = logCfg;
+  if (cfg.mode === 'onebot') {
+    if (!cfg.url) throw new Error('未配置 OneBot 地址');
+    const headers = { 'Content-Type': 'application/json' };
+    if (cfg.token) headers['Authorization'] = 'Bearer ' + cfg.token;
+    const j = await httpJson(cfg.url, {
+      method: 'POST', headers,
+      body: JSON.stringify({ action: 'send_group_msg', params: { group_id: isNaN(Number(cfg.group)) ? cfg.group : Number(cfg.group), message: text }, echo: 'wen-log' })
+    });
+    if (j && j.status && j.status !== 'ok' && j.retcode !== 0) throw new Error('OneBot 返回 ' + JSON.stringify(j).slice(0, 160));
+    return;
+  }
+  if (cfg.mode === 'qqbot') {
+    if (!cfg.appId || !cfg.secret || !cfg.groupOpenid) throw new Error('未配置 appId / secret / groupOpenid');
+    const token = await qqOfficialToken();
+    logSeq += 1;
+    const j = await httpJson('https://api.sgroup.qq.com/v2/groups/' + encodeURIComponent(cfg.groupOpenid) + '/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'QQBot ' + token, 'X-Union-Appid': cfg.appId },
+      body: JSON.stringify({ content: text.slice(0, 4000), msg_type: 0, msg_seq: logSeq })
+    });
+    if (j && j.code && j.code !== 0) throw new Error('QQ 接口返回 ' + JSON.stringify(j).slice(0, 160));
+    return;
+  }
+  // 通用 webhook（自建转发、Server酱、企业微信机器人等）
+  if (!cfg.webhook) throw new Error('未配置 webhook 地址');
+  await httpJson(cfg.webhook, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: text, source: 'wen-mc-server', at: Date.now() })
+  });
+}
+
+async function flushLogs() {
+  if (logBusy || !logCfg.enabled) return;
+  if (!logQueue.length) return;
+  logBusy = true;
+  const items = logQueue.slice(0, 40);
+  try {
+    // 单条消息别太长：按 1200 字切块
+    let buf = '', chunks = [];
+    for (const it of items) {
+      const line = logLineText([it]);
+      if (buf && buf.length + line.length + 1 > 1200) { chunks.push(buf); buf = line; }
+      else buf = buf ? buf + '\n' + line : line;
+    }
+    if (buf) chunks.push(buf);
+    for (const c of chunks) await deliverLog('【WEN 后台】\n' + c);
+    logQueue.splice(0, items.length);
+    logStats.sent += items.length;
+    logStats.batches += 1;
+    logStats.lastAt = Date.now();
+    logStats.lastError = '';
+  } catch (e) {
+    logStats.lastError = (e && e.message || String(e)).slice(0, 200);
+  } finally { logBusy = false; }
+}
+
+let logTimer = null;
+function startLogTimer() {
+  if (logTimer) return;
+  logTimer = setInterval(() => { flushLogs(); }, 3000);
+}
+
+async function sendLogNow(text) {
+  const savedEnabled = logCfg.enabled;
+  try {
+    await deliverLog(text);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: (e && e.message || String(e)).slice(0, 300) };
+  }
+}
+function json(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(obj));
+}
+
 const APP_SITE = process.env.APP_SITE || 'https://raw.githubusercontent.com/ERTYTD/wen-mc-mp-server/main/mc-client/';
 let appVerCache = { at: 0, data: null };
 
@@ -573,6 +733,50 @@ const httpServer = http.createServer(async (req, res) => {
     if (rec.owner !== acc.uuid) return json(res, 403, { ok: false, error: '这不是你的服务器' });
     const meta = await readDynMeta(rec.token);
     return json(res, 200, { ok: true, partition: PART_DYN(rec.token), meta, snapshotInterval: SNAPSHOT_INTERVAL });
+  }
+
+  // 管理：日志推送配置 / 状态 / 连通性测试
+  if (accPath === '/api/admin/qqlog') {
+    const qk = new URL(req.url, 'http://x').searchParams.get('key') || '';
+    const hk = req.headers['x-admin-key'] || '';
+    let body = {};
+    if (req.method === 'POST') body = (await readBody(req, 4e5)) || {};
+    if (String(body.key || qk || hk) !== ADMIN_KEY) return json(res, 403, { ok: false, error: '管理密钥错误' });
+    if (req.method === 'GET') {
+      await loadLogCfg();
+      return json(res, 200, {
+        ok: true,
+        cfg: {
+          enabled: logCfg.enabled, mode: logCfg.mode, url: logCfg.url, group: logCfg.group,
+          webhook: logCfg.webhook, appId: logCfg.appId,
+          token: maskVal(logCfg.token), secret: maskVal(logCfg.secret), groupOpenid: logCfg.groupOpenid
+        },
+        stats: logStats, queue: logQueue.length
+      });
+    }
+    // POST：局部更新配置
+    const fields = ['enabled', 'mode', 'url', 'token', 'group', 'webhook', 'appId', 'secret', 'groupOpenid'];
+    fields.forEach(f => {
+      if (!(f in body)) return;
+      if (f === 'enabled') { logCfg.enabled = !!body.enabled; return; }
+      const v = body[f];
+      if (typeof v === 'string') {
+        if (v.trim() === '' && body.clear) logCfg[f] = '';
+        else if (v.trim() !== '') logCfg[f] = v.trim();
+      } else if (typeof v === 'number') logCfg[f] = String(v);
+    });
+    saveLogCfg();
+    return json(res, 200, { ok: true, cfg: { enabled: logCfg.enabled, mode: logCfg.mode, url: logCfg.url, group: logCfg.group, webhook: logCfg.webhook, appId: logCfg.appId, token: maskVal(logCfg.token), secret: maskVal(logCfg.secret), groupOpenid: logCfg.groupOpenid } });
+  }
+
+  if (accPath === '/api/admin/qqlog/test' && req.method === 'POST') {
+    const qk = new URL(req.url, 'http://x').searchParams.get('key') || '';
+    const body = (await readBody(req, 4e5)) || {};
+    if (String(body.key || qk) !== ADMIN_KEY) return json(res, 403, { ok: false, error: '管理密钥错误' });
+    await loadLogCfg();
+    const stamp = new Date().toLocaleString('zh-CN', { hour12: false });
+    const r = await sendLogNow('【WEN 后台】\n[' + stamp + '] 连通性测试：日志会按这个格式推到群里。');
+    return json(res, r.ok ? 200 : 502, Object.assign({ ok: r.ok, mode: logCfg.mode }, r));
   }
 
   // 管理：清空全部服务器存档，并为每台服务器重新建一个空分区
@@ -1202,6 +1406,7 @@ wss.on('connection', (ws) => {
 // 启动：先初始化持久层并恢复两个房间的已修改方块，再监听端口
 async function boot() {
   await Store.init();
+  loadLogCfg();
   // 恢复玩家购买的服务器：配置 + 多人分区里的方块存档
   try {
     const codes = await readSrvIndex();
