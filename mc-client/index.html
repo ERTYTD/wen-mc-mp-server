@@ -1654,7 +1654,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120620;
+const APP_BUILD = 2026120621;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5528,7 +5528,7 @@ function handleServerMessage(msg) {
       // 玩家自建服务器的配置：模式 / 难度 / 公告由后端下发
       if (msg.config) {
         try {
-          if (msg.config.mode) {
+          if (msg.config.mode && msg.config.mode !== gamemode) {
             setGamemode(msg.config.mode);
             if (typeof refreshHotbar === 'function') refreshHotbar();
           }
