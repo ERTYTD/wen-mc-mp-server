@@ -1424,15 +1424,11 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
     <div class="modal-body" style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap;">
       <div class="skin-card" onclick="applySkin('steve')">
         <div class="skin-preview" ></div>
-        <div class="skin-name">Steve</div>
+        <div class="skin-name">蔚蓝</div>
       </div>
       <div class="skin-card" onclick="applySkin('alex')">
         <div class="skin-preview" ></div>
-        <div class="skin-name">Alex</div>
-      </div>
-      <div class="skin-card" onclick="applySkin('classic')">
-        <div class="skin-preview" ></div>
-        <div class="skin-name">默认</div>
+        <div class="skin-name">绿甲</div>
       </div>
     </div>
     <div class="settings-buttons"><button class="mc-button" onclick="closeSkinPicker()">关闭</button></div>
@@ -1768,7 +1764,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120651;
+const APP_BUILD = 2026120652;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5377,11 +5373,12 @@ function initGame() {
 
 // ===== 玩家皮肤（按维基标准模型比例：头 8×8×8、身 8×12×4、臂/腿 4×12×4）=====
 const SKINS = {
-  steve:   { name: 'Steve',  skin: '#f5d0a0', shirt: '#00aaaa', pants: '#3b319b', hair: '#3f3f3f', eye: '#3b319b' },
-  alex:    { name: 'Alex',    skin: '#f5d0a0', shirt: '#5a9e6a', pants: '#6b4a2a', hair: '#e08030', eye: '#3b319b' },
-  classic: { name: '经典',    skin: '#f5d0a0', shirt: '#8a5a3a', pants: '#3a3a3a', hair: '#2a2a2a', eye: '#2a2a2a' }
+  steve: { name: '蔚蓝', skin: '#f5d0a0', shirt: '#3b319b', pants: '#4a4a8a', hair: '#5a3a20', eye: '#ffffff' },
+  alex:  { name: '绿甲', skin: '#f5d0a0', shirt: '#5aa06a', pants: '#7a5a3a', hair: '#c08040', eye: '#ffffff' }
 };
 let currentSkin = 'steve';
+// 老存档里可能存着已下线的皮肤 id（如 classic），一律回落到第一套
+function normalizeSkinId(id) { return SKINS[id] ? id : 'steve'; }
 
 // 各部位在 64×64 皮肤贴图上的 UV 分区
 // 顺序：right(+x), left(-x), top(+y), bottom(-y), front(+z), back(-z)
