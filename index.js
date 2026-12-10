@@ -41,6 +41,25 @@ const Store = {
   flushTimer: null,
 
   async init() {
+    // 0) 可选：Upstash Redis（REST over HTTPS，免费额度够用，配置最简单）
+    //    环境变量：UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN
+    const upUrl = (process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_URL || '').replace(/\/+$/, '');
+    const upTok = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_TOKEN || '';
+    if (upUrl && upTok) {
+      this.upUrl = upUrl;
+      this.upTok = upTok;
+      try {
+        await this.upCmd(['PING']);
+        // 顺手校验写权限
+        await this.upCmd(['SET', 'wen:selftest', String(Date.now())]);
+        this.backend = 'upstash';
+        console.log('持久层：Upstash Redis 已连接');
+        return;
+      } catch (e) {
+        console.error('Upstash 连接失败，改用其它存储：', e && e.message);
+      }
+    }
+
     // 1) 可选：Turso(SQLite) 云数据库，配置了就优先用
     const url = process.env.TURSO_URL;
     const token = process.env.TURSO_TOKEN;
@@ -75,6 +94,18 @@ const Store = {
     console.log('持久层：内存（重启后存档不保留）');
   },
 
+  // 执行一条 Redis 命令（仅 Upstash 后端使用，REST 协议）
+  async upCmd(cmd) {
+    const r = await fetch(this.upUrl, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${this.upTok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(cmd)
+    });
+    const j = await r.json();
+    if (j && j.error) throw new Error('upstash: ' + j.error);
+    return j ? j.result : null;
+  },
+
   // 执行一条 SQL（仅 Turso 后端使用）
   async exec(sql, args = []) {
     if (this.backend !== 'turso') return;
@@ -89,6 +120,10 @@ const Store = {
 
   async get(key) {
     if (this.backend === 'memory') return this.mem.has(key) ? this.mem.get(key) : null;
+    if (this.backend === 'upstash') {
+      const v = await this.upCmd(['GET', key]);
+      return v === null || v === undefined ? null : v;
+    }
     if (this.backend === 'file') {
       return Object.prototype.hasOwnProperty.call(this.fileData, key) ? this.fileData[key] : null;
     }
@@ -99,6 +134,7 @@ const Store = {
 
   async put(key, value) {
     if (this.backend === 'memory') { this.mem.set(key, value); return; }
+    if (this.backend === 'upstash') { await this.upCmd(['SET', key, value]); return; }
     if (this.backend === 'file') { this.fileData[key] = value; this.scheduleFlush(); return; }
     await this.exec(
       'INSERT INTO kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
@@ -108,6 +144,7 @@ const Store = {
 
   async del(key) {
     if (this.backend === 'memory') { this.mem.delete(key); return; }
+    if (this.backend === 'upstash') { await this.upCmd(['DEL', key]); return; }
     if (this.backend === 'file') { delete this.fileData[key]; this.scheduleFlush(); return; }
     await this.exec('DELETE FROM kv WHERE key = ?', [key]);
   },
@@ -115,6 +152,21 @@ const Store = {
   // 全量导出：返回 { key: value(原始字符串) }，用于备份下载
   async dump() {
     if (this.backend === 'memory') return Object.fromEntries(this.mem);
+    if (this.backend === 'upstash') {
+      const obj = {};
+      let cursor = '0';
+      do {
+        const res = await this.upCmd(['SCAN', cursor, 'MATCH', '*', 'COUNT', '500']);
+        cursor = String(res[0]);
+        const keys = res[1] || [];
+        for (let i = 0; i < keys.length; i += 100) {
+          const part = keys.slice(i, i + 100);
+          const vals = await this.upCmd(['MGET', ...part]);
+          part.forEach((k, idx) => { obj[k] = (vals && vals[idx] !== null) ? vals[idx] : null; });
+        }
+      } while (cursor !== '0');
+      return obj;
+    }
     if (this.backend === 'file') return { ...this.fileData };
     const out = await this.exec('SELECT key, value FROM kv');
     const rows = (out && out.results && out.results[0] && out.results[0].rows) || [];
@@ -363,6 +415,34 @@ let clusterTimer = null;
 
 async function clusterTick() {
   const now = Date.now();
+  const mine = { id: INSTANCE_ID, url: PUBLIC_HOST, at: now };
+
+  // Upstash：用 SET NX PX 做原子租约，主节点每 8 秒续约，挂掉 30 秒后租约过期自动被抢
+  if (Store.backend === 'upstash') {
+    try {
+      const ok = await Store.upCmd(['SET', LEADER_KEY, JSON.stringify(mine), 'NX', 'PX', String(LEADER_TTL)]);
+      if (ok === 'OK') {
+        isLeader = true;
+        leaderInfo = mine;
+        return;
+      }
+      const raw = await Store.upCmd(['GET', LEADER_KEY]);
+      const cur = raw ? JSON.parse(raw) : null;
+      if (cur && cur.id === INSTANCE_ID) {
+        isLeader = true;
+        leaderInfo = mine;
+        await Store.upCmd(['SET', LEADER_KEY, JSON.stringify(mine), 'XX', 'PX', String(LEADER_TTL)]);
+      } else {
+        isLeader = false;
+        leaderInfo = cur;
+      }
+    } catch (e) {
+      // 网络抖动：保持上一次状态，别在两台之间乱跳
+    }
+    return;
+  }
+
+  // Turso / 其它 KV：读-写-回读
   let cur = null;
   try {
     const raw = await Store.get(LEADER_KEY);
@@ -370,10 +450,8 @@ async function clusterTick() {
   } catch (e) {}
   const stale = !cur || now - (cur.at || 0) > LEADER_TTL;
   if (stale || cur.id === INSTANCE_ID) {
-    const mine = { id: INSTANCE_ID, url: PUBLIC_HOST, at: now };
     try {
       await Store.put(LEADER_KEY, JSON.stringify(mine));
-      // 写后回读，谁最后写进去谁就是主（另一台会读到自己不是主而让位）
       await new Promise(r => setTimeout(r, 250));
       const back = JSON.parse((await Store.get(LEADER_KEY)) || 'null');
       leaderInfo = back || mine;
@@ -389,16 +467,16 @@ async function clusterTick() {
 }
 
 function startCluster() {
-  if (Store.backend !== 'turso') {
-    // 没有共享存储就退化为单机，不做主备
+  const shared = Store.backend === 'upstash' || Store.backend === 'turso';
+  if (!shared) {
     isLeader = true;
     leaderInfo = { id: INSTANCE_ID, url: PUBLIC_HOST, at: Date.now(), single: true };
-    console.log('集群：未配置 Turso，按单机运行（无主备切换）');
+    console.log('集群：未配置共享数据库，按单机运行（无主备切换）');
     return;
   }
   clusterTick().catch(() => {});
   clusterTimer = setInterval(() => clusterTick().catch(() => {}), 8000);
-  console.log('集群：实例 ' + INSTANCE_ID + (PUBLIC_HOST ? ' · ' + PUBLIC_HOST : ''));
+  console.log('集群：实例 ' + INSTANCE_ID + '（' + Store.backend + '）' + (PUBLIC_HOST ? ' · ' + PUBLIC_HOST : ''));
 }
 
 function json(res, code, obj) {
