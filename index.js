@@ -351,6 +351,56 @@ function readBody(req, limit) {
     req.on('end', () => { try { resolve(JSON.parse(body || '{}')); } catch (e) { resolve({}); } });
   });
 }
+// ===== 集群：双机主备（数据走 Turso，同一时刻只有一台接客） =====
+const INSTANCE_ID = process.env.INSTANCE_ID ||
+  ((process.env.RAILWAY_REPLICA_ID || process.env.HOSTNAME || 'local') + ':' + PORT);
+const PUBLIC_HOST = (process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '')).replace(/\/+$/, '');
+const LEADER_KEY = 'cluster:leader';
+const LEADER_TTL = parseInt(process.env.LEADER_TTL || '30000', 10); // 超过这么久没心跳就算挂了
+let isLeader = true;          // 单机模式下始终是主
+let leaderInfo = null;        // { id, url, at }
+let clusterTimer = null;
+
+async function clusterTick() {
+  const now = Date.now();
+  let cur = null;
+  try {
+    const raw = await Store.get(LEADER_KEY);
+    if (raw) cur = JSON.parse(raw);
+  } catch (e) {}
+  const stale = !cur || now - (cur.at || 0) > LEADER_TTL;
+  if (stale || cur.id === INSTANCE_ID) {
+    const mine = { id: INSTANCE_ID, url: PUBLIC_HOST, at: now };
+    try {
+      await Store.put(LEADER_KEY, JSON.stringify(mine));
+      // 写后回读，谁最后写进去谁就是主（另一台会读到自己不是主而让位）
+      await new Promise(r => setTimeout(r, 250));
+      const back = JSON.parse((await Store.get(LEADER_KEY)) || 'null');
+      leaderInfo = back || mine;
+      isLeader = !back || back.id === INSTANCE_ID;
+    } catch (e) {
+      leaderInfo = cur;
+      isLeader = false;
+    }
+  } else {
+    leaderInfo = cur;
+    isLeader = false;
+  }
+}
+
+function startCluster() {
+  if (Store.backend !== 'turso') {
+    // 没有共享存储就退化为单机，不做主备
+    isLeader = true;
+    leaderInfo = { id: INSTANCE_ID, url: PUBLIC_HOST, at: Date.now(), single: true };
+    console.log('集群：未配置 Turso，按单机运行（无主备切换）');
+    return;
+  }
+  clusterTick().catch(() => {});
+  clusterTimer = setInterval(() => clusterTick().catch(() => {}), 8000);
+  console.log('集群：实例 ' + INSTANCE_ID + (PUBLIC_HOST ? ' · ' + PUBLIC_HOST : ''));
+}
+
 function json(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(obj));
@@ -696,12 +746,25 @@ const httpServer = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
       ok: true, store: Store.backend,
+      instance: INSTANCE_ID, isLeader, leader: leaderInfo,
       partitions: { singlePlayer: PART_SP, multiplayer: PART_MP },
       dynPartitions: dynParts,
       snapshotInterval: SNAPSHOT_INTERVAL,
       mpFiles,
       rooms: Object.fromEntries(allRooms().map(r => [r.code, { name: r.name, players: r.players.size, max: r.max, token: r.token || '', dyn: !!r.dyn }]))
     }));
+    return;
+  }
+
+  // ---- 集群状态：客户端用它找当前主机 ----
+  if (req.url.startsWith('/api/cluster/leader')) {
+    json(res, 200, {
+      ok: true,
+      me: { id: INSTANCE_ID, url: PUBLIC_HOST },
+      leader: leaderInfo,
+      isLeader,
+      backend: Store.backend
+    });
     return;
   }
 
@@ -1694,6 +1757,11 @@ wss.on('connection', (ws) => {
 
     switch (msg.type) {
       case 'joinServer': {
+        // 从机：把玩家引导到当前主机，别在这边开第二份世界
+        if (!isLeader && leaderInfo && leaderInfo.url && leaderInfo.url !== PUBLIC_HOST) {
+          send(ws, { type: 'redirect', url: leaderInfo.url, reason: '当前实例为备用节点' });
+          return;
+        }
         const room = ROOMS[msg.code] || DYN_ROOMS.get(msg.code);
         if (!room) { send(ws, { type: 'joinError', reason: '服务器不存在' }); return; }
         if (room.dyn && room.config && room.config.expires && Date.now() > room.config.expires) {
@@ -1934,6 +2002,8 @@ async function boot() {
     }
   }, SNAPSHOT_INTERVAL);
   console.log('自动存档：每 ' + Math.round(SNAPSHOT_INTERVAL / 60000) + ' 分钟一次');
+
+  startCluster();
 
   // Render 等平台要求绑定 0.0.0.0（全部网卡），端口读 $PORT 环境变量
   httpServer.listen(PORT, '0.0.0.0', () => {

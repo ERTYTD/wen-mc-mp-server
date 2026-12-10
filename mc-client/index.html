@@ -1768,7 +1768,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120649;
+const APP_BUILD = 2026120651;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2229,9 +2229,8 @@ function applyShaderMod() {
 
 // ===== 账户系统：服务端账号（注册/登录/封禁） =====
 // 页面与后端同源部署时直接用当前域名，换域名/改短域名都不用再改代码
-const _SAME_ORIGIN = /^https?:$/.test(location.protocol) && !!location.host;
-const _SRV_HTTP = _SAME_ORIGIN ? location.origin : 'https://wen-mc-mp-server-production.up.railway.app';
-const ACC_API = _SRV_HTTP;
+// 页面可能托管在飞书 doubao.link / 本机 / Railway，跨域访问后端，这里必须用绝对地址
+const ACC_API = 'https://wen-mc-mp-server-production.up.railway.app';
 const ACC_CACHE = 'wen_account_v1';
 const ACC_BANFLAG = 'wen_banned_v1';
 let accCached = null;         // 当前登录账号（缓存）
@@ -5889,10 +5888,8 @@ let intentionalLeave = false; // 主动退出时不自动重连
 // 客户端可能在 http://127.0.0.1 或 file:// 下打开，不能靠协议判断后端地址，
 // 否则会连到 localhost:3000 导致联机、聊天、购买的服务器全部失效。
 const IS_LOCAL_DEV = (location.hostname === 'localhost' && location.port === '3000');
-const WS_BASE = IS_LOCAL_DEV ? 'ws://localhost:3000'
-  : (_SAME_ORIGIN ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host
-                   : 'wss://wen-mc-mp-server-production.up.railway.app');
-const API_BASE = IS_LOCAL_DEV ? 'http://localhost:3000' : (_SAME_ORIGIN ? location.origin : 'https://wen-mc-mp-server-production.up.railway.app');
+const WS_BASE = IS_LOCAL_DEV ? 'ws://localhost:3000' : 'wss://wen-mc-mp-server-production.up.railway.app';
+const API_BASE = IS_LOCAL_DEV ? 'http://localhost:3000' : 'https://wen-mc-mp-server-production.up.railway.app';
 
 // ===== 分区一：单人游戏云端存档（按登录账号的 UUID 存取，未登录不读分区） =====
 function saveKey() {
@@ -5914,47 +5911,63 @@ const SERVER_DEFS = [
 ];
 let serverList = SERVER_DEFS.map(s => ({ ...s, players: 0 }));
 
-// 连接到 WebSocket 服务器
-function connectToServer(onConnected, onError) {
-  multiplayerOffline = false;
-  intentionalLeave = false;
-  clearTimeout(reconnectTimer);
-  // 后端地址仍是占位符时，不尝试连接，直接进入离线模式
-  if (/YOUR-BACKEND-HOST/.test(WS_BASE)) {
-    multiplayerOffline = true;
-    onError && onError();
-    return;
-  }
-  try {
-    ws = new WebSocket(WS_BASE);
-    ws.onopen = () => {
-      reconnectDelay = 0;
-      console.log('已连接到联机后端', WS_BASE);
-      onConnected && onConnected();
-    };
-    ws.onmessage = (e) => {
-      let msg;
-      try { msg = JSON.parse(e.data); } catch { return; }
-      handleServerMessage(msg);
-    };
-    ws.onerror = () => {
-      if (!ws || ws.readyState !== WebSocket.OPEN) {
-        multiplayerOffline = true;
-        onError && onError();
-      }
-    };
+// ===== 双机灾备：主备节点轮询 + 故障自动切换 =====
+// 第二台服务器部署好后，把下面「备用节点」的地址补上即可（https / wss 各一个）
+const BACKEND_NODES = [
+  { name: '主力 · Railway', http: 'https://wen-mc-mp-server-production.up.railway.app',
+    ws: 'wss://wen-mc-mp-server-production.up.railway.app' },
+  { name: '备用节点', http: '', ws: '' }
+].filter(n => n && n.ws && !/YOUR-BACKEND-HOST/.test(n.ws));
+let backendIndex = 0;
+
+// 打开某个节点；连不上就自动试下一个，4 秒没连上直接判死
+function openBackend(index, joinPayload, onConnected, onError) {
+  const nodes = BACKEND_NODES;
+  if (!nodes.length) { multiplayerOffline = true; onError && onError(); return; }
+  const i = ((index % nodes.length) + nodes.length) % nodes.length;
+  const node = nodes[i];
+  let settled = false, sock = null;
+  const next = () => {
+    if (settled) return;
+    settled = true;
+    try { sock && sock.close(); } catch (e) {}
+    if (nodes.length > 1) openBackend(i + 1, joinPayload, onConnected, onError);
+    else { multiplayerOffline = true; onError && onError(); }
+  };
+  try { sock = new WebSocket(node.ws); } catch (e) { next(); return; }
+  const timer = setTimeout(() => { if (!settled) next(); }, 4000);
+  sock.onopen = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    ws = sock;
+    backendIndex = i;
+    reconnectDelay = 0;
+    multiplayerOffline = false;
+    console.log('已连接到联机节点', node.name, node.ws);
+    ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } handleServerMessage(m); };
+    ws.onerror = () => {};
     ws.onclose = () => {
       console.log('与联机后端断开');
       if (gameState === 'playing') clearRemotePlayers();
       scheduleReconnect();
     };
-  } catch (e) {
-    multiplayerOffline = true;
-    onError && onError();
-  }
+    if (joinPayload) sendToServer(joinPayload);
+    onConnected && onConnected();
+  };
+  sock.onerror = () => next();
+  sock.onclose = () => { if (!settled) next(); };
 }
 
-// 断线自动重连：退避 2s 起，最长 10s；重连成功后重新加入原房间
+// 连接到 WebSocket 服务器
+function connectToServer(onConnected, onError) {
+  multiplayerOffline = false;
+  intentionalLeave = false;
+  clearTimeout(reconnectTimer);
+  openBackend(backendIndex, null, onConnected, onError);
+}
+
+// 断线自动重连：退避 2s 起，最长 10s；连不上会自动换到下一个节点
 function scheduleReconnect() {
   if (intentionalLeave || multiplayerOffline || !lastJoinPayload) return;
   reconnectDelay = Math.min(reconnectDelay + 2000, 10000);
@@ -5962,30 +5975,23 @@ function scheduleReconnect() {
   reconnectTimer = setTimeout(() => {
     if (intentionalLeave || multiplayerOffline || gameState !== 'playing') return;
     console.log('正在重连联机后端...');
-    try {
-      ws = new WebSocket(WS_BASE);
-      ws.onopen = () => {
-        reconnectDelay = 0;
-        sendToServer(lastJoinPayload);
-      };
-      ws.onmessage = (e) => {
-        let msg;
-        try { msg = JSON.parse(e.data); } catch { return; }
-        handleServerMessage(msg);
-      };
-      ws.onerror = () => { try { ws.close(); } catch (e) {} };
-      ws.onclose = () => {
-        if (gameState === 'playing') clearRemotePlayers();
-        scheduleReconnect();
-      };
-    } catch (e) {
-      scheduleReconnect();
-    }
+    openBackend(backendIndex, lastJoinPayload, null, null);
   }, reconnectDelay);
 }
 
 function handleServerMessage(msg) {
   switch (msg.type) {
+    case 'redirect': {
+      // 连到了备用节点：主机还活着，切回主机
+      const url = String(msg.url || '').replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
+      if (!url) break;
+      const k = BACKEND_NODES.findIndex(n => n.ws === url);
+      if (k > 0) { const [n] = BACKEND_NODES.splice(k, 1); BACKEND_NODES.unshift(n); }
+      else if (k < 0) BACKEND_NODES.unshift({ name: '主机节点', http: url.replace(/^ws/, 'http'), ws: url });
+      try { ws.onclose = null; ws.close(); } catch (e) {}
+      if (lastJoinPayload) openBackend(0, lastJoinPayload, null, null);
+      break;
+    }
     case 'joined': {
       myPlayerId = msg.playerId;
       myRoomCode = msg.room && msg.room.code;
