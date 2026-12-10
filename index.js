@@ -60,6 +60,26 @@ const Store = {
       }
     }
 
+    // 0.5) 可选：GitHub 私有仓库当存档盘（免费平台没有持久磁盘时用这个，重启不丢档）
+    //      环境变量：GITHUB_SAVES_REPO=用户名/仓库  GITHUB_SAVES_TOKEN=令牌
+    const ghRepo = process.env.GITHUB_SAVES_REPO || '';
+    const ghToken = process.env.GITHUB_SAVES_TOKEN || '';
+    if (ghRepo && ghToken) {
+      this.ghRepo = ghRepo;
+      this.ghToken = ghToken;
+      this.ghPath = process.env.GITHUB_SAVES_PATH || 'saves.json';
+      this.ghBranch = process.env.GITHUB_SAVES_BRANCH || 'main';
+      try {
+        const text = await this.ghLoad();
+        if (text) this.fileData = JSON.parse(text) || {};
+        this.backend = 'github';
+        console.log('持久层：GitHub 仓库存档（' + ghRepo + '/' + this.ghPath + '，' + Object.keys(this.fileData).length + ' 条已载入）');
+        return;
+      } catch (e) {
+        console.error('GitHub 存档读取失败，改用其它存储：', e && e.message);
+      }
+    }
+
     // 1) 可选：Turso(SQLite) 云数据库，配置了就优先用
     const url = process.env.TURSO_URL;
     const token = process.env.TURSO_TOKEN;
@@ -94,6 +114,37 @@ const Store = {
     console.log('持久层：内存（重启后存档不保留）');
   },
 
+  // GitHub 存档：读
+  async ghLoad() {
+    const r = await fetch(`https://api.github.com/repos/${this.ghRepo}/contents/${this.ghPath}?ref=${this.ghBranch}`, {
+      headers: { 'Authorization': `Bearer ${this.ghToken}`, 'User-Agent': 'wen-mc-server', 'Accept': 'application/vnd.github+json' }
+    });
+    if (r.status === 404) { this.ghSha = null; return null; }
+    if (!r.ok) throw new Error('github ' + r.status);
+    const j = await r.json();
+    this.ghSha = j.sha || null;
+    return Buffer.from(j.content || '', 'base64').toString('utf8');
+  },
+
+  // GitHub 存档：写（内容超过 900KB 就跳过，避免 API 拒收）
+  async ghSave(text) {
+    if (text.length > 900 * 1024) { console.error('存档过大，跳过本次 GitHub 备份（' + text.length + ' 字节）'); return; }
+    const body = {
+      message: 'saves: ' + new Date().toISOString(),
+      content: Buffer.from(text, 'utf8').toString('base64'),
+      branch: this.ghBranch
+    };
+    if (this.ghSha) body.sha = this.ghSha;
+    const r = await fetch(`https://api.github.com/repos/${this.ghRepo}/contents/${this.ghPath}`, {
+      method: 'PUT',
+      headers: { 'Authorization': `Bearer ${this.ghToken}`, 'User-Agent': 'wen-mc-server', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) throw new Error('github put ' + r.status + ' ' + (await r.text()).slice(0, 120));
+    const j = await r.json();
+    this.ghSha = (j.content && j.content.sha) || this.ghSha;
+  },
+
   // 执行一条 Redis 命令（仅 Upstash 后端使用，REST 协议）
   async upCmd(cmd) {
     const r = await fetch(this.upUrl, {
@@ -124,7 +175,7 @@ const Store = {
       const v = await this.upCmd(['GET', key]);
       return v === null || v === undefined ? null : v;
     }
-    if (this.backend === 'file') {
+    if (this.backend === 'file' || this.backend === 'github') {
       return Object.prototype.hasOwnProperty.call(this.fileData, key) ? this.fileData[key] : null;
     }
     const out = await this.exec('SELECT value FROM kv WHERE key = ?', [key]);
@@ -136,6 +187,7 @@ const Store = {
     if (this.backend === 'memory') { this.mem.set(key, value); return; }
     if (this.backend === 'upstash') { await this.upCmd(['SET', key, value]); return; }
     if (this.backend === 'file') { this.fileData[key] = value; this.scheduleFlush(); return; }
+    if (this.backend === 'github') { this.fileData[key] = value; this.scheduleFlush(); return; }
     await this.exec(
       'INSERT INTO kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
       [key, value, Date.now()]
@@ -146,6 +198,7 @@ const Store = {
     if (this.backend === 'memory') { this.mem.delete(key); return; }
     if (this.backend === 'upstash') { await this.upCmd(['DEL', key]); return; }
     if (this.backend === 'file') { delete this.fileData[key]; this.scheduleFlush(); return; }
+    if (this.backend === 'github') { delete this.fileData[key]; this.scheduleFlush(); return; }
     await this.exec('DELETE FROM kv WHERE key = ?', [key]);
   },
 
@@ -168,6 +221,7 @@ const Store = {
       return obj;
     }
     if (this.backend === 'file') return { ...this.fileData };
+    if (this.backend === 'github') return { ...this.fileData };
     const out = await this.exec('SELECT key, value FROM kv');
     const rows = (out && out.results && out.results[0] && out.results[0].rows) || [];
     const obj = {};
@@ -178,18 +232,22 @@ const Store = {
   // 文件后端：防抖 2 秒批量写盘
   scheduleFlush() {
     if (this.flushTimer) clearTimeout(this.flushTimer);
-    this.flushTimer = setTimeout(() => {
-      try { fs.writeFileSync(SAVE_FILE, JSON.stringify(this.fileData)); }
-      catch (e) { console.error('存档写盘失败', e && e.message); }
-    }, 2000);
+    const delay = this.backend === 'github' ? 20000 : 2000;
+    this.flushTimer = setTimeout(() => { this.flushNow(); }, delay);
   },
 
-  // 退出前把文件后端未落盘的数据写一次
+  // 立即落盘（file 写本地文件 / github 推到仓库）
   flushNow() {
     if (this.backend === 'file') {
       try { fs.writeFileSync(SAVE_FILE, JSON.stringify(this.fileData)); } catch (e) {}
+      return;
+    }
+    if (this.backend === 'github') {
+      this.ghSave(JSON.stringify(this.fileData)).catch(e => console.error('GitHub 存档推送失败：', e && e.message));
     }
   },
+
+
 
   // 防抖落库：房间方块变更后延迟批量保存
   scheduleSave(key, serialize) {
@@ -2110,6 +2168,7 @@ async function shutdown(signal) {
   for (const rec of DYN_SERVERS.values()) {
     try { await snapshotSrv(rec, DYN_ROOMS.get(rec.code), 'shutdown'); } catch (e) {}
   }
+  if (Store.backend === 'github') { try { await Store.ghSave(JSON.stringify(Store.fileData)); } catch (e) {} }
   Store.flushNow();
   clearInterval(heartbeat);
   wss.clients.forEach(ws => { try { ws.close(1001, 'server restarting'); } catch (e) {} });
