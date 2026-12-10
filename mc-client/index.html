@@ -1768,7 +1768,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120648;
+const APP_BUILD = 2026120649;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2228,7 +2228,10 @@ function applyShaderMod() {
 
 
 // ===== 账户系统：服务端账号（注册/登录/封禁） =====
-const ACC_API = 'https://wen-mc-mp-server-production.up.railway.app';
+// 页面与后端同源部署时直接用当前域名，换域名/改短域名都不用再改代码
+const _SAME_ORIGIN = /^https?:$/.test(location.protocol) && !!location.host;
+const _SRV_HTTP = _SAME_ORIGIN ? location.origin : 'https://wen-mc-mp-server-production.up.railway.app';
+const ACC_API = _SRV_HTTP;
 const ACC_CACHE = 'wen_account_v1';
 const ACC_BANFLAG = 'wen_banned_v1';
 let accCached = null;         // 当前登录账号（缓存）
@@ -2461,7 +2464,7 @@ function accCardHTML() {
       '<div class="acc-row"><span class="k">注册时间</span><span class="v">' + accTimeText(a.created) + '</span></div>' +
       '<div class="acc-row"><span class="k">最近登录</span><span class="v">' + accTimeText(a.lastLogin) + '</span></div>' +
       '<div class="acc-row"><span class="k">API</span><span class="v" style="color:#ffff55">' + accEsc(a.api) + '</span><button class="mini" onclick="accCopy(\'' + accEsc(a.api) + '\')">复制</button></div>' +
-      '<div class="acc-row"><span class="k">API 地址</span><span class="v">wss://wen-mc-mp-server-production.up.railway.app</span></div>' +
+      '<div class="acc-row"><span class="k">API 地址</span><span class="v">' + WS_BASE + '</span></div>' +
       '<div class="acc-actions"><button class="mc-button" onclick="accLogout()">退出登录</button></div>';
   }
   const tabs = '<div class="acc-tabs">' +
@@ -3821,6 +3824,7 @@ const MENU_MUSIC = ['assets/sound/menu/menu1.ogg', 'assets/sound/menu/menu2.ogg'
                     'assets/sound/menu/menu3.ogg', 'assets/sound/menu/menu4.ogg'];
 // 游戏内 BGM 走 CDN（手机网络可达），失败自动回退 GitHub raw
 const GAME_MUSIC_BASES = [
+  '/music/game/',
   'https://fastly.jsdelivr.net/gh/ERTYTD/wen-mc-mp-server@main/music/game/',
   'https://raw.githubusercontent.com/ERTYTD/wen-mc-mp-server/main/music/game/'
 ];
@@ -5885,8 +5889,10 @@ let intentionalLeave = false; // 主动退出时不自动重连
 // 客户端可能在 http://127.0.0.1 或 file:// 下打开，不能靠协议判断后端地址，
 // 否则会连到 localhost:3000 导致联机、聊天、购买的服务器全部失效。
 const IS_LOCAL_DEV = (location.hostname === 'localhost' && location.port === '3000');
-const WS_BASE = IS_LOCAL_DEV ? 'ws://localhost:3000' : 'wss://wen-mc-mp-server-production.up.railway.app';
-const API_BASE = IS_LOCAL_DEV ? 'http://localhost:3000' : 'https://wen-mc-mp-server-production.up.railway.app';
+const WS_BASE = IS_LOCAL_DEV ? 'ws://localhost:3000'
+  : (_SAME_ORIGIN ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host
+                   : 'wss://wen-mc-mp-server-production.up.railway.app');
+const API_BASE = IS_LOCAL_DEV ? 'http://localhost:3000' : (_SAME_ORIGIN ? location.origin : 'https://wen-mc-mp-server-production.up.railway.app');
 
 // ===== 分区一：单人游戏云端存档（按登录账号的 UUID 存取，未登录不读分区） =====
 function saveKey() {
