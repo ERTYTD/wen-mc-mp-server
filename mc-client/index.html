@@ -36,6 +36,25 @@ html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'MC Pix',
   position: fixed; inset: 0; z-index: 50; display: none; pointer-events: none;
 }
 
+/* 水下滤镜：进入水体内部时铺满屏幕（贴图平铺 + 缓慢漂移） */
+#underwater-overlay {
+  position: fixed; inset: 0; z-index: 40; display: none; pointer-events: none;
+  background-image: url('assets/ui/underwater.png');
+  background-repeat: repeat;
+  background-size: 25vw 25vw;
+  opacity: 0.85;
+  mix-blend-mode: normal;
+  animation: uwDrift 9s linear infinite;
+}
+#underwater-overlay::after {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at center, rgba(30,90,190,0.02) 0%, rgba(16,60,150,0.42) 100%);
+}
+@keyframes uwDrift {
+  from { background-position: 0 0; }
+  to   { background-position: 25vw 25vw; }
+}
+
 /* 十字准星 */
 .crosshair {
   position: absolute; top: 50%; left: 50%;
@@ -486,8 +505,8 @@ body.force-portrait .rotate-prompt { display: flex; }
   margin-top: 0;
 }
 .bs-logo {
-  width: min(52vw, 640px); max-height: 26vh; object-fit: contain;
-  margin-bottom: clamp(20px, 5vh, 64px);
+  width: min(76vw, 980px); max-height: 34vh; object-fit: contain;
+  margin-bottom: clamp(14px, 3.5vh, 44px);
   image-rendering: -webkit-optimize-contrast;
   filter: drop-shadow(0 6px 10px rgba(0,0,0,0.5));
 }
@@ -1384,8 +1403,11 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
   </div>
 </div>
 
+<div id="underwater-overlay"></div>
+
 <div class="loading-overlay" id="loading-overlay">
   <div id="bs-load">
+    <img class="bs-logo" src="assets/loading_logo.png" alt="Minecraft Java Edition">
     <div class="bs-panel">
       <div class="bs-title" id="bs-title">正在加载.</div>
       <div class="bs-inset">
@@ -1746,7 +1768,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120640;
+const APP_BUILD = 2026120648;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2201,7 +2223,7 @@ function applyShaderMod() {
   scene.children.forEach(obj => {
     if (obj.isAmbientLight) { obj.color.setHex(0xc9a6ff); obj.intensity = 1.8; }
   });
-  if (scene.fog) { scene.fog.near = 90; scene.fog.far = 230; }
+  if (scene.fog) { scene.fog.near = 28; scene.fog.far = 48; }
 }
 
 
@@ -2874,24 +2896,70 @@ setInterval(() => {
 
 // ===== 基岩版风格加载屏 =====
 const BS_TIPS = [
-  '试试用末影珍珠在地图上闪现移动。可别头晕了！',
-  '牛会跟着拿小麦的玩家走，赶路时可以顺手牵一头。',
-  '下界合金装备要在锻造台上用下界合金锭升级。',
-  '苦力怕怕猫，养一只猫能让它绕着走。',
-  '睡觉可以跳过夜晚，但前提是没有怪物在身边。',
-  '水桶能救命：从高处跳下前先往脚下倒一桶水。',
-  '附魔台周围摆书架，最高能升到 30 级附魔。',
-  '岩浆可以用水浇成黑曜石，再用钻石镐挖下来。',
-  '船不只在水上能用，冰面上划起来也很快。',
-  '把南瓜戴在头上，末影人就不会主动攻击你。',
-  '火把插在方块侧面也能照亮，不必非要插在地上。',
-  '破坏树叶有机会掉苹果和树苗，多种几棵树不亏。',
-  '在工作台里把木头拆成木板，是几乎所有配方的起点。',
-  '潜行状态下不会从方块边缘掉下去。',
-  '给盔甲附上摔落保护，高空作业会安心很多。',
-  '下雨时钓鱼更容易钓到好东西。',
-  '别在下界睡觉，床会炸。',
-  '用命名牌给生物起名，它就不会被系统清掉。',
+  '开发者认为饰纹陶罐就像存蓄罐，玩家可以存放钻石等物品，要取出物品则必须破坏它们。',
+  '青蛙有绿色、橙色和白色3种颜色，青蛙的肤色取决于其生成时所处的生物群系。',
+  '在足迹与故事更新中，你会发现沙漠里的一位新居民—骆驼！骆驼也许以暴躁而闻名，但实际上它们是相当温顺的存在。',
+  '右击村民，你可以与他们交易，用绿宝石和他们交换更好的装备，藏宝图或者是食物，除非你正在尝试和一个傻子交易。',
+  '你怎样给Minecraft中的房屋带来家的感觉？温暖的壁炉、地板上的地毯和墙上的画都是不错的选择。',
+  '他们有点脆弱。显然你不能指望用锹乱挖乱砸的方法能完好无损的保留这些珍宝。你应该多加小心，用刷子来拂拭上面的尘土。',
+  '既然青蛙可以吃小型史莱姆，那么也会吃小型岩浆怪，因为它们的外观非常相似。',
+  '高炉可以像普通熔炉一样烧炼矿石、工具和盔甲，但烧炼的速度是熔炉的两倍！',
+  '雕纹书架是为Minecraft中热爱书籍的玩家群体量身打造的。你可以把各种各样的书放在里面。',
+  '你有几种使用悬挂式告示牌的选择：如果放在方块侧面，它会有一个小支架将其向外固定；如果放在下面，它会挂在锁链上。',
+  '无论是击败末影龙，或者为了火药击杀苦力怕，还是为了赢得PvP比赛，战斗都是Minecraft中一个重要的环节。',
+  '下界可以用来更快地移动，这是因为下界的坐标是主世界的1/8，这意味着在下界移动的效率是主世界的8倍。',
+  '红树林沼泽：温暖与水源的成功结合使这里的植被生长得相当繁密，泥泞的地表上覆盖着大量的红树、藤蔓和草丛。',
+  '南瓜：半个食物！半个帽子！构成整个方块。',
+  '进入潜行状态时，你不会从方块上掉下去',
+  '在跳跃、疾跑时，你会饿得更快',
+  '想致富，先砍树',
+  '使用剪刀可以更好地收集羊毛和树叶',
+  '可以使用绿宝石与村民进行交易',
+  '僵尸在困难难度中可以把木门破坏',
+  '怪物会在亮度为0的地方生成',
+  '在向远方探索时，请记得先睡上一觉',
+  '找不到煤炭？尝试烧原木获得木炭吧！',
+  '钓鱼也有可能获得宝藏',
+  '嗅探兽的行走动作参考了现实中的蜈蚣，张开腿趴地的姿势参考自现实中柯基犬的“板鸭趴”姿势。',
+  '雕刻南瓜是唯一会挡住玩家视线的头盔。',
+  '樱花树林中的粉红色花簇看起来像是落在地上的樱花花瓣，但实际上它们是一种生长在地面上的花朵。',
+  '许多玩笑性质的特性和更新都在4月1日发布。其中某些内容，例如染色玻璃、煤炭块和马在晚些时候还成为了正式版游戏内容。',
+  '若通过命名牌或重命名的刷怪蛋生成一只名为“jeb_”的绵羊，其毛色会不停循环遍历所有可用于染色的颜色。',
+  '如果卫道士被命名为“Johnny”或其Johnny标签被设为1b，它会攻击周围的任何灾厄村民和恶魂以外的生物。',
+  '通过命名牌或重命名的刷怪蛋产生的名称为“Toast”的兔子的皮肤会变成Toast的样子，纪念某位玩家丢失的兔子。',
+  '可以用附魔金苹果和纸合成“Mojang徽标”旗帜图案。当应用到旗帜上时，会出现一个Mojang的旧的logo。',
+  'Minecraft即是爱情，Minecraft即是生命。',
+  '马铃薯！马铃薯！我的马铃薯王国！',
+  '我的血液流淌着马铃薯。',
+  '在下界和末地这样诡异的场所，似乎不太适合用床睡觉',
+  '当猫坐在熔炉、箱子或床上时，你将无法正常使用这些方块，除非让猫离开',
+  '末影龙是末地的Boss，击败后会掉落巨量的经验',
+  '鸡喜欢吃各种种子，牛和羊偏好小麦，猪和兔子则爱吃胡萝卜',
+  '你可以使用骨头驯服野外的狼，驯服成功的狼会变成带着项圈的狗',
+  '狼的项圈也可以被染料染色',
+  '末地黑曜石柱上的末影水晶会为末影龙治疗，正式交战前好先解决这些水晶',
+  '视线看向末影人的头部时会激怒它们，从而向你发起攻击',
+  '在村庄中可以与不同职业的村民交易物品，村民使用绿宝石作为交易货币',
+  '即便是会瞬移的末影人也惧怕水和雨天',
+  '火焰会引燃可燃的方块，如木板、煤炭块、羊毛、干草块等，建造壁炉时务必小心',
+  '游戏中的猫一共有三种：暹罗猫、西服猫或是姜黄猫',
+  '1.9版开始，玩家可以用末影水晶在末地的返回传送门复活末影龙',
+  '刷怪箱可以使用镐子开采并掉落经验，但精准采集不会使其掉落本体',
+  '手持动物喜爱的食物可以吸引动物跟随，你可以从野外将动物引回家',
+  '在方块边缘按住Shift键潜行可以避免摔落',
+  '周围没有怪物游荡时，在床上睡觉可以跳过夜晚，同时设定玩家的重生点',
+  '饮用牛奶会消除身上的所有状态效果，无论正面还是负面',
+  '木棍与煤炭可以制作火把，煤炭不足时，你也可以用熔炉烧炼木头，用木炭代替',
+  '钻石矿通常生成在高度16以下，需要铁镐挖掘，这一高度也要小心自然生成的熔岩河',
+  '农作物在亮度过低时会停止生长，日光不足时可以通过火把、萤石等提供照明',
+  '中毒状态下会持续损失生命值，直至剩下半颗心',
+  '使用合适的工具可以更快地采集方块，如用镐子挖石头、用斧子砍木头',
+  '附魔能为工具、武器和盔甲附加“魔咒”，从而增强物品的属性和效果',
+  '永远不要垂直向下或向上挖掘，等待你的可能是自由落体或岩浆浴',
+  '从高处落入水中时不会受到摔落伤害',
+  '隐身效果会让玩家消失，但药水粒子、盔甲和手持物品仍会显现',
+  '发生在水中的爆炸不会破坏方块，但玩家和生物依然会受到伤害和冲击',
+  '除了末影龙以外，似乎还存在着一种可以被人为召唤的Boss',
 ];
 let _bsStartedAt = 0, _bsCrawl = null;
 function bsLoadingStart(tip) {
@@ -3102,6 +3170,107 @@ function blockTexUrl(name) {
   const u = MOD_TEX[name];
   return u || ('assets/block/' + name + '.png');
 }
+// ===== 方块贴图图集（离线烘焙好的 assets/block_atlas.png，256×64，16 列 4 行）=====
+// 用静态 PNG 而不是运行时 canvas 绘制：避免 canvas 污染（file:// / 沙箱环境会整片黑屏）
+const ATLAS_COLS = 16, ATLAS_ROWS = 4, ATLAS_TILE = 16;
+const ATLAS_W = ATLAS_COLS * ATLAS_TILE, ATLAS_H = ATLAS_ROWS * ATLAS_TILE;
+const ATLAS_MAP = {
+  andesite: 0,
+  bricks: 1,
+  cactus_side: 2,
+  cactus_top: 3,
+  chiseled_deepslate: 4,
+  coal_ore: 5,
+  cobbled_deepslate: 6,
+  cobblestone: 7,
+  copper_ore: 8,
+  crafting_table_side: 9,
+  crafting_table_top: 10,
+  deepslate: 11,
+  deepslate_bricks: 12,
+  deepslate_tiles: 13,
+  diamond_ore: 14,
+  diorite: 15,
+  dirt: 16,
+  dirt_path_side: 17,
+  dirt_path_top: 18,
+  emerald_ore: 19,
+  farmland: 20,
+  glass: 21,
+  gold_ore: 22,
+  granite: 23,
+  grass_block_side: 24,
+  grass_block_top: 25,
+  gravel: 26,
+  gray_wool: 27,
+  iron_ore: 28,
+  jukebox_side: 29,
+  jukebox_top: 30,
+  lapis_ore: 31,
+  mossy_cobblestone: 32,
+  oak_leaves: 33,
+  oak_log: 34,
+  oak_log_top: 35,
+  oak_planks: 36,
+  redstone_ore: 37,
+  sand: 38,
+  sandstone: 39,
+  sculk: 40,
+  smooth_basalt: 41,
+  smooth_stone: 42,
+  smooth_stone_slab_side: 43,
+  snow: 44,
+  soul_sand: 45,
+  stone: 46,
+  stone_bricks: 47,
+  water_still: 48
+};
+let atlasTex = null;
+const _atlasCellCache = new Map();
+function _atlasCell(name) {
+  let c = _atlasCellCache.get(name);
+  if (c) return c;
+  const i = ATLAS_MAP[name];
+  if (i === undefined) { c = { u0: 0, v0: 0, du: 1, dv: 1 }; _atlasCellCache.set(name, c); return c; }
+  const ax = (i % ATLAS_COLS) * ATLAS_TILE;
+  const ay = Math.floor(i / ATLAS_COLS) * ATLAS_TILE;
+  c = {
+    u0: ax / ATLAS_W,
+    v0: (ATLAS_H - ay - ATLAS_TILE) / ATLAS_H,
+    du: ATLAS_TILE / ATLAS_W,
+    dv: ATLAS_TILE / ATLAS_H
+  };
+  _atlasCellCache.set(name, c);
+  return c;
+}
+function atlasEnsure(name) { return _atlasCell(name); }
+function ensureAtlasTexture() {
+  if (atlasTex) return atlasTex;
+  atlasTex = new THREE.TextureLoader().load('assets/block_atlas.png');
+  atlasTex.magFilter = THREE.NearestFilter;
+  atlasTex.minFilter = THREE.NearestFilter;
+  atlasTex.generateMipmaps = false;
+  return atlasTex;
+}
+// 模组替换过贴图时，图集就不再适用，退回逐方块材质（保证模组纹理生效）
+function atlasAllowed() { return Object.keys(MOD_TEX).length === 0; }
+
+function getAtlasMaterial() {
+  if (!atlasAllowed()) return null;
+  ensureAtlasTexture();
+  const lit = gfxLit();
+  const key = lit ? 'atlas_lit' : 'atlas_flat';
+  if (materialCache[key]) return materialCache[key];
+  const opts = { map: atlasTex, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.3 };
+  const mat = lit ? new THREE.MeshLambertMaterial(opts) : new THREE.MeshBasicMaterial(opts);
+  mat.fog = true;
+  mat.userData.atlas = true;
+  mat.userData.baseColor = new THREE.Color(0xffffff);
+  materialCache[key] = mat;
+  if (!lit) daylightMaterials.push(mat);
+  return mat;
+}
+
 function getBlockMaterial(t, group) {
   const lit = gfxLit();
   const key = t + '_' + group + (lit ? '_lit' : '_flat');
@@ -3940,7 +4109,7 @@ function removeItemFromSlot(slotIndex, count = 1) {
 
 // ===== 无限世界（程序化生成） =====
 const WORLD_HEIGHT = 400;
-const RENDER_DIST = 44; // 渲染半径（格）：太小会让大湖/平原中间出现"天空洞"
+const RENDER_DIST = 34; // 渲染半径（格）
 const modifiedBlocks = new Map(); // 玩家修改过的方块
 
 // ===== 世界边境 / 远地（Far Lands）阈值，单位：格 =====
@@ -4157,10 +4326,97 @@ function cactusAt(x, y, z) {
 }
 
 function setBlock(x, y, z, type) {
+  let prev = 0;
+  try { prev = getBlock(x, y, z); } catch (e) {}
   modifiedBlocks.set(key(x, y, z), type);
+  if (prev === B.WATER && type !== B.WATER) {
+    WATER_LV.delete(wkey(x, y, z));
+    // 只有附近确实有流动水时才做局部重算，避免每次挖块都扫包围盒
+    if (WATER_LV.size) { try { waterRecompute(x, y, z); } catch (e) {} }
+  }
   // 只标脏受影响的区块，下一帧按预算增量重建（避免整片世界同步重建导致卡顿）
   if (worldGroup && gameState === 'playing' && typeof x === 'number') {
     try { queueBlockChunk(x, z); } catch (e) {}
+  }
+}
+
+// ===== 流动水：水源 0，横向流动 1~7（越大越浅），向下流动 8~15 =====
+const WATER_LV = new Map();          // "x|y|z" -> 0..15（0 = 水源，整块满水）
+const WATER_QUEUE = [];              // 待扩散的水格
+let _waterTickAcc = 0;
+function wkey(x, y, z) { return x + '|' + y + '|' + z; }
+function waterLevelAt(x, y, z) {
+  const v = WATER_LV.get(wkey(x, y, z));
+  return v === undefined ? 0 : v;     // 天然海水/水源默认 0
+}
+// 该格水的可见高度（0~1）：8~15 是往下冲的水柱，按满格渲染
+function waterHeightAt(x, y, z) {
+  const v = WATER_LV.get(wkey(x, y, z));
+  if (v === undefined || v === 0 || v >= 8) return 1;
+  return Math.max(0.10, (8 - v) / 8);  // 1 级 7/8，7 级 1/8
+}
+function isInsideWater(x, y, z) {
+  const bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
+  if (getBlock(bx, by, bz) !== B.WATER) return false;
+  return y < by + waterHeightAt(bx, by, bz) - 0.03;
+}
+function waterSpawn(x, y, z, lv) {
+  if (x < -BORDER_WALL + 1 || x > BORDER_WALL - 1 || z < -BORDER_WALL + 1 || z > BORDER_WALL - 1) return;
+  if (y < 0 || y > WORLD_HEIGHT - 1) return;
+  if (getBlock(x, y, z) !== B.AIR) return;
+  WATER_LV.set(wkey(x, y, z), lv);
+  setBlock(x, y, z, B.WATER);
+  WATER_QUEUE.push([x, y, z]);
+}
+function waterSourceAt(x, y, z) {
+  WATER_LV.set(wkey(x, y, z), 0);
+  WATER_QUEUE.push([x, y, z]);
+}
+// 局部重算：水源被破坏/被挡住时，把周围流动水退掉再重新扩散
+function waterRecompute(px, py, pz) {
+  const R = 9;
+  const clear = [];
+  WATER_LV.forEach((lv, k) => {
+    const a = k.split('|');
+    const x = +a[0], y = +a[1], z = +a[2];
+    if (Math.abs(x - px) <= R && Math.abs(y - py) <= R && Math.abs(z - pz) <= R) clear.push([x, y, z]);
+  });
+  clear.forEach(([x, y, z]) => { WATER_LV.delete(wkey(x, y, z)); setBlock(x, y, z, B.AIR); });
+  for (let x = px - R; x <= px + R; x++) {
+    for (let z = pz - R; z <= pz + R; z++) {
+      for (let y = Math.max(0, py - R); y <= py + R; y++) {
+        if (getBlock(x, y, z) === B.WATER) {
+          if (!WATER_LV.has(wkey(x, y, z))) WATER_LV.set(wkey(x, y, z), 0);
+          WATER_QUEUE.push([x, y, z]);
+        }
+      }
+    }
+  }
+}
+function waterFlowTick(delta) {
+  if (gameState !== 'playing') return;
+  _waterTickAcc += delta;
+  if (_waterTickAcc < 0.2) return;
+  _waterTickAcc = 0;
+  let budget = 160;
+  while (WATER_QUEUE.length && budget-- > 0) {
+    const cell = WATER_QUEUE.shift();
+    const x = cell[0], y = cell[1], z = cell[2];
+    if (getBlock(x, y, z) !== B.WATER) continue;
+    const lv = WATER_LV.get(wkey(x, y, z));
+    if (lv === undefined) continue;              // 只推动流动水
+    // 向下：8~15，数值 = 上方等级 + 8；已经在下落就保持同等级继续落
+    if (getBlock(x, y - 1, z) === B.AIR) {
+      waterSpawn(x, y - 1, z, lv >= 8 ? lv : Math.min(15, lv + 8));
+    }
+    // 横向：1~7，7 级是最后一格（最薄）
+    if (lv < 7) {
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (let i = 0; i < dirs.length; i++) {
+        const nx = x + dirs[i][0], nz = z + dirs[i][1];
+        if (getBlock(nx, y, nz) === B.AIR) waterSpawn(nx, y, nz, lv + 1);
+      }
+    }
   }
 }
 
@@ -4615,10 +4871,10 @@ function applyGraphicsSettings() {
   renderer.toneMapping = gfxRT ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
   renderer.toneMappingExposure = gfxRT ? 1.12 : 1;
   renderer.shadowMap.enabled = gfxLit();
-  renderer.shadowMap.type = gfxRT ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+  renderer.shadowMap.type = THREE.BasicShadowMap;
   if (sunLight) {
     sunLight.castShadow = gfxLit();
-    sunLight.shadow.mapSize.set(gfxRT ? 2048 : 1024, gfxRT ? 2048 : 1024);
+    sunLight.shadow.mapSize.set(1024, 1024);
     sunLight.shadow.radius = gfxRT ? 2.5 : 0;
   }
   if (hemiLight) hemiLight.intensity = gfxRT ? Math.max(0.18, daylight * 0.45) : 0;
@@ -4637,9 +4893,9 @@ function applyGraphicsSettings() {
   }
   // 体积雾：灵动视效更浓、更近，光线追踪略淡但更远
   if (scene && scene.fog) {
-    if (gfxDV)      { scene.fog.near = 70;  scene.fog.far = 170; }
-    else if (gfxRT) { scene.fog.near = 80;  scene.fog.far = 200; }
-    else            { scene.fog.near = 90;  scene.fog.far = 230; }
+    if (gfxDV)      { scene.fog.near = 26;  scene.fog.far = 46; }
+    else if (gfxRT) { scene.fog.near = 30;  scene.fog.far = 52; }
+    else            { scene.fog.near = 28;  scene.fog.far = 48; }
   }
   // 材质模式变了就重建材质与世界网格（受光 / 无光两套）
   try {
@@ -4658,6 +4914,30 @@ function rebuildBlockMaterials() {
   for (const k in materialCache) delete materialCache[k];
   daylightMaterials.length = 0;   // 重建后重新登记，避免继续更新已弃用的材质
   waterMaterials.length = 0;
+  // 图集是静态资源，这里只作废纹理对象，重建时重新加载
+  if (atlasTex) { atlasTex.dispose(); atlasTex = null; }
+}
+
+// ===== 水下判定：以“眼睛所在的水方块”为准，浮在水面上不算 =====
+let eyeUnderwater = false;
+let _uwPrev = false;
+function updateUnderwaterFX() {
+  let uw = false;
+  if (gameState === 'playing' && camera) {
+    const ex = camera.position.x, ey = camera.position.y, ez = camera.position.z;
+    const bx = Math.floor(ex), by = Math.floor(ey), bz = Math.floor(ez);
+    const own = getBlock(bx, by, bz);
+    const above = getBlock(bx, by + 1, bz);
+    // 按这格水的真实高度判定：流动水只有一格的一部分，眼睛在它上面就不算水下
+    const surfaceY = by + waterHeightAt(bx, by, bz);
+    uw = (own === B.WATER && ey < surfaceY - 0.1) || (own === B.WATER && above === B.WATER);
+  }
+  eyeUnderwater = uw;
+  if (uw !== _uwPrev) {
+    _uwPrev = uw;
+    const ov = document.getElementById('underwater-overlay');
+    if (ov) ov.style.display = uw ? 'block' : 'none';
+  }
 }
 
 // 水面实时反射：定期用 CubeCamera 采样场景，挂到水体材质上
@@ -4690,12 +4970,18 @@ function updateWaterReflections(force) {
 function applyWorldShadows(target) {
   const root = target || worldGroup;
   if (!root) return;
+  const px = Math.floor(player.x), pz = Math.floor(player.z);
+  const SHD = 22;   // 只有身边 22 格内的区块参与阴影，远处不投影，省掉一大半绘制
   root.traverse(o => {
     if (!o.isMesh) return;
     const water = !!(o.material && o.material.userData && o.material.userData.isWater);
+    const g = o.parent;   // 区块 Group，位置在原点，用几何包围球估距
+    const bs = o.geometry && o.geometry.boundingSphere;
+    let near = true;
+    if (bs) near = Math.abs(bs.center.x - px) <= SHD && Math.abs(bs.center.z - pz) <= SHD;
     // 水面只接收阴影，不投射；树叶/玻璃等半透明不投射，避免大片黑块
-    o.castShadow = gfxLit() && !water && !(o.material && o.material.transparent);
-    o.receiveShadow = gfxLit();
+    o.castShadow = gfxLit() && near && !water && !(o.material && o.material.transparent);
+    o.receiveShadow = gfxLit() && near;
   });
 }
 function toggleGfx(kind) {
@@ -4796,7 +5082,7 @@ function initGame() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87ceeb);
   // 雾只在渲染边缘轻微淡出，保证中远景可见
-  scene.fog = new THREE.Fog(0x87ceeb, 90, 230);
+  scene.fog = new THREE.Fog(0x87ceeb, 28, 48);
   
   camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 500);
   
@@ -4923,24 +5209,44 @@ function initGame() {
   })();
 
   // 云：Y=192~196 高度的立体棱镜云块（高品质风格），向西飘浮，不可交互
-  cloudMatSide = new THREE.MeshBasicMaterial({ color: 0xc8cdd8, transparent: true, opacity: 0.92, fog: false });
-  cloudMatTop = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, fog: false });
-  cloudMatBottom = new THREE.MeshBasicMaterial({ color: 0x9aa0ad, transparent: true, opacity: 0.9, fog: false });
-  const cloudGeo = new THREE.BoxGeometry(1, 1, 1);
+  // 性能：全部云块合并成 1 个网格（原来是 353 个网格 × 6 个材质组 = 2000+ 次绘制调用）
+  cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.94, fog: false, depthWrite: false });
+  cloudMatSide = cloudMatTop = cloudMatBottom = cloudMat;
   cloudGroup = new THREE.Group();
   const CLOUD_STEP = 26, CLOUD_N = 14;
+  const cpos = [], ccol = [];
+  const C_TOP = [1, 1, 1], C_SIDE = [0.784, 0.804, 0.847], C_BOT = [0.604, 0.627, 0.678];
+  const pushQuad = (p0, p1, p2, p3, c) => {
+    [p0, p1, p2, p0, p2, p3].forEach(pt => {
+      cpos.push(pt[0], pt[1], pt[2]);
+      ccol.push(c[0], c[1], c[2]);
+    });
+  };
   for (let i = -CLOUD_N; i <= CLOUD_N; i++) {
     for (let j = -CLOUD_N; j <= CLOUD_N; j++) {
       const h = hash01(i * 3.7 + 11, j * 9.1 + 5);
       if (h < 0.58) continue;
-      const slab = new THREE.Mesh(cloudGeo,
-        [cloudMatSide, cloudMatSide, cloudMatTop, cloudMatBottom, cloudMatSide, cloudMatSide]);
       const w = 13 + h * 12, d = 13 + ((h * 7.3) % 1) * 12;
-      slab.scale.set(w, 3, d);
-      slab.position.set(i * CLOUD_STEP, 194, j * CLOUD_STEP);
-      cloudGroup.add(slab);
+      const cx = i * CLOUD_STEP, cy = 194, cz = j * CLOUD_STEP;
+      const x0 = cx - w / 2, x1 = cx + w / 2;
+      const z0 = cz - d / 2, z1 = cz + d / 2;
+      const y0 = cy - 1.5, y1 = cy + 1.5;
+      pushQuad([x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0], C_TOP);       // 顶
+      pushQuad([x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1], C_BOT);       // 底
+      pushQuad([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1], C_SIDE);
+      pushQuad([x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0], C_SIDE);
+      pushQuad([x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1], C_SIDE);
+      pushQuad([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0], C_SIDE);
     }
   }
+  const cloudGeo = new THREE.BufferGeometry();
+  cloudGeo.setAttribute('position', new THREE.Float32BufferAttribute(cpos, 3));
+  cloudGeo.setAttribute('color', new THREE.Float32BufferAttribute(ccol, 3));
+  cloudGeo.computeBoundingSphere();
+  const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
+  cloudMesh.frustumCulled = false;   // 云一直跟着玩家，单网格不必再裁
+  cloudMesh.renderOrder = 2;
+  cloudGroup.add(cloudMesh);
   scene.add(cloudGroup);
 
   window.addEventListener('resize', () => {
@@ -6785,11 +7091,7 @@ function joinServer(idx) {
           document.getElementById('game-canvas').requestPointerLock();
         }
         gameState = 'playing';
-        // 进服后补一次全量重建：贴图/方块数据可能比首批区块网格晚到，
-        // 晚到时会出现“空的方块/时空裂缝”那种整面缺失
-        setTimeout(function () {
-          try { if (gameState === 'playing') { markAllChunksDirty(); rebuildWorldMesh(); } } catch (e) {}
-        }, 1500);
+        // 网格在进服时已经一次性全建好，这里不再做全量重建（那是每次进服卡一下的主因）
         if (typeof voicePaint === 'function') voicePaint();
         if (typeof syncMusicWithState === 'function') syncMusicWithState();
         if (typeof applyGraphicsSettings === 'function') applyGraphicsSettings();
@@ -7119,7 +7421,358 @@ let doWeatherCycleRule = true;
 let timeOfDay = 1000;               // 0~24000 tick（0 = 早上 6:00）
 let gameDay = 0;                    // 已过的天数，用于推算月相（day mod 8）
 let sunSprite = null, moonSprite = null, moonAtlasTex = null;
-let cloudGroup = null, cloudMatSide = null, cloudMatTop = null, cloudMatBottom = null;
+let cloudGroup = null, cloudMat = null, cloudMatSide = null, cloudMatTop = null, cloudMatBottom = null;
+const PB_MAP = {
+  'generic_0': 0,
+  'generic_1': 1,
+  'generic_2': 2,
+  'generic_3': 3,
+  'generic_4': 4,
+  'generic_5': 5,
+  'generic_6': 6,
+  'generic_7': 7,
+  'critical_hit': 8,
+  'flame': 9,
+  'bubble': 10,
+  'drip_fall': 11,
+  'drip_land': 12,
+  'lava': 13,
+  'note': 14,
+  'heart': 15,
+  'enchanted_hit': 16,
+  'glint': 17,
+  'spark': 18,
+  'big_smoke_0': 19,
+  'big_smoke_1': 20,
+  'big_smoke_2': 21,
+  'big_smoke_3': 22,
+  'big_smoke_4': 23,
+  'big_smoke_5': 24,
+  'big_smoke_6': 25,
+  'big_smoke_7': 26,
+  'big_smoke_8': 27,
+  'big_smoke_9': 28,
+  'big_smoke_10': 29,
+  'big_smoke_11': 30,
+  'explosion_0': 31,
+  'explosion_1': 32,
+  'explosion_2': 33,
+  'explosion_3': 34,
+  'explosion_4': 35,
+  'explosion_5': 36,
+  'explosion_6': 37,
+  'explosion_7': 38,
+  'explosion_8': 39,
+  'explosion_9': 40,
+  'explosion_10': 41,
+  'explosion_11': 42,
+  'explosion_12': 43,
+  'explosion_13': 44,
+  'explosion_14': 45,
+  'explosion_15': 46,
+  'bubble_pop_0': 47,
+  'bubble_pop_1': 48,
+  'bubble_pop_2': 49,
+  'bubble_pop_3': 50,
+  'bubble_pop_4': 51,
+  'splash_0': 52,
+  'splash_1': 53,
+  'splash_2': 54,
+  'splash_3': 55
+};
+const PB_SEQ = {
+  big_smoke: [19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+  explosion: [31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46],
+  bubble_pop: [47, 48, 49, 50, 51],
+  splash: [52, 53, 54, 55]
+};
+
+// ===== 粒子系统（原版 Java 版粒子贴图，单网格单次绘制）=====
+const PB_MAX = 900, PB_COLS = 8, PB_SIZE = 16, PB_TW = 128, PB_TH = 128;
+let pbMesh = null, pbTex = null, pbGeo = null, pbMat = null;
+const pbPos = new Float32Array(PB_MAX * 4 * 3);
+const pbUvA = new Float32Array(PB_MAX * 4 * 2);
+const pbColA = new Float32Array(PB_MAX * 4 * 3);
+const pbAlpA = new Float32Array(PB_MAX * 4);
+const pbParts = [];
+const _pbR = new THREE.Vector3(), _pbU = new THREE.Vector3(), _pbF = new THREE.Vector3();
+
+function pbTileRect(tile) {
+  const tx = (tile % PB_COLS) * PB_SIZE, ty = Math.floor(tile / PB_COLS) * PB_SIZE;
+  const u0 = tx / PB_TW, du = PB_SIZE / PB_TW;
+  const v1 = 1 - ty / PB_TH, dv = PB_SIZE / PB_TH;
+  return [u0, v1 - dv, u0 + du, v1];
+}
+
+function initParticles() {
+  if (pbMesh) return;
+  pbTex = new THREE.TextureLoader().load('assets/ui/particle_atlas.png');
+  pbTex.magFilter = THREE.NearestFilter;
+  pbTex.minFilter = THREE.NearestFilter;
+  pbTex.generateMipmaps = false;
+  pbGeo = new THREE.BufferGeometry();
+  pbGeo.setAttribute('position', new THREE.BufferAttribute(pbPos, 3).setUsage(THREE.DynamicDrawUsage));
+  pbGeo.setAttribute('uv', new THREE.BufferAttribute(pbUvA, 2).setUsage(THREE.DynamicDrawUsage));
+  pbGeo.setAttribute('pcolor', new THREE.BufferAttribute(pbColA, 3).setUsage(THREE.DynamicDrawUsage));
+  pbGeo.setAttribute('palpha', new THREE.BufferAttribute(pbAlpA, 1).setUsage(THREE.DynamicDrawUsage));
+  const idx = new Uint16Array(PB_MAX * 6);
+  for (let i = 0; i < PB_MAX; i++) {
+    const o = i * 4;
+    idx.set([o, o + 1, o + 2, o, o + 2, o + 3], i * 6);
+  }
+  pbGeo.setIndex(new THREE.BufferAttribute(idx, 1));
+  pbGeo.setDrawRange(0, 0);
+  pbMat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: pbTex }, uDay: { value: 1 } },
+    vertexShader: `
+      attribute vec3 pcolor;
+      attribute float palpha;
+      varying vec2 vUv;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vUv = uv; vColor = pcolor; vAlpha = palpha;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform sampler2D map;
+      uniform float uDay;
+      varying vec2 vUv;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vec4 t = texture2D(map, vUv);
+        if (t.a < 0.03) discard;
+        gl_FragColor = vec4(t.rgb * vColor * uDay, t.a * vAlpha);
+      }`,
+    transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide
+  });
+  pbMesh = new THREE.Mesh(pbGeo, pbMat);
+  pbMesh.frustumCulled = false;
+  pbMesh.renderOrder = 4;
+  pbMesh.visible = false;
+  scene.add(pbMesh);
+}
+
+// o: {x,y,z,vx,vy,vz,life,size,grow,grav,drag,tile|seq,seqSpeed,r,g,b,alpha}
+function pbSpawn(o) {
+  if (!pbMesh || pbParts.length >= PB_MAX) return;
+  if (o.tile === undefined && o.seq === undefined) return;
+  pbParts.push({
+    x: o.x, y: o.y, z: o.z,
+    vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0,
+    age: 0, life: o.life || 0.6,
+    size: o.size || 0.18, grow: o.grow || 0,
+    grav: o.grav === undefined ? 0.55 : o.grav,
+    drag: o.drag === undefined ? 0.9 : o.drag,
+    tile: o.tile, seq: o.seq, seqSpeed: o.seqSpeed || 1,
+    r: o.r === undefined ? 1 : o.r, g: o.g === undefined ? 1 : o.g, b: o.b === undefined ? 1 : o.b,
+    alpha: o.alpha === undefined ? 1 : o.alpha
+  });
+}
+
+function hexRgb(hex) {
+  if (!hex || hex[0] !== '#') return [1, 1, 1];
+  const n = parseInt(hex.slice(1), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+// 破坏方块：原版 minecraft:block 粒子（用方块平均色做 tint）
+function pbBlockBurst(x, y, z, hex, count) {
+  const c = hexRgb(hex);
+  const n = count || 14;
+  for (let i = 0; i < n; i++) {
+    pbSpawn({
+      x: x + 0.5 + (Math.random() - 0.5) * 0.9,
+      y: y + 0.5 + (Math.random() - 0.5) * 0.9,
+      z: z + 0.5 + (Math.random() - 0.5) * 0.9,
+      vx: (Math.random() - 0.5) * 0.55,
+      vy: 0.25 + Math.random() * 0.5,
+      vz: (Math.random() - 0.5) * 0.55,
+      life: 0.5 + Math.random() * 0.45,
+      size: 0.11 + Math.random() * 0.09,
+      grav: 1.4, drag: 0.86,
+      tile: PB_MAP['generic_' + (Math.floor(Math.random() * 8))],
+      r: c[0] * (0.85 + Math.random() * 0.25),
+      g: c[1] * (0.85 + Math.random() * 0.25),
+      b: c[2] * (0.85 + Math.random() * 0.25)
+    });
+  }
+}
+
+function pbFootstep(px, pz, hex, onGround) {
+  const y = Math.floor(player.y);
+  const under = getBlock(Math.floor(px), y - 1, Math.floor(pz));
+  const c = hexRgb(hex || (BLOCKS[under] && BLOCKS[under].c) || '#c8c8c8');
+  for (let i = 0; i < 3; i++) {
+    pbSpawn({
+      x: px + (Math.random() - 0.5) * 0.5,
+      y: player.y + 0.04,
+      z: pz + (Math.random() - 0.5) * 0.5,
+      vx: (Math.random() - 0.5) * 0.22,
+      vy: 0.06 + Math.random() * 0.12,
+      vz: (Math.random() - 0.5) * 0.22,
+      life: 0.32 + Math.random() * 0.2,
+      size: 0.09 + Math.random() * 0.05,
+      grav: 0.5, drag: 0.8,
+      tile: PB_MAP['generic_' + (Math.floor(Math.random() * 4))],
+      r: c[0], g: c[1], b: c[2], alpha: 0.65
+    });
+  }
+}
+
+function pbWaterSplash(x, y, z) {
+  for (let i = 0; i < 12; i++) {
+    pbSpawn({
+      x: x + (Math.random() - 0.5) * 0.8,
+      y: y + 0.05,
+      z: z + (Math.random() - 0.5) * 0.8,
+      vx: (Math.random() - 0.5) * 0.5,
+      vy: 0.35 + Math.random() * 0.4,
+      vz: (Math.random() - 0.5) * 0.5,
+      life: 0.35 + Math.random() * 0.3,
+      size: 0.12 + Math.random() * 0.1,
+      grav: 1.2, drag: 0.8,
+      tile: PB_SEQ.splash[Math.floor(Math.random() * PB_SEQ.splash.length)],
+      r: 0.75, g: 0.88, b: 1
+    });
+  }
+}
+
+function pbBubble(x, y, z) {
+  pbSpawn({
+    x: x + (Math.random() - 0.5) * 0.4, y, z: z + (Math.random() - 0.5) * 0.4,
+    vx: (Math.random() - 0.5) * 0.1, vy: 0.5 + Math.random() * 0.3, vz: (Math.random() - 0.5) * 0.1,
+    life: 0.9 + Math.random() * 0.5, size: 0.07 + Math.random() * 0.05,
+    grav: -0.9, drag: 0.9,
+    tile: PB_MAP.bubble, r: 0.85, g: 0.95, b: 1
+  });
+}
+
+function pbRainSplash(px, pz) {
+  const h = hOf(Math.floor(px), Math.floor(pz));
+  pbSpawn({
+    x: px + (Math.random() - 0.5) * 3, y: h + 0.06, z: pz + (Math.random() - 0.5) * 3,
+    vx: 0, vy: 0.12, vz: 0,
+    life: 0.22, size: 0.14, grav: 0.2, drag: 0.85,
+    tile: PB_MAP.drip_land || PB_MAP.drip_fall, r: 0.72, g: 0.82, b: 1, alpha: 0.8
+  });
+}
+
+// 环境粒子：脚步扬尘 / 入水水花 / 水下气泡 / 雨点溅射
+let pbStepAcc = 0, pbWasFeetInWater = false, pbWasEyeUnderwater = false, pbBubAcc = 0, pbRainAcc = 0, pbNoteAcc = 0;
+function pbAmbientTick(delta) {
+  if (!pbMesh || gameState !== 'playing') return;
+  const px = player.x, pz = player.z;
+  // 脚步扬尘
+  const moving = Math.abs(player.vx) + Math.abs(player.vz) > 0.6;
+  if (player.onGround && moving) {
+    pbStepAcc += delta;
+    const period = touchSprint ? 0.24 : 0.34;
+    if (pbStepAcc > period) {
+      pbStepAcc = 0;
+      if (!eyeUnderwater) pbFootstep(px, pz);
+    }
+  } else pbStepAcc = 0;
+
+  // 脚部是否在水里（用于入水水花）
+  const feetIn = getBlock(Math.floor(px), Math.floor(player.y), Math.floor(pz)) === B.WATER;
+  if (feetIn && !pbWasFeetInWater) {
+    let ty = Math.floor(player.y);
+    while (getBlock(Math.floor(px), ty + 1, Math.floor(pz)) === B.WATER && ty < 200) ty++;
+    pbWaterSplash(px, ty + 1.02, pz);
+  }
+  pbWasFeetInWater = feetIn;
+
+  // 水下气泡
+  if (eyeUnderwater) {
+    pbBubAcc += delta;
+    if (pbBubAcc > 0.28) { pbBubAcc = 0; pbBubble(px + 0.2, camera.position.y - 0.2, pz + 0.2); }
+  } else pbBubAcc = 0;
+
+  // 唱片机播放时的音符粒子（原版 note 粒子）
+  if (discPlayer && !discPlayer.paused && discJukeboxPos) {
+    pbNoteAcc += delta;
+    if (pbNoteAcc > 0.42) {
+      pbNoteAcc = 0;
+      const sp = String(discJukeboxPos).split(',');
+      const jx = parseFloat(sp[0]), jy = parseFloat(sp[1]), jz = parseFloat(sp[2]);
+      const hue = Math.random();
+      const col = new THREE.Color().setHSL(hue, 0.7, 0.65);
+      pbSpawn({
+        x: jx + 0.5 + (Math.random() - 0.5) * 0.7, y: jy + 1.02, z: jz + 0.5 + (Math.random() - 0.5) * 0.7,
+        vx: (Math.random() - 0.5) * 0.14, vy: 0.32 + Math.random() * 0.2, vz: (Math.random() - 0.5) * 0.14,
+        life: 1.1 + Math.random() * 0.5, size: 0.16, grav: -0.05, drag: 0.95,
+        tile: PB_MAP.note, r: col.r, g: col.g, b: col.b
+      });
+    }
+  } else pbNoteAcc = 0;
+
+  // 下雨/雷雨时的地面溅射
+  if (weatherState !== 'clear') {
+    pbRainAcc += delta;
+    if (pbRainAcc > 0.055) { pbRainAcc = 0; pbRainSplash(px, pz); }
+  }
+}
+
+function updateParticles(delta) {
+  if (!pbMesh) return;
+  if (!pbParts.length) { pbMesh.visible = false; pbGeo.setDrawRange(0, 0); return; }
+  // 物理积分
+  for (let i = pbParts.length - 1; i >= 0; i--) {
+    const p = pbParts[i];
+    p.age += delta;
+    if (p.age >= p.life) { pbParts.splice(i, 1); continue; }
+    p.vy -= p.grav * delta;
+    const d = Math.pow(p.drag, delta * 60);
+    p.vx *= d; p.vy *= d; p.vz *= d;
+    p.x += p.vx * delta; p.y += p.vy * delta; p.z += p.vz * delta;
+    if (p.grow) p.size += p.grow * delta;
+  }
+  // 按相机朝向做 billboard
+  camera.matrixWorld.extractBasis(_pbR, _pbU, _pbF);
+  const n = pbParts.length;
+  for (let i = 0; i < n; i++) {
+    const p = pbParts[i];
+    const t = p.age / p.life;
+    let tile = p.tile;
+    if (p.seq) {
+      const arr = PB_SEQ[p.seq];
+      tile = arr[Math.min(arr.length - 1, Math.floor(t * arr.length * p.seqSpeed))];
+    }
+    const rect = pbTileRect(tile === undefined ? 0 : tile);
+    const s = p.size * 0.5;
+    const cx = p.x, cy = p.y, cz = p.z;
+    const rx = _pbR.x * s, ry = _pbR.y * s, rz = _pbR.z * s;
+    const ux = _pbU.x * s, uy = _pbU.y * s, uz = _pbU.z * s;
+    const o = i * 4;
+    const po = o * 3, uo = o * 2;
+    // 左下、右下、右上、左上
+    pbPos[po]     = cx - rx - ux; pbPos[po + 1] = cy - ry - uy; pbPos[po + 2] = cz - rz - uz;
+    pbPos[po + 3] = cx + rx - ux; pbPos[po + 4] = cy + ry - uy; pbPos[po + 5] = cz + rz - uz;
+    pbPos[po + 6] = cx + rx + ux; pbPos[po + 7] = cy + ry + uy; pbPos[po + 8] = cz + rz + uz;
+    pbPos[po + 9] = cx - rx + ux; pbPos[po + 10] = cy - ry + uy; pbPos[po + 11] = cz - rz + uz;
+    pbUvA[uo] = rect[0]; pbUvA[uo + 1] = rect[1];
+    pbUvA[uo + 2] = rect[2]; pbUvA[uo + 3] = rect[1];
+    pbUvA[uo + 4] = rect[2]; pbUvA[uo + 5] = rect[3];
+    pbUvA[uo + 6] = rect[0]; pbUvA[uo + 7] = rect[3];
+    const fade = t < 0.12 ? (t / 0.12) : (1 - Math.max(0, (t - 0.5) / 0.5));
+    const a = p.alpha * Math.max(0, Math.min(1, fade));
+    for (let k = 0; k < 4; k++) {
+      const co = o + k;
+      pbColA[co * 3] = p.r; pbColA[co * 3 + 1] = p.g; pbColA[co * 3 + 2] = p.b;
+      pbAlpA[co] = a;
+    }
+  }
+  pbGeo.attributes.position.needsUpdate = true;
+  pbGeo.attributes.uv.needsUpdate = true;
+  pbGeo.attributes.pcolor.needsUpdate = true;
+  pbGeo.attributes.palpha.needsUpdate = true;
+  pbGeo.setDrawRange(0, n * 6);
+  if (pbMat) pbMat.uniforms.uDay.value = 0.25 + 0.75 * daylight;
+  pbMesh.visible = n > 0;
+}
+
 let cloudDrift = 0;
 let weatherState = 'clear';         // clear / rain / thunder
 let weatherEndTime = 0;
@@ -7240,9 +7893,7 @@ function updateClouds() {
   }
   // 夜晚/雷雨：云变暗蓝、更透明
   const c = 0.35 + 0.65 * daylight;
-  cloudMatSide.color.setRGB(c, c, Math.min(1, c * 1.05));
-  cloudMatTop.color.setScalar(c);
-  cloudMatBottom.color.setRGB(c * 0.8, c * 0.8, c * 0.85);
+  if (cloudMat) cloudMat.color.setRGB(c, c, Math.min(1, c * 1.05));
 }
 
 function updateSky() {
@@ -7257,8 +7908,23 @@ function updateSky() {
     col = [18 * light, 18 * light, 24 * light];
     light = light * 0.45;
   }
-  scene.background.setRGB(col[0] / 255, col[1] / 255, col[2] / 255);
-  if (scene.fog) scene.fog.color.copy(scene.background);
+  if (eyeUnderwater) {
+    // 水下：整屏压成深蓝，雾拉到 0.4~18 格，视野明显受限
+    scene.background.setRGB(0.10, 0.26, 0.52);
+    if (scene.fog) {
+      scene.fog.color.setRGB(0.10, 0.26, 0.52);
+      scene.fog.near = 0.4;
+      scene.fog.far = 18;
+    }
+  } else {
+    scene.background.setRGB(col[0] / 255, col[1] / 255, col[2] / 255);
+    if (scene.fog) {
+      scene.fog.color.copy(scene.background);
+      // 回到水面/陆地后立刻还原画质档的雾距（水下那套不能留着）
+      scene.fog.near = gfxDV ? 26 : (gfxRT ? 30 : 28);
+      scene.fog.far  = gfxDV ? 46 : (gfxRT ? 52 : 48);
+    }
+  }
   if (skyGlowMesh && skyGlowMesh.material) {
     skyGlowMesh.material.color.setRGB(Math.min(1, col[0] / 255 * 0.65 + 0.1), Math.min(1, col[1] / 255 * 0.6 + 0.12), Math.min(1, col[2] / 255 * 0.5 + 0.2));
     skyGlowMesh.material.opacity = gfxDV ? (weatherState === 'clear' ? 0.16 : 0.1) : 0;
@@ -8025,7 +8691,7 @@ function rebuildWorldMesh(only) {
   const px = Math.floor(player.x);
   const pz = Math.floor(player.z);
   // 世界只有 128×128，一次性把整张地图的网格全部建好，之后不会再出现任何空洞
-  const WORLD_MESH_R = 80;
+  const WORLD_MESH_R = 64;
   let minX = -WORLD_MESH_R, maxX = WORLD_MESH_R;
   let minZ = -WORLD_MESH_R, maxZ = WORLD_MESH_R;
   if (only) {
@@ -8113,10 +8779,22 @@ function rebuildWorldMesh(only) {
   const getBucket = (cx, cz, type, group) => {
     const ck = cx + ':' + cz;
     let c = chunkBuckets.get(ck);
-    if (!c) { c = { cx, cz, types: {} }; chunkBuckets.set(ck, c); }
-    let t = c.types[type];
-    if (!t) { t = { top:{pos:[],uv:[],col:[]}, side:{pos:[],uv:[],col:[]} }; c.types[type] = t; }
-    return t[group];
+    if (!c) {
+      c = { cx, cz,
+            opaque: { pos: [], uv: [], col: [] },
+            water: { top: { pos: [], uv: [], col: [] }, side: { pos: [], uv: [], col: [] } },
+            types: {} };
+      chunkBuckets.set(ck, c);
+    }
+    const def = BLOCKS[type];
+    if (def && def.water) return c.water[group];
+    // 玻璃、冰、黏液块这类半透明方块不能并进不透明大网格，否则会被画成实心
+    if (def && (def.trans || def.partial || !atlasAllowed())) {
+      let t = c.types[type];
+      if (!t) { t = { top: { pos: [], uv: [], col: [] }, side: { pos: [], uv: [], col: [] } }; c.types[type] = t; }
+      return t[group];
+    }
+    return c.opaque;
   };
 
   for (let x = minX; x <= maxX; x++) {
@@ -8134,8 +8812,10 @@ function rebuildWorldMesh(only) {
         if (b === B.AIR) continue;
         const ox = x, oy = y, oz = z;
 
-        // 水的碰撞盒为空，但视觉上仍是满格
-        const rboxes = (BLOCKS[b].water || !BLOCKS[b].boxes) ? FULL_BOX : BLOCKS[b].boxes;
+        // 水按等级变薄：水源满格，流动水越远越浅
+        const rboxes = BLOCKS[b].water
+          ? [[0, 0, 0, 1, waterHeightAt(x, y, z), 1]]
+          : ((!BLOCKS[b].boxes) ? FULL_BOX : BLOCKS[b].boxes);
 
         rboxes.forEach(box => {
           FACE_DEFS.forEach(face => {
@@ -8145,6 +8825,9 @@ function rebuildWorldMesh(only) {
             const bucket = getBucket(cx, cz, b, face.group);
             const v = face.verts(box);
             const sh = face.shade;
+            const bdef = BLOCKS[b];
+            const useAtlas = atlasAllowed() && !bdef.water && !bdef.trans && !bdef.partial;
+            const cell = useAtlas ? atlasEnsure((face.group === 'top' && bdef.top) ? bdef.top : bdef.side, bdef.c) : null;
             // 染色：草方块顶面 / 树叶
             let tr = 1, tg = 1, tb = 1;
             if (b === B.GRASS && face.group === 'top') {
@@ -8156,7 +8839,11 @@ function rebuildWorldMesh(only) {
             TRIS.forEach(tri => {
               tri.forEach(vi => {
                 bucket.pos.push(ox+v[vi][0], oy+v[vi][1], oz+v[vi][2]);
-                bucket.uv.push(FACE_UVS[vi][0], FACE_UVS[vi][1]);
+                if (cell) {
+                  bucket.uv.push(cell.u0 + FACE_UVS[vi][0] * cell.du, cell.v0 + FACE_UVS[vi][1] * cell.dv);
+                } else {
+                  bucket.uv.push(FACE_UVS[vi][0], FACE_UVS[vi][1]);
+                }
                 bucket.col.push(cr, cg, cb);
               });
             });
@@ -8181,22 +8868,28 @@ function rebuildWorldMesh(only) {
         chunkGroupMap.delete(ckey);
       }
     }
+    const addMesh = (bucket, material) => {
+      if (!bucket.pos.length) return;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uv, 2));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(bucket.col, 3));
+      geometry.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.frustumCulled = true;
+      g.add(mesh);
+    };
+    // 整个区块的实心方块合成一个网格（贴图走图集）
+    const atlasMat = getAtlasMaterial();
+    if (atlasMat) addMesh(c.opaque, atlasMat);
+    // 水单独一个网格（要半透明）
+    addMesh(c.water.top, getBlockMaterial(B.WATER, 'top'));
+    addMesh(c.water.side, getBlockMaterial(B.WATER, 'side'));
+    // 半透明方块（玻璃/冰等）单独成网格，保留各自的透明度
     for (const type in c.types) {
       const t = parseInt(type);
-      ['top','side'].forEach(gk => {
-        const bucket = c.types[type][gk];
-        if (!bucket.pos.length) return;
-
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
-        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uv, 2));
-        geometry.setAttribute('color', new THREE.Float32BufferAttribute(bucket.col, 3));
-        geometry.computeBoundingSphere();   // 提供包围球，视野裁剪才准
-
-        const mesh = new THREE.Mesh(geometry, getBlockMaterial(t, gk));
-        mesh.frustumCulled = true;          // 关键：摄像机看不到的区块整块跳过
-        g.add(mesh);
-      });
+      addMesh(c.types[type].top, getBlockMaterial(t, 'top'));
+      addMesh(c.types[type].side, getBlockMaterial(t, 'side'));
     }
     // 区块级粗剔除：摄像机背后的整块直接隐藏
     g.matrixAutoUpdate = false;
@@ -8228,7 +8921,7 @@ function shouldRebuild() {
 function updateChunkWindow() {
   const px = Math.floor(player.x), pz = Math.floor(player.z);
   // 整张地图都保留：世界只有 128×128，缺哪块补哪块，永远不释放
-  const buildR = 80;
+  const buildR = 64;
   const keepR  = 96;
   const cx0 = Math.floor((px - buildR) / CHUNK_SIZE);
   const cx1 = Math.floor((px + buildR) / CHUNK_SIZE);
@@ -8242,6 +8935,14 @@ function updateChunkWindow() {
     const k = chunkKeyOf(cx, cz);
     if (!chunkGroupMap.has(k)) queueChunk(cx, cz);
   }
+  // 绘制半径（只控制显隐，网格常驻内存）：远一点的区块不画，直接省一半绘制调用
+  const drawR = RENDER_DIST + 8;
+  chunkGroupMap.forEach((g, k) => {
+    const sp = k.split('|');
+    const gx = parseInt(sp[0]) * CHUNK_SIZE + 8 - px;
+    const gz = parseInt(sp[1]) * CHUNK_SIZE + 8 - pz;
+    g.visible = (gx * gx + gz * gz) <= drawR * drawR;
+  });
   chunkGroupMap.forEach((g, k) => {
     if (needed.has(k)) return;
     g.traverse(o => { if (o.geometry) o.geometry.dispose(); });
@@ -8287,7 +8988,7 @@ function processDirtyChunks(budgetMs) {
     if (dist > KEEP) continue;                       // 超出保留范围，等走近时 updateChunkWindow 会重新入队
     try { rebuildWorldMesh({ cx, cz }); } catch (e) { console.error('chunk rebuild failed', e); }
     built++;
-    if (built >= 3) break;                           // 一帧最多补 3 块，避免卡顿
+    if (built >= 2) break;                           // 一帧最多补 3 块，避免卡顿
     if (dist > 40 && performance.now() - t0 > budgetMs) break;  // 40 格内无条件补完，远处按时间预算
   }
   return built;
@@ -8450,6 +9151,8 @@ function commitBreak(hit) {
   }
 
   playBlockSound('dig', materialOf(blockType), 0.85, 0.2);
+  // 破坏粒子（原版 block 粒子，取方块平均色）
+  try { pbBlockBurst(hit.x, hit.y, hit.z, (BLOCKS[blockType] || {}).c); } catch (e) {}
   // 拆掉唱片机前先把里面的唱片弹出
   if (blockType === B.JUKEBOX) ejectDisc(hit.x, hit.y, hit.z, true);
   setBlock(hit.x, hit.y, hit.z, B.AIR);
@@ -8498,7 +9201,8 @@ function updateMining(delta) {
   const hit = { x: mining.x, y: mining.y, z: mining.z };
   const blockType = getBlock(hit.x, hit.y, hit.z);
   if (blockType === B.AIR || blockType === B.WATER) { stopMining(); return; }
-  mining.progress += delta / breakSeconds(blockType);
+  // 水下挖掘：原版是 5 倍慢（没有水下速掘附魔）
+  mining.progress += delta / breakSeconds(blockType) * (eyeUnderwater ? 0.2 : 1);
   const stage = Math.min(9, Math.floor(mining.progress * 10));
   if (stage !== mining.stage) { mining.stage = stage; refreshCrack(hit, stage); }
   if (mining.progress >= 1) { commitBreak(hit); stopMining(); }
@@ -8568,6 +9272,8 @@ function placeBlock() {
   
   playBlockSound('step', materialOf(selectedItem.type), 0.65, 0.2);
   setBlock(bx, by, bz, selectedItem.type);
+  // 放下的水桶 = 水源（0 级满方块），由它开始向外流动
+  if (selectedItem.type === B.WATER) { try { waterSourceAt(bx, by, bz); } catch (e) {} }
   if (gamemode !== 'creative') removeItemFromSlot(selectedSlot, 1);
   // 放到半空中的沙子会往下掉
   if (selectedItem.type === B.SAND) queueSand(bx, by, bz);
@@ -8702,7 +9408,9 @@ function updatePlayer(delta) {
   
   // 检测是否在水中
   const px = Math.floor(player.x), py = Math.floor(player.y), pz = Math.floor(player.z);
-  const inWater = getBlock(px, py, pz) === B.WATER || getBlock(px, py + 1, pz) === B.WATER;
+  // 只有脚真的泡在水面以下才算入水（薄薄一层流动水不触发游泳）
+  const inWater = isInsideWater(player.x, player.y + 0.12, player.z) ||
+                  (getBlock(px, py + 1, pz) === B.WATER && getBlock(px, py, pz) === B.WATER);
 
   const flyMode = (gamemode === 'creative' || gamemode === 'spectator');
   const noClip = (gamemode === 'spectator');
@@ -8742,7 +9450,10 @@ function updatePlayer(delta) {
   // 第二人称（正面）镜头朝向是反的，移动方向也取反，否则按 W 角色会往后退
   if (viewMode === 2) { moveX = -moveX; moveZ = -moveZ; }
   
-  const currentSpeed = (inWater ? speed * 0.7 : speed) * (touchSprint ? 1.55 : 1) * (touchSneak ? 0.4 : 1);
+  // 水阻力：水里明显更慢，而且没法像陆地上那样冲刺
+  const currentSpeed = inWater
+    ? speed * 0.55 * (touchSneak ? 0.5 : 1)
+    : speed * (touchSprint ? 1.55 : 1) * (touchSneak ? 0.4 : 1);
   player.vx = moveX * currentSpeed;
   player.vz = moveZ * currentSpeed;
   
@@ -8771,6 +9482,8 @@ function updatePlayer(delta) {
   } else if (inWater) {
     // 水中重力更小，并且有浮力阻力
     player.vy -= waterGravity * delta;
+    // 按住 Shift / 下潜键快速下潜（原版潜行=下沉）
+    if (keys['ShiftLeft'] || keys['ShiftRight'] || touchSneak) player.vy -= 7 * delta;
     // 限制最大下沉速度
     if (player.vy < -3) player.vy = -3;
   } else {
@@ -8855,7 +9568,11 @@ function gameLoop() {
         if (timeOfDay < prevT) gameDay++;   // 跨过 0 点，天数 +1，月相推进
       }
       updateWeather(delta, now);
+      updateUnderwaterFX();
       updateSky();
+      if (!pbMesh) initParticles();
+      pbAmbientTick(delta);
+      waterFlowTick(delta);
       // 远地崩溃：光照系统失控，压暗并随机闪烁；渲染停止区近乎全黑
       const fz = farZone(player.x, player.z);
       if (fz >= 1) {
@@ -8865,6 +9582,7 @@ function gameLoop() {
       // 云层向西飘浮（西 = -x）
       // 云层向西飘浮（西 = -x），按格子周期回绕，图案保持连续
       cloudDrift += delta * 0.6;
+      updateParticles(delta);
       if (cloudGroup) cloudGroup.position.x = player.x - (cloudDrift % 26);
       updatePlayer(delta);
       // 挖掘进度与裂纹覆盖（按方块硬度累计）
@@ -8986,9 +9704,8 @@ function gameLoop() {
   }
   renderer.render(scene, camera);
 
-  // 光影：水面反射定期刷新 + 水面波纹/焦散滚动
+  // 水面反射（CubeCamera）已关闭：它会每 45 帧把整个场景重渲 6 遍，帧率直接腰斩
   if (gfxLit()) {
-    try { updateWaterReflections(false); } catch (e) {}
     if (waterEnvReady && waterMaterials.length) {
       const t = performance.now() / 1000;
       waterMaterials.forEach(m => {

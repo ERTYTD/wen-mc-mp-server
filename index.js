@@ -571,9 +571,119 @@ function json(res, code, obj) {
 const APP_SITE = process.env.APP_SITE || 'https://raw.githubusercontent.com/ERTYTD/wen-mc-mp-server/main/mc-client/';
 let appVerCache = { at: 0, data: null };
 
+// ===== 静态站点托管：直接由本服务提供网页版游戏（不再依赖飞书 doubao.link）=====
+const WEB_DIR = path.join(__dirname, 'web');
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.mcmeta': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json'
+};
+
+function staticResolve(urlPath) {
+  let p = urlPath.split('?')[0].split('#')[0];
+  try { p = decodeURIComponent(p); } catch (e) {}
+  if (p === '/' || p === '') p = '/index.html';
+  if (p.endsWith('/')) p += 'index.html';
+  const safe = path.normalize(p).replace(/^([.][.][/\\])+/, '').replace(/^[/\\]+/, '');
+  const fp = path.join(WEB_DIR, safe);
+  if (fp !== WEB_DIR && !fp.startsWith(WEB_DIR + path.sep)) return null;
+  return fp;
+}
+
+function serveStatic(req, res, urlPath) {
+  const fp = staticResolve(urlPath);
+  if (!fp) { res.writeHead(403, { 'Content-Type': 'text/plain' }); res.end('forbidden'); return; }
+  fs.stat(fp, (err, st) => {
+    if (err || !st.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('404 not found');
+      return;
+    }
+    const ext = path.extname(fp).toLowerCase();
+    const type = MIME[ext] || 'application/octet-stream';
+    const isHtml = ext === '.html';
+    const isVer = fp.endsWith('version.json');
+    const headers = {
+      'Content-Type': type,
+      'Cache-Control': isHtml || isVer ? 'no-store' : 'public, max-age=86400',
+      'Access-Control-Allow-Origin': '*',
+      'Accept-Ranges': 'bytes'
+    };
+    // Range 支持（音频拖动/边下边播）
+    const range = req.headers.range;
+    if (range) {
+      const m = /bytes=(\d*)-(\d*)/.exec(range);
+      let start = m && m[1] ? parseInt(m[1], 10) : 0;
+      let end = m && m[2] ? parseInt(m[2], 10) : st.size - 1;
+      if (isNaN(start) || start < 0) start = 0;
+      if (isNaN(end) || end >= st.size) end = st.size - 1;
+      if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); res.end(); return; }
+      headers['Content-Range'] = `bytes ${start}-${end}/${st.size}`;
+      headers['Content-Length'] = end - start + 1;
+      res.writeHead(206, headers);
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(fp, { start, end }).pipe(res);
+      return;
+    }
+    headers['Content-Length'] = st.size;
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(fp).pipe(res);
+  });
+}
+
 const httpServer = http.createServer(async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+
+  // ---- 背景音乐代理：/music/... 转发到 jsDelivr（浏览器只跟本域通信，省外链）----
+  if (req.url.startsWith('/music/')) {
+    const upstream = 'https://fastly.jsdelivr.net/gh/ERTYTD/wen-mc-mp-server@main' + req.url.split('?')[0];
+    try {
+      const r = await fetch(upstream);
+      if (!r.ok) { res.writeHead(r.status, { 'Content-Type': 'text/plain' }); res.end('upstream ' + r.status); return; }
+      const headers = {
+        'Content-Type': r.headers.get('content-type') || 'audio/ogg',
+        'Cache-Control': 'public, max-age=604800',
+        'Access-Control-Allow-Origin': '*'
+      };
+      const len = r.headers.get('content-length');
+      if (len) headers['Content-Length'] = len;
+      res.writeHead(200, headers);
+      const { Readable } = require('stream');
+      Readable.fromWeb(r.body).pipe(res);
+    } catch (e) {
+      res.writeHead(502, { 'Content-Type': 'text/plain' });
+      res.end('music proxy error');
+    }
+    return;
+  }
+
+  // ---- 静态站点：首页 / 版本号 / resources ----
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    const u = req.url.split('?')[0];
+    if (u === '/' || u === '/index.html' || u === '/version.json' ||
+        u.startsWith('/assets/') || u === '/skins_data.js' || u === '/capes_data.js' ||
+        u === '/favicon.ico' || u === '/manifest.webmanifest' || u === '/sw.js') {
+      return serveStatic(req, res, req.url);
+    }
+  }
 
   if (req.url === '/health') {
     let mpFiles = 0;
@@ -595,8 +705,13 @@ const httpServer = http.createServer(async (req, res) => {
     return;
   }
 
-  // ---- 客户端运行时热更新：代理线上版本与页面（客户端本地页跨域取不到 doubao 域名）----
+  // ---- 客户端运行时热更新：优先用本机 web 目录，取不到再代理上游 ----
   if (req.url.startsWith('/api/app/version')) {
+    try {
+      const body = fs.readFileSync(path.join(WEB_DIR, 'version.json'), 'utf8');
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(body);
+    } catch (e) { /* 落到下面代理 */ }
     const now = Date.now();
     if (!appVerCache.data || now - appVerCache.at > 15000) {
       try {
@@ -609,6 +724,11 @@ const httpServer = http.createServer(async (req, res) => {
     return;
   }
   if (req.url.startsWith('/api/app/index')) {
+    try {
+      const body = fs.readFileSync(path.join(WEB_DIR, 'index.html'), 'utf8');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(body);
+    } catch (e) { /* 落到下面代理 */ }
     const b = (req.url.match(/[?&]b=(\d+)/) || [])[1] || String(Date.now());
     try {
       const r = await fetch(APP_SITE + 'index.html?v=' + b, { cache: 'no-store' });
