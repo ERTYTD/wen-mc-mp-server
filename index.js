@@ -1940,6 +1940,18 @@ async function boot() {
     console.log(`WEN MC multiplayer backend listening on port ${PORT}`);
     console.log('Rooms:', Object.values(ROOMS).map(r => `${r.code}(${r.name}) max=${r.max}`).join(', '));
   });
+
+  // 备用端口：Railway 自定义域名的 Target Port 可能被设成 8080/3000，
+  // 这里同时监听常见端口，避免选错端口导致 502；WebSocket 升级也转发给同一个 wss。
+  const ALT_PORTS = String(process.env.ALT_PORTS || '8080,3000')
+    .split(',').map(s => parseInt(s.trim(), 10))
+    .filter(p => p > 0 && p !== PORT);
+  for (const ap of ALT_PORTS) {
+    const alt = http.createServer(httpServer.listeners('request')[0]);
+    alt.on('upgrade', (req, socket, head) => httpServer.emit('upgrade', req, socket, head));
+    alt.on('error', (e) => console.log(`备用端口 ${ap} 未启用：${e && e.code}`));
+    alt.listen(ap, '0.0.0.0', () => console.log(`备用端口已监听 ${ap}`));
+  }
 }
 boot();
 
