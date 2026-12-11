@@ -357,6 +357,17 @@ body.force-portrait .rotate-prompt { display: flex; }
 .voice-btn:active { opacity: .6; }
 
 /* 左下方向摇杆 */
+/* Xbox / 手柄模式：隐藏所有触控 UI，只留 HUD */
+html.xbox-mode .joystick-zone,
+html.xbox-mode .action-buttons,
+html.xbox-mode .touch-top,
+html.xbox-mode #rotate-prompt,
+html.xbox-mode .mobile-top,
+html.xbox-mode .touch-btn { display: none !important; }
+#gp-hint { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 60;
+  padding: 7px 14px; background: rgba(0,0,0,.6); border: 2px solid #4a4a5a; color: #ffd; font-size: 15px;
+  text-shadow: 2px 2px 0 #000; pointer-events: none; }
+
 .joystick-zone {
   position: absolute; left: 14px; bottom: 18px;
   width: 110px; height: 110px; pointer-events: auto;
@@ -1452,7 +1463,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
   </div>
   <div class="server-actions">
     <button class="mc-button" onclick="enterSelectedServer()">进入服务器</button>
-    <button class="mc-button" onclick="openBuyServer()">购买服务器</button>
+    <button class="mc-button" onclick="openAddServer()">添加服务器</button>
     <button class="mc-button" id="srv-edit-btn" onclick="openEditServer()">编辑服务器</button>
     <button class="mc-button" id="srv-only-online" onclick="toggleOnlyOnline()">仅查看在线服务器</button>
   </div>
@@ -1489,6 +1500,13 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
           <div class="gfx-row-sub">对应 RenderDragon 光线追踪：逐像素光照、柔和阴影、全局光照补光、水面与玻璃实时反射、体积雾丁达尔光，以及电影级色调映射。</div>
         </div>
         <button class="gfx-toggle" id="gfx-toggle-rt" onclick="toggleGfx('rt')">关闭</button>
+      </div>
+      <div class="gfx-row">
+        <div class="gfx-row-main">
+          <div class="gfx-row-name"><img id="ai-avatar" class="ai-avatar" alt="">阿知 AI</div>
+          <div class="gfx-row-sub">开启后进游戏输入 <b>/ai</b> 召唤同伴：他跟你一样是玩家模型，会跟着你走、自动跳过一格台阶、头顶被方块压住会自己挖通（挖到的进他自己的背包），会砍树挖矿，还能用 /ai 说的话 跟他聊天，也会学你起跳。</div>
+        </div>
+        <button class="gfx-toggle" id="gfx-toggle-ai" onclick="toggleAIEnabled(event)">关闭</button>
       </div>
       <div class="gfx-row">
         <div class="gfx-row-main">
@@ -1764,7 +1782,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120653;
+const APP_BUILD = 2026120659;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -4990,6 +5008,7 @@ function toggleGfx(kind) {
   showToast((kind === 'rt' ? '光线追踪' : '灵动视效') + (gfxRT && kind === 'rt' || gfxDV && kind === 'dv' ? ' 已开启' : ' 已关闭'));
 }
 function renderGfxToggles() {
+  if (typeof renderAIToggle === 'function') renderAIToggle();
   const rt = document.getElementById('gfx-toggle-rt');
   const dv = document.getElementById('gfx-toggle-dv');
   if (rt) { rt.classList.toggle('on', gfxRT); rt.textContent = gfxRT ? '开启' : '关闭'; }
@@ -5024,6 +5043,7 @@ let lookSens = 1;   // 视角灵敏度倍率：设置里 0%~100%
 let keys = {};
 let selectedSlot = 0;
 let joystickInput = { x: 0, y: 0 };
+let joySprint = false;      // 摇杆推到底自动疾跑 / 手柄 LS 推满
 let isTouchDevice = 'ontouchstart' in window;
 let isMobileDevice = isTouchDevice && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 let touchSprint = false, touchSneak = false, soundMuted = false;
@@ -5376,6 +5396,8 @@ const SKINS = {
   steve: { name: '蔚蓝', skin: '#f5d0a0', shirt: '#3b319b', pants: '#4a4a8a', hair: '#5a3a20', eye: '#ffffff' },
   alex:  { name: '绿甲', skin: '#f5d0a0', shirt: '#5aa06a', pants: '#7a5a3a', hair: '#c08040', eye: '#ffffff' }
 };
+// 阿知单独一份皮肤：复制 alex 的材质，玩家换皮肤不会连带改掉他
+SKINS.azhi = Object.assign({}, SKINS.alex, { name: '阿知' });
 let currentSkin = 'steve';
 // 老存档里可能存着已下线的皮肤 id（如 classic），一律回落到第一套
 function normalizeSkinId(id) { return SKINS[id] ? id : 'steve'; }
@@ -6837,13 +6859,6 @@ function renderServerList() {
     btn.onclick = () => { serverSelectedIdx = idx; renderServerList(); };
     container.appendChild(btn);
   });
-  const addBtn = document.createElement('button');
-  addBtn.className = 'mc-button';
-  addBtn.style.textAlign = 'left';
-  addBtn.innerHTML = '<div style="font-size:16px;">＋ 添加服务器</div>' +
-    '<div style="font-size:13px;color:#ddd;margin-top:2px;">粘贴 WEN 开服器分享码，或手填地址 + 编号</div>';
-  addBtn.onclick = openAddServer;
-  container.appendChild(addBtn);
   updateOnlyOnlineBtn();
   updateServerActionLocks();
 }
@@ -6852,22 +6867,22 @@ function renderServerList() {
 function openAddServer() {
   const listHTML = customServers.length
     ? customServers.map((c, i) => '<div style="display:flex;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid #3a3a3a;">' +
-        '<div style="flex:1;font-size:14px;">' + (c.name || c.code) + '<div style="font-size:12px;color:#aaa;">' + c.addr + '</div></div>' +
+        '<div style="flex:1;font-size:14px;color:#2f2f2f;">' + (c.name || c.code) + '<div style="font-size:12px;color:#5a5a5a;">' + c.addr + '</div></div>' +
         '<button class="mc-button" style="padding:4px 10px;font-size:12px;" onclick="removeCustomServer(' + i + ')">移除</button></div>').join('')
-    : '<div style="color:#999;font-size:13px;padding:6px 0;">还没添加过自建服务器</div>';
+    : '<div style="color:#5a5a5a;font-size:13px;padding:6px 0;">还没添加过自建服务器</div>';
 
   const html = `
-    <div class="modal-overlay active" id="add-srv-overlay" style="z-index:9999;">
-      <div class="modal" style="max-width:560px;">
+    <div class="modal-overlay active" id="add-srv-overlay" style="z-index:9999;background:rgba(0,0,0,0.72);">
+      <div class="modal" style="max-width:560px;background:#c6c6c6;">
         <div class="modal-title">添加服务器</div>
         <div class="modal-body" style="text-align:left;">
-          <div style="font-size:13px;color:#bbb;margin-bottom:6px;">分享码（WENSRV: 开头，粘贴后自动填好）</div>
+          <div style="font-size:13px;color:#3f3f3f;margin-bottom:6px;">分享码（<b>WENSRV:</b> 开头，粘贴后自动填好）</div>
           <input id="add-srv-share" class="acc-input" placeholder="WENSRV:..." style="width:100%;margin-bottom:10px;">
-          <div style="font-size:13px;color:#bbb;margin-bottom:6px;">或者手填</div>
+          <div style="font-size:13px;color:#3f3f3f;margin-bottom:6px;">或者手填</div>
           <input id="add-srv-addr" class="acc-input" placeholder="地址，如 ws://192.168.1.10:8081" style="width:100%;margin-bottom:8px;">
           <input id="add-srv-code" class="acc-input" placeholder="编号，如 WEN8F3K2A" style="width:100%;margin-bottom:8px;">
           <input id="add-srv-name" class="acc-input" placeholder="显示名称（可不填）" style="width:100%;margin-bottom:10px;">
-          <div style="font-size:13px;color:#bbb;margin:10px 0 4px;">已添加</div>
+          <div style="font-size:13px;color:#3f3f3f;margin:10px 0 4px;">已添加</div>
           <div style="max-height:150px;overflow:auto;">${listHTML}</div>
         </div>
         <div class="settings-buttons">
@@ -7534,6 +7549,13 @@ function sendChatMessage() {
   const msg = input.value.trim();
   if (!msg) { closeChat(); return; }
   pushChatHistory(msg);
+  if (aiEnabled && /^阿知[，,：: ]/.test(msg)) {
+    input.value = '';
+    hideChatSuggest();
+    aiTalk(msg.replace(/^阿知[，,：: ]*/, ''));
+    closeChat();
+    return;
+  }
   if (msg.startsWith('/')) {
     // 斜杠开头一律当命令执行，执行完聊天框保持打开（和原版一致）
     input.value = '';
@@ -8276,6 +8298,17 @@ defCmd('help', '/help [命令]', '查看命令列表或某条命令的用法', (
   cmdInfo('输入 /help <命令> 查看单条用法；输入 / 然后按 Tab 可以自动补全。');
 });
 
+defCmd('ai', '/ai [想说的话]', '召唤阿知 / 跟阿知说话（例：/ai 帮我砍树）', (args, raw) => {
+  if (!aiEnabled) return cmdErr('阿知还没启用：主界面「选项」→「阿知 AI」打开后再来');
+  const said = String(raw || '').trim();
+  if (!said) {
+    if (aiEnt) { aiDespawn(); cmdOk('阿知：那我先回去了，需要我时再 /ai。'); }
+    else aiSpawn();
+    return;
+  }
+  aiTalk(said);
+});
+
 defCmd('gamemode', '/gamemode <survival|creative|spectator>', '切换游戏模式（创造=飞行，旁观=穿墙）', (args) => {
   const modes = {
     survival: 'survival', s: 'survival', '生存': 'survival',
@@ -8651,7 +8684,8 @@ function setupTouchControls() {
   // ---- 左下摇杆 ----
   const zone = document.getElementById('joystick-zone');
   const knob = document.getElementById('joystick-knob');
-  const maxR = 48;
+  const maxR = 58;          // 行程加大，方向更容易推准
+  const DEAD = 0.12;        // 死区，避免手指轻放就乱走
   let joyId = null, cx0 = 0, cy0 = 0;
 
   function setKnob(dx, dy) {
@@ -8662,8 +8696,17 @@ function setupTouchControls() {
     const d = Math.sqrt(dx * dx + dy * dy);
     if (d > maxR) { dx = dx / d * maxR; dy = dy / d * maxR; }
     setKnob(dx, dy);
-    joystickInput.x = dx / maxR;
-    joystickInput.y = dy / maxR;
+    const raw = Math.min(1, d / maxR);
+    if (raw < DEAD || d === 0) {
+      joystickInput.x = 0; joystickInput.y = 0; joySprint = false;
+      return;
+    }
+    // 死区后重新映射 0~1，再做 1.3 次方曲线：小幅微调、大幅快跑
+    const k = (raw - DEAD) / (1 - DEAD);
+    const curve = Math.pow(k, 1.3);
+    joystickInput.x = (dx / d) * curve;
+    joystickInput.y = (dy / d) * curve;
+    joySprint = curve > 0.88;      // 推到底自动疾跑，不用再按疾跑键
   }
   zone.addEventListener('touchstart', (e) => {
     e.preventDefault();
@@ -8688,6 +8731,7 @@ function setupTouchControls() {
     joyId = null;
     setKnob(0, 0);
     joystickInput.x = 0; joystickInput.y = 0;
+    joySprint = false;
   }
   document.addEventListener('touchend', (e) => {
     if (joyId === null) return;
@@ -8696,15 +8740,16 @@ function setupTouchControls() {
   document.addEventListener('touchcancel', () => { if (joyId !== null) endJoy(); });
 
   // ---- 按住 / 松开 ----
+  function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms || 12); } catch (e) {} }
   function hold(el, onDown, onUp) {
     if (!el) return;
-    el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); onDown(); }, { passive: false });
+    el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); buzz(10); onDown(); }, { passive: false });
     el.addEventListener('touchend', (e) => { e.stopPropagation(); if (onUp) onUp(); });
     el.addEventListener('touchcancel', () => { if (onUp) onUp(); });
   }
   function tap(el, fn) {
     if (!el) return;
-    el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false });
+    el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); buzz(10); fn(); }, { passive: false });
   }
 
   // ---- 右下动作键 ----
@@ -9547,6 +9592,401 @@ function dropToGroundNow() {
   showToast('直落地面…');
 }
 
+/* ================= 阿知 · 内置 AI 同伴 =================
+ * 主界面「选项 → 阿知 AI」开关控制；游戏里输入 /ai 召唤，/ai 想说的话 跟它对话。
+ * 它会跟着你走、遇墙会跳、会砍树挖矿把东西放进你背包，也会学你起跳。
+ */
+const AZHI_API = 'https://azhi-production.up.railway.app';
+let aiEnabled = localStorage.getItem('wen_ai_enabled') === '1';
+let aiEnt = null;
+let aiBusy = false;
+
+document.addEventListener('DOMContentLoaded', () => { try { renderAIToggle(); } catch (e) {} });
+
+// 从 64×64 皮肤里裁出脸 + 帽子层，做成阿知头像
+function renderAIAvatar() {
+  const el = document.getElementById('ai-avatar');
+  if (!el || typeof SKINS === 'undefined') return;
+  const sk = SKINS.azhi || SKINS.alex;
+  const img = sk && sk.tex && sk.tex.image;
+  const c = document.createElement('canvas'); c.width = 40; c.height = 40;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#14141c'; g.fillRect(0, 0, 40, 40);
+  if (img && img.width >= 64) {
+    g.drawImage(img, 8, 8, 8, 8, 0, 0, 40, 40);       // 脸
+    try { g.drawImage(img, 40, 8, 8, 8, 0, 0, 40, 40); } catch (e) {}  // 帽子层
+  }
+  el.src = c.toDataURL();
+}
+
+function renderAIToggle() {
+  const b = document.getElementById('gfx-toggle-ai');
+  if (b) { b.classList.toggle('on', aiEnabled); b.textContent = aiEnabled ? '开启' : '关闭'; }
+  renderAIAvatar();
+}
+function toggleAIEnabled(e) {
+  if (e && e.stopPropagation) e.stopPropagation();
+  aiEnabled = !aiEnabled;
+  localStorage.setItem('wen_ai_enabled', aiEnabled ? '1' : '0');
+  renderAIToggle();
+  showToast(aiEnabled ? '阿知 AI 已开启：进游戏输入 /ai 召唤' : '阿知 AI 已关闭');
+  if (!aiEnabled) aiDespawn();
+}
+
+function aiGroundMat(e) {
+  try { return materialOf(getBlock(Math.floor(e.pos.x), Math.floor(e.pos.y - 0.15), Math.floor(e.pos.z))); }
+  catch (err) { return 'stone'; }
+}
+function aiFootstep(e, vol, spread) {
+  try { playBlockSound('step', aiGroundMat(e), vol, spread); } catch (err) {}
+}
+
+function aiCollides(x, y, z) {
+  try { return playerBoxCollides(x, y, z); } catch (e) { return false; }
+}
+
+function aiSpawn() {
+  if (!aiEnabled) { cmdErr('阿知还在休息：先回主界面「选项」把「阿知 AI」打开'); return false; }
+  if (aiEnt) return true;
+  const f = new THREE.Vector3();
+  camera.getWorldDirection(f); f.y = 0;
+  if (f.lengthSq() < 1e-4) f.set(0, 0, -1); else f.normalize();
+  // 在主人身边找一个真正站得下的位置（不能原地往上顶，容易卡进山体）
+  const cand = [
+    [f.x * 1.8, f.z * 1.8], [-f.x * 1.8, -f.z * 1.8],
+    [1.8, 0], [-1.8, 0], [0, 1.8], [0, -1.8], [1.2, 1.2], [-1.2, -1.2]
+  ];
+  let x = player.x, z = player.z, y = player.y + 0.2;
+  for (let i = 0; i < cand.length; i++) {
+    const tx = player.x + cand[i][0], tz = player.z + cand[i][1];
+    if (!aiCollides(tx, player.y + 0.2, tz) && !aiCollides(tx, player.y - 0.6, tz)) { x = tx; z = tz; break; }
+  }
+  const model = buildAvatarModel('阿知', 'azhi');
+  model.position.set(x, y, z);
+  scene.add(model);
+  if (typeof hitboxDebug !== 'undefined' && hitboxDebug) attachHitbox(model, 0.6, 1.8, 0.6);
+  aiEnt = {
+    model, pos: { x: x, y: y, z: z }, vy: 0, onGround: false, yaw: 0,
+    task: 'follow', goalX: null, goalZ: null, walking: false,
+    chopTarget: null, chopCd: 0, chopCount: 0, mineCount: 0,
+    mimicAt: 0, lastPlayerGround: true, stuck: 0,
+    bag: new Map(), digCd: 0, digCount: 0
+  };
+  cmdOk('<阿知> 我来了。要我砍树、挖矿、跟着你走，还是陪你聊天？');
+  return true;
+}
+
+function aiDespawn(msg) {
+  if (!aiEnt) return;
+  try { scene.remove(aiEnt.model); } catch (e) {}
+  aiEnt = null;
+}
+
+
+// ---- 阿知自己的背包 ----
+function aiBlockName(type) {
+  for (const k in BLOCK_CN) if (BLOCK_CN[k] === type) return k;
+  return '方块';
+}
+function aiBagCount(e) {
+  let n = 0;
+  if (e.bag) e.bag.forEach(v => { n += v; });
+  return n;
+}
+function aiBagAdd(e, type, n) {
+  if (!e.bag) e.bag = new Map();
+  if (aiBagCount(e) >= 512) return false;   // 防止无限膨胀
+  e.bag.set(type, (e.bag.get(type) || 0) + (n || 1));
+  return true;
+}
+function aiBagSummary(e) {
+  if (!e.bag || !e.bag.size) return '背包是空的';
+  return Array.from(e.bag.entries()).map(([t, n]) => aiBlockName(t) + ' ×' + n).join('、');
+}
+function aiGiveAll(e) {
+  if (!e.bag || !e.bag.size) { cmdInfo('阿知：我背包是空的。'); return; }
+  const parts = [];
+  e.bag.forEach((n, t) => {
+    let left = n;
+    while (left > 0) { addItemToInventory(t, 1); left--; }
+    parts.push(aiBlockName(t) + ' ×' + n);
+  });
+  e.bag.clear();
+  cmdOk('阿知：都给你了 —— ' + parts.join('、'));
+}
+
+// 头顶检测：站在方块下面会自己挖通（挖到的进自己背包）
+function aiBlockSolidAt(x, y, z) {
+  if (y < 0 || y >= WORLD_HEIGHT) return false;
+  const b = getBlock(x, y, z);
+  return b !== B.AIR && b !== B.WATER;
+}
+function aiDigOverhead(delta, e) {
+  e.digCd = (e.digCd || 0) - delta;
+  if (e.digCd > 0) return;
+  const bx = Math.floor(e.pos.x), bz = Math.floor(e.pos.z);
+  const startY = Math.floor(e.pos.y + 1.75);
+  for (let dy = 0; dy <= 3; dy++) {
+    const y = startY + dy;
+    if (!aiBlockSolidAt(bx, y, bz)) continue;
+    const b = getBlock(bx, y, bz);
+    e.digCd = 0.42;
+    setBlock(bx, y, bz, B.AIR);
+    try { playBlockSound('dig', materialOf(b), 0.55, 0.3); } catch (err) {}
+    aiBagAdd(e, b, 1);
+    e.digCount = (e.digCount || 0) + 1;
+    if (e.digCount % 4 === 1) cmdInfo('阿知：头顶被挡着，挖掉了 ' + aiBlockName(b) + '，收进我背包。');
+    return;
+  }
+}
+
+// 前方是不是只有一格高的台阶（自动跳跃用）
+function aiStepAhead(e, dirX, dirZ, dist) {
+  const px = e.pos.x + dirX * dist, pz = e.pos.z + dirZ * dist;
+  if (!aiCollides(px, e.pos.y + 0.02, pz)) return 0;
+  if (aiCollides(px, e.pos.y + 1.05, pz)) return 2;
+  if (aiCollides(px, e.pos.y + 2.05, pz)) return 2;
+  return 1;
+}
+
+// 找最近的某类方块（半径 r 的立方体，上下各 4 格）
+function aiFindBlock(e, types, r) {
+  const bx = Math.floor(e.pos.x), by = Math.floor(e.pos.y), bz = Math.floor(e.pos.z);
+  let best = null, bd = 1e9;
+  for (let dx = -r; dx <= r; dx++) {
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dy = -3; dy <= 5; dy++) {
+        const t = getBlock(bx + dx, by + dy, bz + dz);
+        if (types.indexOf(t) < 0) continue;
+        const d = dx * dx + dz * dz + dy * dy * 0.4;
+        if (d < bd) { bd = d; best = { x: bx + dx, y: by + dy, z: bz + dz }; }
+      }
+    }
+  }
+  return best;
+}
+
+function aiDoAction(a) {
+  if (!a) return;
+  if (!aiEnt && !aiSpawn()) return;
+  const e = aiEnt;
+  switch (a) {
+    case 'chop': e.task = 'chop'; e.chopTarget = null; e.chopCd = 0; e.chopCount = 0; break;
+    case 'mine': e.task = 'mine'; e.chopTarget = null; e.chopCd = 0; e.mineCount = 0; break;
+    case 'follow': e.task = 'follow'; e.goalX = null; e.goalZ = null; break;
+    case 'come': e.task = 'come'; break;
+    case 'jump': e.jumpReq = true; break;
+    case 'stop': e.task = null; e.goalX = null; e.goalZ = null; break;
+    case 'give': aiGiveAll(e); break;
+    case 'bag': cmdInfo('阿知：我背包里有 ' + aiBagSummary(e)); break;
+    case 'digup': aiDigOverhead(1, e); break;
+  }
+}
+
+// 从文字里抠出 [动作:xxx]
+function aiExtractAction(text) {
+  const m = /\[动作[:：]\s*([a-zA-Z]+)\s*\]/.exec(text || '');
+  return m ? m[1].toLowerCase() : null;
+  }
+
+// 本地意图兜底：模型答不上来、或没带动作标记时也能动
+function aiLocalIntent(text) {
+  const t = String(text || '');
+  if (/(别|不要|停止|停下|回来|别动)/.test(t)) return 'stop';
+  if (/(砍|伐|弄点|搞点|来点|要点).{0,5}(木头|原木|树)/.test(t)) return 'chop';
+  if (/(挖矿|挖点石|采石|挖石头|挖铁|挖煤)/.test(t)) return 'mine';
+  if (/(过来|来我这|到我这)/.test(t)) return 'come';
+  if (/(跟着|跟我|跟紧)/.test(t)) return 'follow';
+  if (/(给我|交给我|把东西给|放到我背包|你的东西)/.test(t)) return 'give';
+  if (/(你的背包|背包里|有什么东西)/.test(t)) return 'bag';
+  if (/(跳|蹦)/.test(t)) return 'jump';
+  return null;
+}
+
+async function aiTalk(text) {
+  if (!aiEnabled) { cmdErr('阿知还没启用：主界面「选项」→「阿知 AI」'); return; }
+  if (!aiEnt) aiSpawn();
+  text = String(text || '').trim();
+  if (!text) return;
+  addChatColored('<我 → 阿知> ' + text, '#9ad0ff');
+  if (aiBusy) { cmdInfo('阿知正在想上一个问题…'); return; }
+  aiBusy = true;
+
+  const prompt = '【游戏内对话】你是陪在主人身边的同伴，回答要短（60 字以内），不要用表情符号。'
+    + '能做的动作有：chop=砍树、mine=挖矿、follow=跟着走、come=走到主人身边、jump=跳一下、stop=停下、give=把背包里的东西给主人、bag=报一下背包。'
+    + '你还会自动跳过一格高的台阶，头顶有方块会自己挖掉收进自己的背包。'
+    + '如果这件事需要动手，就在回答最后单独写一行 [动作:动作名]。\n主人说：' + text;
+
+  let answer = '';
+  let action = null;
+  try {
+    const r = await fetch(AZHI_API + '/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: prompt })
+    });
+    if (!r.ok || !r.body) throw new Error('接口 ' + r.status);
+    const reader = r.body.getReader();
+    const dec = new TextDecoder('utf-8');
+    let buf = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let p;
+      while ((p = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, p); buf = buf.slice(p + 2);
+        const line = chunk.split('\n').find(l => l.startsWith('data:'));
+        if (!line) continue;
+        try {
+          const obj = JSON.parse(line.slice(5).trim());
+          if (obj.delta) answer += obj.delta;
+          if (obj.error) throw new Error(obj.error);
+        } catch (e) { if (e && e.message && /接口|error/i.test(e.message)) throw e; }
+      }
+    }
+  } catch (err) {
+    aiBusy = false;
+    cmdErr('阿知没连上（' + (err && err.message ? err.message : '网络错误') + '），先按听到的做');
+  }
+  aiBusy = false;
+
+  action = aiExtractAction(answer) || aiLocalIntent(text);
+  answer = String(answer || '').replace(/\[动作[:：][^\]]*\]/g, '').trim();
+  if (answer) addChatColored('<阿知> ' + answer, '#7ee787');
+  if (action) aiDoAction(action);
+}
+
+function aiTickChop(delta, e, kinds, label, countKey) {
+  e.chopCd = (e.chopCd || 0) - delta;
+  if (!e.chopTarget) {
+    const t = aiFindBlock(e, kinds, 8);
+    if (!t) {
+      e.task = 'follow'; e.goalX = null; e.goalZ = null;
+      cmdInfo('阿知：附近没找到' + label + '，我先跟着你。');
+      return;
+    }
+    e.chopTarget = t;
+  }
+  const t = e.chopTarget;
+  const dx = (t.x + 0.5) - e.pos.x, dz = (t.z + 0.5) - e.pos.z;
+  const d = Math.hypot(dx, dz);
+  if (d > 2.7) { e.goalX = t.x + 0.5; e.goalZ = t.z + 0.5; return; }
+  e.goalX = null; e.goalZ = null;
+  if (e.chopCd > 0) return;
+  e.chopCd = 0.55;
+  const cur = getBlock(t.x, t.y, t.z);
+  if (kinds.indexOf(cur) < 0) { e.chopTarget = null; return; }
+  setBlock(t.x, t.y, t.z, B.AIR);
+  try { playBlockSound('dig', materialOf(cur), 0.55, 0.2); } catch (err) {}
+  try { aiBagAdd(e, cur, 1); } catch (err) {}
+  e[countKey] = (e[countKey] || 0) + 1;
+  const up = getBlock(t.x, t.y + 1, t.z);
+  if (kinds.indexOf(up) >= 0) { e.chopTarget = { x: t.x, y: t.y + 1, z: t.z }; return; }
+  e.chopTarget = null;
+  if (e[countKey] > 0) {
+    cmdInfo('阿知：弄到 ' + e[countKey] + ' 块' + label + '，收进我背包了（说「给我」就转给你）。');
+    e[countKey] = 0;
+  }
+}
+
+function updateAI(delta) {
+  if (!aiEnt || gameState !== 'playing') return;
+  const e = aiEnt;
+
+  // 学主人起跳：主人刚离地就排一次跳
+  if (e.lastPlayerGround && !player.onGround && player.vy > 3) e.mimicAt = performance.now() + 260;
+  e.lastPlayerGround = player.onGround;
+  if (e.mimicAt && performance.now() >= e.mimicAt && e.onGround) { e.jumpReq = true; e.mimicAt = 0; }
+
+  // 头顶有方块就挖掉（哪怕在跟着走，也不会被压在地下）
+  aiDigOverhead(delta, e);
+
+  const pdx = player.x - e.pos.x, pdz = player.z - e.pos.z;
+  const distP = Math.hypot(pdx, pdz);
+
+  if (e.task === 'chop') aiTickChop(delta, e, [B.LOG], '原木', 'chopCount');
+  else if (e.task === 'mine') aiTickChop(delta, e, [B.STONE, B.COAL_ORE, B.IRON_ORE, B.DIRT, B.SAND], '石头/矿石', 'mineCount');
+  else if (e.task === 'come') {
+    if (distP > 1.8) { e.goalX = player.x; e.goalZ = player.z; }
+    else { e.goalX = null; e.goalZ = null; e.task = 'follow'; }
+  } else if (e.task === 'follow') {
+    if (distP > 3.2) { e.goalX = player.x; e.goalZ = player.z; }
+    else if (e.goalX !== null) { e.goalX = null; e.goalZ = null; }
+  } else {
+    e.goalX = null; e.goalZ = null;
+  }
+
+  // 水平移动（逐轴扫掠，撞墙就跳）
+  e.walking = false;
+  if (typeof e.goalX === 'number' && e.goalX !== null) {
+    const dx = e.goalX - e.pos.x, dz = e.goalZ - e.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 0.5) {
+      const sp = d > 6 ? 4.6 : 3.4;
+      const nX = dx / d, nZ = dz / d;
+      const sx = nX * sp * delta, sz = nZ * sp * delta;
+      // 自动跳跃：前方 1 格台阶提前起跳；2 格以上的墙不白跳（绕过去）
+      if (e.onGround && aiStepAhead(e, nX, nZ, 0.85) === 1) e.jumpReq = true;
+      if (!aiCollides(e.pos.x + sx, e.pos.y, e.pos.z)) e.pos.x += sx;
+      else if (e.onGround && aiStepAhead(e, nX, 0, 0.6) === 1) e.jumpReq = true;
+      if (!aiCollides(e.pos.x, e.pos.y, e.pos.z + sz)) e.pos.z += sz;
+      else if (e.onGround && aiStepAhead(e, 0, nZ, 0.6) === 1) e.jumpReq = true;
+      e.yaw = Math.atan2(dx, dz);
+      e.walking = true;
+      e.stepCd = (e.stepCd || 0) - delta;
+      if (e.onGround && e.stepCd <= 0) { aiFootstep(e, 0.18, 0.3); e.stepCd = 0.36; }
+    }
+  } else if (distP < 8) {
+    // 站着时看向主人
+    e.yaw = Math.atan2(pdx, pdz);
+  }
+
+  // 垂直：重力 + 着陆
+  const wasGround = e.onGround;
+  if (e.onGround && e.jumpReq) {
+    e.vy = 8; e.onGround = false; e.jumpReq = false;
+    aiFootstep(e, 0.26, 0.45);
+  }
+  e.vy -= 25 * delta;
+  const ny = e.pos.y + e.vy * delta;
+  if (aiCollides(e.pos.x, ny, e.pos.z)) {
+    if (e.vy < 0) {
+      e.onGround = true;
+      if (!wasGround && e.vy < -3) aiFootstep(e, 0.3, 0.4);   // 落地
+    }
+    e.vy = 0;
+  } else {
+    e.pos.y = ny;
+    e.onGround = false;
+  }
+
+  // 卡进方块里：先往上挤，挤不出来就回到主人身边
+  if (aiCollides(e.pos.x, e.pos.y, e.pos.z)) {
+    e.pos.y += 0.4; e.vy = 0; e.onGround = false;
+    e.stuckFrames = (e.stuckFrames || 0) + 1;
+    if (e.stuckFrames > 40) {
+      e.pos.x = player.x + 1.0; e.pos.z = player.z + 1.0; e.pos.y = player.y + 0.2;
+      e.vy = 0; e.stuckFrames = 0;
+    }
+  } else e.stuckFrames = 0;
+
+  // 掉出世界 / 卡死兜底
+  if (e.pos.y < -30 || !isFinite(e.pos.y)) {
+    e.pos.x = player.x; e.pos.z = player.z; e.pos.y = player.y + 1;
+    e.vy = 0;
+  }
+
+  // 模型跟随 + 走路摆动 + 朝向插值
+  e.model.position.set(e.pos.x, e.pos.y, e.pos.z);
+  const targetRot = e.yaw + Math.PI;
+  let diff = targetRot - e.model.rotation.y;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  e.model.rotation.y += diff * Math.min(1, delta * 10);
+  animateAvatarWalk(e.model, e.walking ? 1 : 0, delta);
+}
+
 function updatePlayer(delta) {
   const speed = 5;
   const gravity = 25;
@@ -9601,7 +10041,7 @@ function updatePlayer(delta) {
   // 水阻力：水里明显更慢，而且没法像陆地上那样冲刺
   const currentSpeed = inWater
     ? speed * 0.55 * (touchSneak ? 0.5 : 1)
-    : speed * (touchSprint ? 1.55 : 1) * (touchSneak ? 0.4 : 1);
+    : speed * ((touchSprint || joySprint) ? 1.55 : 1) * (touchSneak ? 0.4 : 1);
   player.vx = moveX * currentSpeed;
   player.vz = moveZ * currentSpeed;
   
@@ -9695,6 +10135,135 @@ function updatePlayer(delta) {
   }
 }
 
+
+// ===== 手柄支持（Xbox 手柄 / PC 手柄；Xbox 主机上自动开启，也可用 ?xbox=1 强制）=====
+const XBOX_MODE = /[?&]xbox=1/i.test(location.search) || /xbox/i.test(navigator.userAgent);
+if (XBOX_MODE) {
+  document.documentElement.classList.add('xbox-mode');
+  isTouchDevice = false;
+  const mk = () => {
+    if (document.getElementById('gp-hint')) return;
+    const d = document.createElement('div');
+    d.id = 'gp-hint';
+    d.textContent = '未检测到手柄 · 请按一下 Xbox 键唤醒手柄';
+    document.body.appendChild(d);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mk); else mk();
+}
+let gpPrevBtn = [];
+let gpMining = false;
+let gpSprintHold = false;
+let gpJumpHold = false;
+
+function gpButton(gp, i) {
+  const b = gp.buttons[i];
+  return !!(b && (b.pressed || b.value > 0.5));
+}
+function gpEdge(i, cur) {
+  const was = !!gpPrevBtn[i];
+  gpPrevBtn[i] = cur;
+  return cur && !was;
+}
+function gpRumble(strong, ms) {
+  try {
+    const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const g of gps) {
+      if (g && g.connected && g.vibrationActuator) {
+        g.vibrationActuator.playEffect('dual-rumble', {
+          duration: ms || 70, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, strong * 0.6)
+        }).catch(function () {});
+        break;
+      }
+    }
+  } catch (e) {}
+}
+
+function pollGamepad(delta) {
+  if (!navigator.getGamepads) return;
+  let gp = null;
+  const gps = navigator.getGamepads();
+  for (let i = 0; i < gps.length; i++) { if (gps[i] && gps[i].connected) { gp = gps[i]; break; } }
+  const hint = document.getElementById('gp-hint');
+  if (hint) hint.style.display = XBOX_MODE ? 'block' : 'none';
+  if (!gp) {
+    if (gpSprintHold) { gpSprintHold = false; }
+    if (gpMining) { gpMining = false; try { stopMining(); } catch (e) {} }
+    if (gpJumpHold) { gpJumpHold = false; keys['Space'] = false; }
+    return;
+  }
+  if (hint) hint.style.display = 'none';
+
+  // 左摇杆：移动（死区 + 曲线），推到最外圈自动疾跑
+  const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+  const mag = Math.sqrt(ax * ax + ay * ay);
+  if (gameState === 'playing') {
+    if (mag < 0.16) { joystickInput.x = 0; joystickInput.y = 0; joySprint = false; }
+    else {
+      const k = Math.min(1, (mag - 0.16) / 0.84);
+      const curve = Math.pow(k, 1.25);
+      joystickInput.x = (ax / mag) * curve;
+      joystickInput.y = (ay / mag) * curve;
+      joySprint = curve > 0.86;
+    }
+    // 右摇杆：视角
+    const rx = gp.axes[2] || 0, ry = gp.axes[3] || 0;
+    const rmag = Math.sqrt(rx * rx + ry * ry);
+    if (rmag > 0.18) {
+      const k = Math.pow(Math.min(1, (rmag - 0.18) / 0.82), 1.35);
+      yaw -= (rx / rmag) * k * 2.7 * delta * lookSens;
+      pitch -= (ry / rmag) * k * 2.7 * delta * lookSens;
+      pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch));
+    }
+  } else {
+    joystickInput.x = 0; joystickInput.y = 0; joySprint = false;
+  }
+
+  const A = gpButton(gp, 0), B = gpButton(gp, 1), X = gpButton(gp, 2), Y = gpButton(gp, 3);
+  const LB = gpButton(gp, 4), RB = gpButton(gp, 5), LT = gpButton(gp, 6), RT = gpButton(gp, 7);
+  const BACK = gpButton(gp, 8), START = gpButton(gp, 9);
+  const LSC = gpButton(gp, 10), RSC = gpButton(gp, 11);
+  const DUP = gpButton(gp, 12), DDOWN = gpButton(gp, 13), DLEFT = gpButton(gp, 14), DRIGHT = gpButton(gp, 15);
+
+  // 菜单里：A / Start 继续游戏
+  if (gameState !== 'playing') {
+    const pm = document.getElementById('pause-menu');
+    if (gpEdge(0, A) || gpEdge(9, START)) {
+      if (pm && pm.classList.contains('active')) { try { resumeGame(); } catch (e) {} }
+    }
+    gpPrevBtn[1] = B; gpPrevBtn[2] = X; gpPrevBtn[3] = Y;
+    gpPrevBtn[4] = LB; gpPrevBtn[5] = RB; gpPrevBtn[6] = LT; gpPrevBtn[7] = RT;
+    gpPrevBtn[8] = BACK; gpPrevBtn[10] = LSC; gpPrevBtn[11] = RSC;
+    gpPrevBtn[12] = DUP; gpPrevBtn[13] = DDOWN; gpPrevBtn[14] = DLEFT; gpPrevBtn[15] = DRIGHT;
+    return;
+  }
+
+  // A 跳跃
+  if (A !== gpJumpHold) {
+    gpJumpHold = A;
+    keys['Space'] = A;
+    if (A) gpRumble(0.25, 60);
+  }
+  // B 潜行切换
+  if (gpEdge(1, B)) { touchSneak = !touchSneak; showToast(touchSneak ? '潜行：开' : '潜行：关'); }
+  // X / RT 挖方块（按住）
+  const mineNow = X || RT;
+  if (mineNow !== gpMining) {
+    gpMining = mineNow;
+    if (mineNow) { try { startMining(); gpRumble(0.18, 40); } catch (e) {} }
+    else { try { stopMining(); } catch (e) {} }
+  }
+  // Y / LT 放置方块
+  if (gpEdge(3, Y) || gpEdge(6, LT)) { try { placeBlock(); gpRumble(0.2, 50); } catch (e) {} }
+  // LB / RB / 十字键左右 切物品
+  if (gpEdge(4, LB) || gpEdge(14, DLEFT)) selectSlot((selectedSlot + 8) % 9);
+  if (gpEdge(5, RB) || gpEdge(15, DRIGHT)) selectSlot((selectedSlot + 1) % 9);
+  // Start 暂停 / Back 背包 / 十字键下 背包 / 十字键上 切视角 / RSC 切视角
+  if (gpEdge(9, START)) { try { pauseGame(); } catch (e) {} }
+  if (gpEdge(8, BACK) || gpEdge(13, DDOWN)) { try { toggleInventory(); } catch (e) {} }
+  if (gpEdge(12, DUP) || gpEdge(11, RSC)) { try { cycleViewMode(); } catch (e) {} }
+  gpPrevBtn[10] = LSC;
+}
+
 let lastTime = performance.now();
 let lastMeshTime = 0;
 let lastPosSync = 0;
@@ -9706,6 +10275,7 @@ function gameLoop() {
   const now = performance.now();
   const delta = Math.min((now - lastTime) / 1000, 0.1);
   lastTime = now;
+  try { pollGamepad(delta); } catch (e) {}
 
   try {
     if (gameState === 'playing') {
@@ -9733,6 +10303,7 @@ function gameLoop() {
       updateParticles(delta);
       if (cloudGroup) cloudGroup.position.x = player.x - (cloudDrift % 26);
       updatePlayer(delta);
+      updateAI(delta);
       // 挖掘进度与裂纹覆盖（按方块硬度累计）
       updateMining(delta);
       // 沙子重力：每 120ms 结算一次
@@ -9948,6 +10519,7 @@ function resumeGame() {
 }
 
 function exitToMenu() {
+  if (typeof aiDespawn === 'function') aiDespawn();
   if (typeof stopVoiceChat === 'function') stopVoiceChat();
   // 退出即清空单人存档：方块改动、唱片机、掉落直落状态全部丢掉
   try {
@@ -10072,6 +10644,11 @@ function normalizeSkinCanvas(img) {
             SKINS[p.id].tex = new THREE.CanvasTexture(cv);
             SKINS[p.id].tex.magFilter = THREE.NearestFilter;
             SKINS[p.id].tex.minFilter = THREE.NearestFilter;
+            if (p.id === 'alex' && SKINS.azhi) {
+              SKINS.azhi.slim = !!p.slim;
+              SKINS.azhi.tex = SKINS[p.id].tex;
+            }
+            try { if (typeof renderAIAvatar === 'function') renderAIAvatar(); } catch (e) {}
           }
           // 皮肤贴图加载完成后，重建菜单预览人物（否则会停留在程序化配色）
           try {
