@@ -1782,7 +1782,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120659;
+const APP_BUILD = 2026120660;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -10137,7 +10137,7 @@ function updatePlayer(delta) {
 
 
 // ===== 手柄支持（Xbox 手柄 / PC 手柄；Xbox 主机上自动开启，也可用 ?xbox=1 强制）=====
-const XBOX_MODE = /[?&]xbox=1/i.test(location.search) || /xbox/i.test(navigator.userAgent);
+const XBOX_MODE = /[?&]xbox=1/i.test(location.search) || /xbox/i.test(navigator.userAgent) || location.protocol === 'ms-appx-web:';
 if (XBOX_MODE) {
   document.documentElement.classList.add('xbox-mode');
   isTouchDevice = false;
