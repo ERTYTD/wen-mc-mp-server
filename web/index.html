@@ -1827,7 +1827,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120664;
+const APP_BUILD = 2026120665;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -10361,12 +10361,14 @@ async function drmProbe() {
   return { fileOk, fileTotal: DRM_CHECK_ASSETS.length, logged, online, netType, backend, tz, lang };
 }
 function drmCompare(base, cur) {
-  const filesChanged = cur.fileOk < cur.fileTotal || cur.fileOk !== base.fileOk;
-  const loginChanged = cur.logged !== base.logged;
-  const netChanged = (cur.online !== base.online) || (cur.netType !== base.netType) || (cur.backend !== base.backend);
-  const geoChanged = (cur.tz !== base.tz) || (cur.lang !== base.lang);
+  // 任意一项异常就触发（不需要四项同时变化）
+  const filesChanged = cur.fileOk < cur.fileTotal;                 // 关键资源丢包 / 缺文件
+  const loginChanged = !!base.logged && !cur.logged;               // 原本登录过，现在登录态没了
+  const netChanged = (!!base.backend && !cur.backend) || (!!base.online && !cur.online);  // 网络环境变了 / 连不上后端
+  const geoChanged = (cur.tz && base.tz && cur.tz !== base.tz) ||
+                     (cur.lang && base.lang && cur.lang !== base.lang);                  // 地理位置（时区/语言）变了
   return { filesChanged, loginChanged, netChanged, geoChanged,
-           all: filesChanged && loginChanged && netChanged && geoChanged };
+           any: filesChanged || loginChanged || netChanged || geoChanged };
 }
 
 function drmEnsureUI() {
@@ -10516,8 +10518,9 @@ async function drmBoot(force) {
     return;
   }
   const d = drmCompare(base, cur);
-  if (d.all) {
+  if (d.any) {
     try { localStorage.setItem('wen_drm_reason', JSON.stringify(d)); } catch (e) {}
+    console.warn('[DRM] 校验异常', d);
     drmShowVerify();
   }
 }
