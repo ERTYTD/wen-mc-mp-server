@@ -1503,7 +1503,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 .mccn-bgpreview {
   position: absolute; left: 8px; top: 810px; width: 404px; height: 252px; z-index: 11;
   border-radius: 8px; border: 2px solid rgba(255,255,255,.42); overflow: hidden; cursor: pointer;
-  background: #10131a center/cover no-repeat;
+  background: #10131a url('assets/bg/default.jpg') center/cover no-repeat;
   box-shadow: 0 8px 22px rgba(0,0,0,.55);
 }
 .mccn-bgpreview::after {
@@ -2303,7 +2303,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120671;
+const APP_BUILD = 2026120672;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -12375,6 +12375,18 @@ function renderMenuBgGrid() {
   }).join('');
 }
 applyMenuBg();
+
+// ===== 迟到同步：skins_data.js / MENU_BGS 在主脚本之后加载，启动时取不到，加载完补一次 =====
+(function wenLateSync() {
+  function once() {
+    try { if (typeof applyMenuBg === 'function') applyMenuBg(); } catch (e) {}
+    try { if (typeof mccnSyncBgPreview === 'function') mccnSyncBgPreview(); } catch (e) {}
+    try { if (typeof mccnSyncCard === 'function') mccnSyncCard(); } catch (e) {}
+    try { if (typeof mccnBuildModel === 'function' && document.getElementById('mccn-avatar')) mccnBuildModel(); } catch (e) {}
+  }
+  window.addEventListener('load', function () { setTimeout(once, 60); setTimeout(once, 900); });
+  setTimeout(once, 1200);
+})();
 </script>
 
 </body>
