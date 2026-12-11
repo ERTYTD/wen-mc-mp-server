@@ -1542,7 +1542,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
       <div class="gfx-row">
         <div class="gfx-row-main">
           <div class="gfx-row-name">光线追踪</div>
-          <div class="gfx-row-sub">对应 RenderDragon 光线追踪：逐像素光照、柔和阴影、全局光照补光、水面与玻璃实时反射、体积雾丁达尔光，以及电影级色调映射。</div>
+          <div class="gfx-row-sub">移植 <b>Spooklementary v2.0.4</b>（Java 1.20.1）：Lottes 色调映射 + 暗部去饱和、三段式天空、柔和阴影、水面反射、体积光柱与暗角。</div>
         </div>
         <button class="gfx-toggle" id="gfx-toggle-rt" onclick="toggleGfx('rt')">关闭</button>
       </div>
@@ -1556,7 +1556,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
       <div class="gfx-row">
         <div class="gfx-row-main">
           <div class="gfx-row-name">灵动视效</div>
-          <div class="gfx-row-sub">对应基岩版 Vibrant Visuals：方向光与像素化阴影、体积雾与光柱、反光水面与水底焦散、更浓的大气天空和增强纹理色彩。</div>
+          <div class="gfx-row-sub">移植 <b>Solas Shader V3.6</b>（Java 1.20.1）：Uncharted2 色调映射 + 白点 12、大气散射天空、体积光、泛光、水面折射色与暖色日光。</div>
         </div>
         <button class="gfx-toggle" id="gfx-toggle-dv" onclick="toggleGfx('dv')">关闭</button>
       </div>
@@ -1827,7 +1827,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120665;
+const APP_BUILD = 2026120666;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -3360,6 +3360,11 @@ function getBlockMaterial(t, group) {
   mat.userData.lit = lit;
   mat.userData.isWater = !!def.water;
   mat.color.copy(mat.userData.placeholder);
+  if (lit && def.water && wenProfile) {
+    const wc = WEN_PROFILES[wenProfile].water;
+    mat.color.setRGB(wc.r, wc.g, wc.b);
+    mat.opacity = wc.a;
+  }
   if (!lit) {
     mat.color.multiplyScalar(daylight);
     daylightMaterials.push(mat);
@@ -4917,30 +4922,491 @@ let waterCubeRT = null, waterCubeCam = null, waterEnvReady = false, waterEnvTime
 const waterMaterials = [];
 function gfxLit() { return gfxRT || gfxDV; }
 function saveGfxSettings() { try { localStorage.setItem(GFX_KEY, JSON.stringify({ rt: gfxRT, dv: gfxDV })); } catch (e) {} }
+// ===================== 光影包移植：Solas Shader V3.6 / Spooklementary v2.0.4 =====================
+// 两个包都是 Java 版 1.20.1 的 Iris/OptiFine 光影包，这里把它们的
+// 色调映射、光照配色、天空模型、水色、雾、泛光、光柱参数逐项搬进 WebGL 管线。
+const WEN_PROFILES = {
+  solas: {
+    label: 'Solas Shader V3.6',
+    exposure: 3.6,          // TONEMAP_BRIGHTNESS
+    white: 12.0,            // TONEMAP_WHITE_THRESHOLD
+    bloom: 1.0,             // BLOOM_STRENGTH_OVERWORLD
+    vl: 1.25,               // VL_STRENGTH
+    shadowSize: 2048,       // shadowMapResolution
+    shadowRadius: 1.6,
+    fogNear: 24, fogFar: 82,   // FOG_DENSITY 0.5 → 衰减距离
+    water: { r: 88 / 255, g: 158 / 255, b: 255 / 255, a: 0.90 },
+    vignette: 0.0,          // vignette=false
+    grain: 0.0078,          // Bayer 抖动 ±0.25/128
+    sharpen: 0.9,           // sharpenFilter
+    sat: 1.0, vib: 1.0      // SATURATION / VIBRANCE
+  },
+  spook: {
+    label: 'Spooklementary v2.0.4',
+    exposure: 0.85,         // TM_EXPOSURE
+    bloom: 0.12,            // BLOOM_STRENGTH
+    vl: 0.30,               // LIGHTSHAFT_DAY_I 100 → 折算
+    shadowSize: 2048,       // SHADOW_QUALITY 4
+    shadowRadius: 3.0,      // SHADOW_SMOOTHING 4
+    fogNear: 20, fogFar: 70,
+    water: { r: 50 / 255, g: 75 / 255, b: 60 / 255, a: 0.78 },  // WATERCOLOR_RGB
+    vignette: 0.55,         // VIGNETTE_R
+    grain: 0.0,
+    sharpen: 0.35,
+    sat: 1.16, vib: 1.0     // T_SATURATION + 0.07
+  }
+};
+let wenProfile = null;
+const wenFx = { ready: false, w: 0, h: 0, sceneRT: null, bloomA: null, bloomB: null,
+  brightMat: null, blurMat: null, compMat: null, quadScene: null, quadCam: null, quadMesh: null,
+  sky: null, skyMat: null };
+
+function wenActiveProfile() { return gfxRT ? 'spook' : (gfxDV ? 'solas' : null); }
+
+// ---------- 后台通道：HDR 场景 → 亮部提取 → 两次高斯 → 合成（含两个包的色调映射） ----------
+const WEN_QUAD_VS = `
+varying vec2 vUv;
+void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+const WEN_BRIGHT_FS = `
+uniform sampler2D tScene; uniform float uThreshold;
+varying vec2 vUv;
+void main(){
+  vec3 c = texture2D(tScene, vUv).rgb;
+  float l = max(c.r, max(c.g, c.b));
+  float k = clamp((l - uThreshold) / max(l, 0.0001), 0.0, 1.0);
+  gl_FragColor = vec4(c * k, 1.0);
+}`;
+
+const WEN_BLUR_FS = `
+uniform sampler2D tSrc; uniform vec2 uDir;
+varying vec2 vUv;
+void main(){
+  vec3 s = texture2D(tSrc, vUv).rgb * 0.2270270270;
+  s += texture2D(tSrc, vUv + uDir * 1.3846153846).rgb * 0.3162162162;
+  s += texture2D(tSrc, vUv - uDir * 1.3846153846).rgb * 0.3162162162;
+  s += texture2D(tSrc, vUv + uDir * 3.2307692308).rgb * 0.0702702703;
+  s += texture2D(tSrc, vUv - uDir * 3.2307692308).rgb * 0.0702702703;
+  gl_FragColor = vec4(s, 1.0);
+}`;
+
+const WEN_COMP_FS = `
+uniform sampler2D tScene; uniform sampler2D tBloom;
+uniform float uBloom, uVignette, uGrain, uSharpen, uExposure, uWhite, uSat, uTime;
+uniform vec2 uTexel; uniform int uMode;
+varying vec2 vUv;
+
+// —— Solas：Uncharted2 ——
+vec3 WenU2(vec3 x){
+  float A = 0.40, B = 0.20, C = 0.20, D = 0.15, E = 0.03, F = 0.35;
+  return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+// —— Spooklementary：Lottes 2016（Complementary 改版） ——
+vec3 WenLottes(vec3 colorIn){
+  vec3 color = colorIn;
+  float initialLuminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
+  vec3 a = vec3(1.05), d = vec3(1.0), hdrMax = vec3(8.0), midIn = vec3(0.25), midOut = vec3(0.25);
+  vec3 a_d = a * d;
+  vec3 hdrMaxA = pow(hdrMax, a);
+  vec3 hdrMaxAD = pow(hdrMax, a_d);
+  vec3 midInA = pow(midIn, a);
+  vec3 midInAD = pow(midIn, a_d);
+  vec3 HM1 = hdrMaxA * midOut;
+  vec3 HM2 = hdrMaxAD - midInAD;
+  vec3 b = (-midInA + HM1) / (HM2 * midOut);
+  vec3 c = (hdrMaxAD * midInA - HM1 * midInAD) / (HM2 * midOut);
+  vec3 outC = pow(color, a) / (pow(color, a_d) * b + c);
+  // LinearToRGB
+  vec3 k = vec3(0.055);
+  outC = mix((vec3(1.0) + k) * pow(max(outC, 0.0), vec3(1.0 / 2.4)) - k, 12.92 * outC, step(outC, vec3(0.0031308)));
+  // 暗部提亮
+  float darkLift = smoothstep(0.1, 0.0, initialLuminance);
+  vec3 smoothC = pow(max(color, 0.0), vec3(1.0 / 2.2));
+  outC = mix(outC, smoothC, darkLift * 0.75);
+  // Path to White
+  float modLum = pow(initialLuminance / 16.0, 1.0) * 16.0;
+  outC = mix(outC, vec3(1.0), smoothstep(0.0, 16.0, modLum));
+  // 暗部去饱和
+  outC = mix(outC, vec3(dot(outC, vec3(0.2126, 0.7152, 0.0722))), smoothstep(0.1, 0.0, initialLuminance) * 0.25);
+  return clamp(outC, 0.0, 1.0);
+}
+vec3 WenSaturation(vec3 color, float sat){
+  float gray = dot(color, vec3(0.299, 0.587, 0.114));
+  return color * sat - gray * (sat - 1.0);
+}
+void main(){
+  vec2 uv = vUv;
+  vec3 c = texture2D(tScene, uv).rgb;
+  if (uSharpen > 0.01) {
+    vec3 s = texture2D(tScene, uv + vec2(uTexel.x, 0.0)).rgb
+           + texture2D(tScene, uv - vec2(uTexel.x, 0.0)).rgb
+           + texture2D(tScene, uv + vec2(0.0, uTexel.y)).rgb
+           + texture2D(tScene, uv - vec2(0.0, uTexel.y)).rgb;
+    s *= 0.25;
+    c += (c - s) * uSharpen;
+  }
+  c += texture2D(tBloom, uv).rgb * uBloom;
+  c *= uExposure;
+  vec3 outc;
+  if (uMode == 0) {
+    outc = WenU2(c) / max(WenU2(vec3(uWhite)), 1e-5);
+    outc = pow(max(outc, 0.0), vec3(1.0 / 2.2));
+    outc = WenSaturation(outc, uSat);
+  } else {
+    outc = WenLottes(c);
+    outc = WenSaturation(outc, uSat);
+  }
+  // 暗角
+  vec2 d = uv - 0.5;
+  float vig = 1.0 - uVignette * dot(d, d) * 1.6;
+  outc *= clamp(vig, 0.0, 1.0);
+  // 抖动（Solas 的 Bayer 抖动）
+  if (uGrain > 0.00001) {
+    float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    outc += (n - 0.25) * uGrain * 2.0;
+  }
+  gl_FragColor = vec4(clamp(outc, 0.0, 1.0), 1.0);
+}`;
+
+// ---------- 天空盒：两个包各自的大气模型 ----------
+const WEN_SKY_VS = `
+varying vec3 vWorld;
+void main(){
+  vWorld = normalize(position);   // 传归一化方向，避免大坐标在低精度下出现环状色带
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const WEN_SKY_FS = `
+precision highp float;
+uniform vec3 uSunDir; uniform vec3 uVanillaSky; uniform vec3 uLightNight;
+uniform float uDayF; uniform float uNightF; uniform float uNoonF; uniform float uTime; uniform float uScale; uniform int uMode;
+varying vec3 vWorld;
+float hash21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+void main(){
+  vec3 d = normalize(vWorld);
+  vec3 col;
+  if (uMode == 0) {
+    // —— Solas：getAtmosphere() 的散射 + 高度衰减 ——
+    vec3 skyTint = vec3(0.95, 0.72 + uDayF * 0.28, 0.78 + uDayF * 0.32);
+    vec3 daySky = normalize(uVanillaSky + 0.000001) * skyTint * 0.78;
+    float VoS = max(dot(d, uSunDir), 0.0);
+    float VoS2 = VoS * VoS;
+    float greenBandElev = d.y - 0.1;
+    float greenBand = exp(-(greenBandElev * greenBandElev) / 0.025) * 0.2 * (1.0 - VoS);
+    vec3 scatteringColor = vec3(
+      1.0 + VoS2 * (0.5 - uDayF * 0.5),
+      0.35 + greenBand + 0.1 + uDayF * 0.2,
+      uDayF * 0.1
+    ) * (1.0 + VoS2);
+    float scattering = pow(clamp(1.0 - max(d.y, 0.0), 0.0, 1.0), 3.0 - VoS * 1.5) * (0.5 - uDayF * 0.2);
+    daySky = mix(daySky, scatteringColor * 0.85, scattering * 1.15);
+    float density = clamp(1.0 - max(d.y, 0.0) * (0.65 + uNightF * 1.5), 0.0, 1.0) + uNightF * 0.2;
+    col = daySky * density;
+    col = mix(col, uLightNight * 0.5, uNightF);
+    if (uNightF > 0.03) {
+      vec3 p = d * 180.0;
+      vec3 id = floor(p);
+      float h = hash21(id.xy + id.z * 17.0);
+      float star = step(0.9965, h) * (0.55 + 0.45 * sin(uTime * 2.2 + h * 60.0));
+      col += vec3(star) * uNightF * 1.6;
+    }
+  } else {
+    // —— Spooklementary：skyColors.glsl 的三段天空 ——
+    float invNoon = 1.0 - uNoonF;
+    vec3 skyM = sqrt(max(uVanillaSky, vec3(0.0)));
+    vec3 noonUp = pow(skyM, vec3(0.8)) * vec3(0.7255, 0.7098, 0.6824);
+    vec3 noonMid = pow(skyM, vec3(2.3)) * 1.35 * 1.35 + noonUp * 0.75 - vec3(0.0, 0.1, 0.13);
+    vec3 noonDown = skyM * 0.95 + noonUp * 0.25;
+    vec3 sunsetUp = skyM * vec3(0.4471, 0.3333, 0.3059);
+    vec3 sunsetMid = skyM * vec3(1.8, 1.3, 1.2);
+    vec3 sunsetDown = vec3(1.2, 0.86, 0.5) * 0.5 + 0.25 * sunsetMid;
+    vec3 up = mix(noonUp, sunsetUp, invNoon);
+    vec3 mid = mix(noonMid, sunsetMid, invNoon) * 1.2;
+    vec3 down = mix(noonDown, sunsetDown, invNoon) * 1.4;
+    col = mix(down, mid, smoothstep(-0.05, 0.45, d.y));
+    col = mix(col, up, smoothstep(0.1, 1.0, d.y));
+    vec3 nightColFactor = 0.9 * vec3(0.0098, 0.0196, 0.03335) + uVanillaSky * 0.35;
+    vec3 nightUp = pow(nightColFactor, vec3(0.6118)) * 0.45;
+    vec3 nightMid = sqrt(nightUp) * 0.25;
+    vec3 nightDown = nightMid * vec3(0.6588, 0.6588, 0.7059);
+    vec3 night = mix(nightDown, nightMid, smoothstep(-0.05, 0.4, d.y));
+    night = mix(night, nightUp, smoothstep(0.1, 1.0, d.y));
+    col = mix(col, night, uNightF);
+  }
+  col = max(col, vec3(0.0));
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(lum), col, 1.35);
+  // —— 两包天空的通透度/冷调：Solas 更亮更蓝，Spook 压暗偏冷 ——
+  if (uMode == 0) {
+    col *= mix(0.60, 1.10, uDayF);
+  } else {
+    col *= vec3(0.86, 0.95, 1.16);
+  }
+  gl_FragColor = vec4(max(col, vec3(0.0)) * uScale, 1.0);
+}`;
+
+function wenInitPost() {
+  const gl2 = !!(renderer.capabilities && renderer.capabilities.isWebGL2);
+  const type = gl2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  const opts = { type, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
+  wenFx.sceneRT = new THREE.WebGLRenderTarget(2, 2, Object.assign({}, opts, { depthBuffer: true }));
+  wenFx.sceneRT.texture.encoding = THREE.LinearEncoding;
+  wenFx.bloomA = new THREE.WebGLRenderTarget(2, 2, opts);
+  wenFx.bloomB = new THREE.WebGLRenderTarget(2, 2, opts);
+  wenFx.brightMat = new THREE.ShaderMaterial({
+    uniforms: { tScene: { value: null }, uThreshold: { value: 1.0 } },
+    vertexShader: WEN_QUAD_VS, fragmentShader: WEN_BRIGHT_FS, depthTest: false, depthWrite: false
+  });
+  wenFx.blurMat = new THREE.ShaderMaterial({
+    uniforms: { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } },
+    vertexShader: WEN_QUAD_VS, fragmentShader: WEN_BLUR_FS, depthTest: false, depthWrite: false
+  });
+  wenFx.compMat = new THREE.ShaderMaterial({
+    uniforms: {
+      tScene: { value: null }, tBloom: { value: null },
+      uBloom: { value: 1 }, uVignette: { value: 0 }, uGrain: { value: 0 }, uSharpen: { value: 0 },
+      uExposure: { value: 1 }, uWhite: { value: 12 }, uSat: { value: 1 }, uTime: { value: 0 },
+      uTexel: { value: new THREE.Vector2() }, uMode: { value: 0 }
+    },
+    vertexShader: WEN_QUAD_VS, fragmentShader: WEN_COMP_FS, depthTest: false, depthWrite: false
+  });
+  wenFx.quadScene = new THREE.Scene();
+  wenFx.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
+  wenFx.quadMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), wenFx.brightMat);
+  wenFx.quadMesh.frustumCulled = false;
+  wenFx.quadScene.add(wenFx.quadMesh);
+  wenFx.ready = true;
+}
+
+function wenResizePost(w, h) {
+  wenFx.w = w; wenFx.h = h;
+  wenFx.sceneRT.setSize(w, h);
+  const bw = Math.max(2, Math.floor(w / 4)), bh = Math.max(2, Math.floor(h / 4));
+  wenFx.bloomA.setSize(bw, bh);
+  wenFx.bloomB.setSize(bw, bh);
+  wenFx.compMat.uniforms.uTexel.value.set(1 / w, 1 / h);
+}
+
+function wenQuadPass(mat, target) {
+  wenFx.quadMesh.material = mat;
+  renderer.setRenderTarget(target);
+  renderer.clear();
+  renderer.render(wenFx.quadScene, wenFx.quadCam);
+}
+
+function wenRender() {
+  const P = WEN_PROFILES[wenProfile];
+  if (!P) { renderer.render(scene, camera); return; }
+  if (!wenFx.ready) wenInitPost();
+  const pr = renderer.getPixelRatio();
+  const w = Math.max(2, Math.floor(innerWidth * pr));
+  const h = Math.max(2, Math.floor(innerHeight * pr));
+  if (wenFx.w !== w || wenFx.h !== h) wenResizePost(w, h);
+  // 1) 场景进 HDR 缓冲（不做色调映射）
+  renderer.setRenderTarget(wenFx.sceneRT);
+  renderer.clear();
+  renderer.render(scene, camera);
+  if (window.WEN_FX_RAW) {
+    if (!wenFx.rawMat) wenFx.rawMat = new THREE.MeshBasicMaterial({ map: wenFx.sceneRT.texture });
+    wenFx.rawMat.map = wenFx.sceneRT.texture;
+    wenQuadPass(wenFx.rawMat, null);
+    return;
+  }
+  // 2) 亮部提取
+  wenFx.brightMat.uniforms.tScene.value = wenFx.sceneRT.texture;
+  wenFx.brightMat.uniforms.uThreshold.value = wenProfile === 'solas' ? 1.0 : 1.6;
+  wenQuadPass(wenFx.brightMat, wenFx.bloomA);
+  // 3) 两次高斯（横/竖）
+  const bw = wenFx.bloomA.width, bh = wenFx.bloomA.height;
+  for (let i = 0; i < 2; i++) {
+    wenFx.blurMat.uniforms.tSrc.value = wenFx.bloomA.texture;
+    wenFx.blurMat.uniforms.uDir.value.set(1.0 / bw, 0);
+    wenQuadPass(wenFx.blurMat, wenFx.bloomB);
+    wenFx.blurMat.uniforms.tSrc.value = wenFx.bloomB.texture;
+    wenFx.blurMat.uniforms.uDir.value.set(0, 1.0 / bh);
+    wenQuadPass(wenFx.blurMat, wenFx.bloomA);
+  }
+  // 4) 合成 + 色调映射
+  const u = wenFx.compMat.uniforms;
+  u.tScene.value = wenFx.sceneRT.texture;
+  u.tBloom.value = wenFx.bloomA.texture;
+  u.uBloom.value = P.bloom;
+  u.uVignette.value = P.vignette;
+  u.uGrain.value = P.grain;
+  u.uSharpen.value = P.sharpen;
+  u.uExposure.value = P.exposure;
+  u.uWhite.value = P.white || 12;
+  u.uSat.value = P.sat;
+  u.uTime.value = performance.now() / 1000;
+  u.uMode.value = wenProfile === 'solas' ? 0 : 1;
+  wenQuadPass(wenFx.compMat, null);
+}
+
+// ---------- 光照：两包各自的日光/环境色（按昼夜插值） ----------
+function wenLerp3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+
+function wenUpdateLights() {
+  const P = WEN_PROFILES[wenProfile];
+  if (!P || !sunLight || !ambientLight) return;
+  const phi = (timeOfDay / DAY_TICKS) * Math.PI * 2;
+  const dy = Math.sin(phi), dx = Math.cos(phi);
+  const dayF = Math.min(1, Math.max(0, dy * 2.6));
+  const nightF = Math.min(1, Math.max(0, -dy * 2.6));
+  const twilightF = Math.min(1, Math.max(0, 1 - Math.abs(dy) * 3.6));
+  let light, ambient;
+  if (wenProfile === 'solas') {
+    // Solas：LIGHT_/AMBIENT_ 表，日出日落 (255,134,102)×1.6 / 黄昏 (255,160,112)×1.7
+    const noonL = [1.72, 1.61, 1.52];
+    const twilightL = [1.60, 0.84, 0.64];
+    const eveningL = [1.70, 1.067, 0.747];
+    const nightL = [0.12, 0.21, 0.35];
+    light = wenLerp3(nightL, noonL, dayF);
+    light = wenLerp3(light, twilightF > 0 && dy > 0 ? twilightL : eveningL, twilightF * 0.85);
+    const noonA = [0.34, 0.39, 0.54];
+    const twilightA = [0.40, 0.31, 0.42];
+    const nightA = [0.10, 0.135, 0.20];
+    ambient = wenLerp3(nightA, noonA, dayF);
+    ambient = wenLerp3(ambient, twilightA, twilightF * 0.8);
+  } else {
+    // Spooklementary：noonClearLightColor ×2.05 ×0.2、sunset ×5 ×0.2、night ×0.9×0.4 ×0.2
+    const noonL = [0.2665, 0.2255, 0.1538];
+    const sunsetL = [0.512, 0.302, 0.164];
+    const nightL = [0.012, 0.0112, 0.016];
+    light = wenLerp3(nightL, noonL, dayF);
+    light = wenLerp3(light, sunsetL, twilightF * 0.9);
+    const skyM = [0.55, 0.71, 1.0];
+    const noonA = [Math.pow(skyM[0], 0.75) * 0.85 * 0.45, Math.pow(skyM[1], 0.75) * 0.85 * 0.45, Math.pow(skyM[2], 0.75) * 0.85 * 0.45];
+    const nightA = [0.056, 0.075, 0.106];
+    ambient = wenLerp3(nightA, noonA, dayF);
+    ambient = wenLerp3(ambient, [0.10, 0.075, 0.075], twilightF * 0.7);
+  }
+  // 前向渲染里 albedo 直接乘光色，需要把包内 HDR 光强换算到「曝光前」的量级
+  const gain = wenProfile === 'solas' ? 0.17 : 0.42;
+  sunLight.color.setRGB(light[0] * gain, light[1] * gain, light[2] * gain);
+  sunLight.intensity = 1.0;
+  ambientLight.color.setRGB(ambient[0] * gain, ambient[1] * gain, ambient[2] * gain);
+  ambientLight.intensity = 1.0;
+  if (hemiLight) hemiLight.intensity = 0;
+  // 太阳方位（Solas 的 SUN_ANGLE_OVERWORLD = -40°）
+  const elev = dy, az = dx;
+  if (sunLight) {
+    sunLight.position.set(camera.position.x + az * 120, camera.position.y + Math.max(elev, 0.08) * 120, camera.position.z + 60);
+    sunLight.target.position.set(camera.position.x, camera.position.y - 10, camera.position.z);
+    sunLight.target.updateMatrixWorld();
+  }
+  // 天空 uniform
+  if (wenFx.skyMat) {
+    const u = wenFx.skyMat.uniforms;
+    u.uSunDir.value.set(az, Math.max(elev, -0.6), 0).normalize();
+    u.uDayF.value = dayF;
+    u.uNightF.value = nightF;
+    u.uNoonF.value = Math.min(1, Math.max(0, dy * 1.6));
+    u.uTime.value = performance.now() / 1000;
+    // 原版天空色（两包都以它为基底）
+    const sk = skyForTicks(timeOfDay)[0];
+    let sc = [sk[0] / 255, sk[1] / 255, sk[2] / 255];
+    if (weatherState !== 'clear') sc = sc.map(v => v * 0.75);
+    u.uVanillaSky.value.setRGB(sc[0], sc[1], sc[2]);
+    u.uLightNight.value.setRGB(0.12, 0.21, 0.35);
+    u.uScale.value = wenProfile === 'solas' ? 0.30 : 0.52;
+  }
+  // 光柱强度跟随包内 VL_STRENGTH
+  if (godRayGroup) {
+    const strength = Math.max(0, Math.min(1, (dy + 0.1) * 1.1)) * (weatherState === 'clear' ? 1 : 0.5);
+    godRayGroup.children.forEach((sp, i) => {
+      // 光柱只是补充：光晕/泛光由后处理做，这里压很低，避免在天空上看出条纹
+      const base = wenProfile === 'solas' ? 0.055 : 0.075;
+      sp.material.opacity = base * strength * (1 - i * 0.3);
+    });
+  }
+  // 太阳/月亮亮度：HDR 里给到 6 倍，交给合成阶段压回去
+  if (sunSprite && sunSprite.material) sunSprite.material.color.setRGB(6, 5.2, 4.6);
+  if (moonSprite && moonSprite.material) moonSprite.material.color.setRGB(0.9, 1.0, 1.3);
+}
+
+// ---------- 切换：安装/卸载光影管线 ----------
+function wenApplyProfile() {
+  const want = wenActiveProfile();
+  const changed = want !== wenProfile;
+  wenProfile = want;
+  const P = WEN_PROFILES[wenProfile];
+  if (!P) {
+    renderer.setRenderTarget(null);
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    if (wenFx.sky) wenFx.sky.visible = false;
+    if (sunSprite && sunSprite.material) sunSprite.material.color.setRGB(1, 1, 1);
+    if (moonSprite && moonSprite.material) moonSprite.material.color.setRGB(1, 1, 1);
+    return;
+  }
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.outputEncoding = THREE.LinearEncoding;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if (sunLight) {
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(P.shadowSize, P.shadowSize);
+    sunLight.shadow.radius = P.shadowRadius;
+    sunLight.shadow.bias = -0.0008;
+    sunLight.shadow.normalBias = 0.05;
+  }
+  if (scene && scene.fog) {
+    scene.fog.near = P.fogNear;
+    scene.fog.far = P.fogFar;
+  }
+  if (scene) scene.background = null;
+  if (typeof cloudGroup !== 'undefined' && cloudGroup) cloudGroup.visible = !wenProfile;
+  if (!wenFx.sky) wenBuildSky();
+  wenFx.sky.visible = true;
+  wenFx.skyMat.uniforms.uMode.value = wenProfile === 'solas' ? 0 : 1;
+  if (changed) { rebuildBlockMaterials(); if (gameState === 'playing') markAllChunksDirty(); }
+}
+
+function wenBuildSky() {
+  const geo = new THREE.SphereGeometry(420, 32, 20);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+      uVanillaSky: { value: new THREE.Color(0.47, 0.65, 1.0) },
+      uLightNight: { value: new THREE.Color(0.12, 0.21, 0.35) },
+      uDayF: { value: 1 }, uNightF: { value: 0 }, uNoonF: { value: 1 }, uTime: { value: 0 },
+      uScale: { value: 0.3 }, uMode: { value: 0 }
+    },
+    vertexShader: WEN_SKY_VS, fragmentShader: WEN_SKY_FS,
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1000;
+  mesh.visible = false;
+  scene.add(mesh);
+  wenFx.sky = mesh; wenFx.skyMat = mat;
+}
+
 function applyGraphicsSettings() {
   renderGfxToggles();
   const canvas = document.getElementById('game-canvas');
   if (canvas) canvas.classList.toggle('fx-vibrant', gfxDV);
   const vig = document.getElementById('fx-vignette');
-  if (vig) vig.classList.toggle('on', gfxDV && gameState === 'playing');
+  if (vig) vig.classList.toggle('on', !wenProfile && gfxDV && gameState === 'playing');
   if (sunGlowSprite) sunGlowSprite.visible = gfxDV;
   if (skyGlowMesh) skyGlowMesh.visible = gfxDV;
-  if (godRayGroup) godRayGroup.visible = gfxDV || gfxRT;
+  if (godRayGroup) godRayGroup.visible = !wenActiveProfile() && (gfxDV || gfxRT);
   if (!renderer) return;
-  // 光线追踪：1.5 倍超采样 + 软阴影 + ACES 色调映射；灵动视效：像素化硬阴影
-  renderer.setPixelRatio(gfxRT ? 1.5 : (gfxDV ? 1.25 : 1));
+  // 两个光影包都用后处理管线，超采样交给合成阶段，不额外拉高像素比（手机端尤其吃不住）
+  renderer.setPixelRatio(gfxRT ? 1.25 : (gfxDV ? 1.15 : 1));
   renderer.setSize(innerWidth, innerHeight);
-  renderer.toneMapping = gfxRT ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-  renderer.toneMappingExposure = gfxRT ? 1.12 : 1;
-  renderer.shadowMap.enabled = gfxLit();
-  renderer.shadowMap.type = THREE.BasicShadowMap;
-  if (sunLight) {
-    sunLight.castShadow = gfxLit();
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.radius = gfxRT ? 2.5 : 0;
+  wenApplyProfile();
+  if (!wenProfile) {
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMappingExposure = 1;
+    renderer.shadowMap.enabled = false;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    if (sunLight) { sunLight.castShadow = false; sunLight.shadow.radius = 0; }
+  } else {
+    applyWorldShadows();
   }
-  if (hemiLight) hemiLight.intensity = gfxRT ? Math.max(0.18, daylight * 0.45) : 0;
-  if (worldGroup) applyWorldShadows();
+  if (hemiLight && !wenProfile) hemiLight.intensity = 0;
   // 灯光强度跟随当前模式（灵动/光线追踪用真实灯光，关闭时回到无光常量）
   if (ambientLight && sunLight) {
     if (gfxLit()) {
@@ -8008,9 +8474,12 @@ function setDaylight(v) {
     m.color.copy(m.userData.baseColor).multiplyScalar(v);
   }
   if (gfxLit()) {
-    if (ambientLight) ambientLight.intensity = 0.5 + v * 0.6;
-    if (sunLight) sunLight.intensity = 0.18 + v * 0.75;
-    if (hemiLight) hemiLight.intensity = gfxRT ? Math.max(0.18, v * 0.45) : 0;
+    if (wenProfile) { try { wenUpdateLights(); } catch (e) {} }
+    else {
+      if (ambientLight) ambientLight.intensity = 0.5 + v * 0.6;
+      if (sunLight) sunLight.intensity = 0.18 + v * 0.75;
+      if (hemiLight) hemiLight.intensity = 0;
+    }
   } else {
     if (ambientLight) ambientLight.intensity = 1.5;
     if (sunLight) sunLight.intensity = 1.0;
@@ -8082,7 +8551,8 @@ function updateCelestials() {
     // 光柱朝太阳方向铺开，随昼夜改变强度
     const strength = Math.max(0, Math.min(1, (dy + 0.1) * 1.1)) * (weatherState === 'clear' ? 1 : 0.55);
     godRayGroup.position.set(camera.position.x + dx * 150, camera.position.y + Math.max(dy, -0.1) * 150, camera.position.z);
-    godRayGroup.visible = (gfxDV || gfxRT) && strength > 0.02 && !isUnderground();
+    // 光柱改由后处理负责；旧的精灵光柱在光影包模式下会露出条纹，直接关掉
+    godRayGroup.visible = !wenProfile && (gfxDV || gfxRT) && strength > 0.02 && !isUnderground();
     godRayGroup.children.forEach((sp, i) => {
       sp.material.opacity = (gfxRT ? 0.26 : 0.19) * strength * (1 - i * 0.22);
       sp.material.rotation = (timeOfDay / DAY_TICKS) * Math.PI * 2 * 0.15;
@@ -8101,6 +8571,9 @@ function updateCelestials() {
 
 function updateClouds() {
   if (!cloudGroup) return;
+  // Solas 包内 clouds=off（shaders.properties），云层整层关掉
+  if (wenProfile) { cloudGroup.visible = false; return; }
+  cloudGroup.visible = true;
   cloudGroup.visible = !isUnderground();
   if (player) {
     cloudGroup.position.x = player.x;
@@ -8112,7 +8585,8 @@ function updateClouds() {
 }
 
 function updateSky() {
-  if (!scene || !scene.background) return;
+  if (!scene) return;
+  if (!scene.background && !wenProfile) return;
   let col, light;
   const r = skyForTicks(timeOfDay);
   col = r[0]; light = r[1];
@@ -8131,6 +8605,22 @@ function updateSky() {
       scene.fog.near = 0.4;
       scene.fog.far = 18;
     }
+  } else if (wenProfile) {
+    // 光影包模式：天空交给包内的天空模型，雾色取地平线色
+    const P = WEN_PROFILES[wenProfile];
+    scene.background = null;
+    if (wenFx.sky) {
+      wenFx.sky.visible = !isUnderground();
+      wenFx.sky.position.set(camera.position.x, camera.position.y, camera.position.z);
+    }
+    if (scene.fog) {
+      const hz = wenProfile === 'solas'
+        ? [col[0] / 255 * 0.85, col[1] / 255 * 0.9, col[2] / 255 * 1.0]
+        : [col[0] / 255 * 1.05, col[1] / 255 * 1.0, col[2] / 255 * 0.98];
+      scene.fog.color.setRGB(hz[0], hz[1], hz[2]);
+      scene.fog.near = P.fogNear;
+      scene.fog.far = P.fogFar;
+    }
   } else {
     scene.background.setRGB(col[0] / 255, col[1] / 255, col[2] / 255);
     if (scene.fog) {
@@ -8142,11 +8632,12 @@ function updateSky() {
   }
   if (skyGlowMesh && skyGlowMesh.material) {
     skyGlowMesh.material.color.setRGB(Math.min(1, col[0] / 255 * 0.65 + 0.1), Math.min(1, col[1] / 255 * 0.6 + 0.12), Math.min(1, col[2] / 255 * 0.5 + 0.2));
-    skyGlowMesh.material.opacity = gfxDV ? (weatherState === 'clear' ? 0.16 : 0.1) : 0;
+    skyGlowMesh.material.opacity = (!wenProfile && gfxDV) ? (weatherState === 'clear' ? 0.16 : 0.1) : 0;
   }
   setDaylight(light);
   updateCelestials();
   updateClouds();
+  if (wenProfile) { try { wenUpdateLights(); } catch (e) {} }
 }
 
 function timeString(t) {
@@ -9112,9 +9603,12 @@ function rebuildWorldMesh(only) {
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
       geometry.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uv, 2));
       geometry.setAttribute('color', new THREE.Float32BufferAttribute(bucket.col, 3));
+      // 受光材质（Lambert/Phong）需要法线，缺了法线整块会渲染成全黑
+      if (gfxLit()) geometry.computeVertexNormals();
       geometry.computeBoundingSphere();
       const mesh = new THREE.Mesh(geometry, material);
       mesh.frustumCulled = true;
+      if (gfxLit()) { mesh.castShadow = true; mesh.receiveShadow = true; }
       g.add(mesh);
     };
     // 整个区块的实心方块合成一个网格（贴图走图集）
@@ -10695,7 +11189,7 @@ function gameLoop() {
     lastTime = performance.now();
     return;
   }
-  renderer.render(scene, camera);
+  if (wenProfile) wenRender(); else renderer.render(scene, camera);
 
   // 水面反射（CubeCamera）已关闭：它会每 45 帧把整个场景重渲 6 遍，帧率直接腰斩
   if (gfxLit()) {
