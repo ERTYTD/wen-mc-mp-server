@@ -945,7 +945,7 @@ html.xbox-mode .touch-btn { display: none !important; }
 
 /* DEMO 试用倒计时 */
 #demo-timer {
-  position: fixed; top: 14px; right: 16px; z-index: 120;
+  position: fixed; top: auto; bottom: 10px; right: 14px; z-index: 120; font-size: 14px; padding: 4px 10px;
   display: none; align-items: center; gap: 8px;
   padding: 8px 14px; background: rgba(0, 0, 0, 0.62);
   border: 2px solid #000;
@@ -1257,6 +1257,222 @@ html.xbox-mode .touch-btn { display: none !important; }
 body.banned { pointer-events: none; }
 body.banned #ban-overlay { pointer-events: auto; }
 body.banned button, body.banned .account-entry, body.banned .mc-button { filter: grayscale(0.6) brightness(0.75); }
+
+/* ================= 网易版（Mccn 3.10.5）手游主菜单复刻 ================= */
+#menu-screen { display: block; }
+#mccn-stage {
+  position: absolute; left: 50%; top: 50%;
+  width: 1920px; height: 1200px;
+  transform: translate(-50%, -50%) scale(var(--mccn-s, 1));
+  transform-origin: 50% 50%;
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+#mccn-shade {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 62%, rgba(0,0,0,0) 30%, rgba(0,0,0,.42) 100%),
+    linear-gradient(to bottom, rgba(0,0,0,.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 72%, rgba(0,0,0,.45) 100%);
+}
+#mccn-avatar {
+  position: absolute; left: 460px; top: 316px; width: 1000px; height: 760px;
+  z-index: 2; pointer-events: none; filter: drop-shadow(0 26px 30px rgba(0,0,0,.45));
+}
+.mccn-txt { color: #fff; font-weight: 800; text-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 10px rgba(0,0,0,.5); }
+
+/* —— 左上玩家卡片 —— */
+#account-entry {
+  position: absolute; left: 30px; top: 22px; width: 570px; height: 160px;
+  z-index: 12; cursor: pointer; background: none; border: none; padding: 0; text-align: left;
+}
+#account-entry > canvas { display: none; }
+#account-entry .mccn-head {
+  position: absolute; left: 0; top: 0; width: 128px; height: 100px;
+  border: 4px solid #8ae04a; background: #23262b;
+  box-shadow: 0 0 0 3px rgba(0,0,0,.75), inset 0 0 16px rgba(0,0,0,.65);
+  overflow: hidden;
+}
+#mccn-head { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+#account-entry .mccn-lv {
+  position: absolute; left: 140px; top: 0; width: 50px; height: 44px;
+  background: linear-gradient(#fbe97b, #e5bb2d); color: #4a2b06;
+  font-size: 26px; font-weight: 900; display: flex; align-items: center; justify-content: center;
+  border-radius: 4px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.18), 0 2px 4px rgba(0,0,0,.4);
+}
+#account-entry .mccn-namebar {
+  position: absolute; left: 198px; top: 0; width: 372px; height: 44px;
+  background: rgba(28,30,36,.72); border: 2px solid rgba(255,255,255,.18); border-radius: 5px;
+  display: flex; align-items: center; padding: 0 14px; overflow: hidden;
+}
+#acc-entry-label { font-size: 24px; color: #fff; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#account-entry .mccn-xp {
+  position: absolute; left: 140px; top: 50px; width: 430px; height: 12px;
+  background: rgba(0,0,0,.6); border-radius: 6px; overflow: hidden;
+}
+#account-entry .mccn-xp i { display: block; height: 100%; background: linear-gradient(#b3ef67, #5fbf22); }
+#account-entry .mccn-wallet { position: absolute; left: 140px; top: 72px; display: flex; align-items: center; gap: 10px; }
+#account-entry .mccn-wallet .em { width: 26px; height: 26px; }
+#account-entry .mccn-wallet .cnt { font-size: 24px; color: #eaf6ff; font-weight: 800; text-shadow: 0 2px 3px rgba(0,0,0,.8); }
+#account-entry .mccn-wallet .plus {
+  width: 38px; height: 38px; margin-left: 44px; border-radius: 5px;
+  background: rgba(58,62,70,.9); border: 2px solid rgba(255,255,255,.28);
+  color: #fff; font-size: 26px; font-weight: 700; line-height: 34px; text-align: center;
+}
+#account-entry .mccn-wallet .club {
+  height: 40px; padding: 0 14px; border-radius: 5px; display: flex; align-items: center; gap: 8px;
+  background: linear-gradient(#fbe07a, #e2ae2a); border: 2px solid #a4700f;
+  color: #4a2b06; font-size: 24px; font-weight: 900;
+}
+#account-entry .mccn-wallet .club .cico { width: 22px; height: 22px; }
+
+/* —— 左侧功能 —— */
+.mccn-left { position: absolute; left: 40px; top: 192px; width: 124px; z-index: 12; }
+.mccn-quick { width: 124px; text-align: center; margin-bottom: 22px; cursor: pointer; }
+.mccn-quick .qico {
+  width: 82px; height: 82px; margin: 0 auto 2px; display: flex; align-items: center; justify-content: center;
+  filter: drop-shadow(0 0 16px rgba(255,190,60,.55)) drop-shadow(0 4px 6px rgba(0,0,0,.5));
+}
+.mccn-quick .qlabel { font-size: 26px; color: #fff; font-weight: 800; text-shadow: 0 3px 0 rgba(0,0,0,.55), 0 0 10px rgba(0,0,0,.6); }
+.mccn-quick:hover .qico { filter: drop-shadow(0 0 22px rgba(255,215,110,.9)) drop-shadow(0 4px 6px rgba(0,0,0,.5)); }
+
+/* —— 右上顶栏 —— */
+.mccn-gift {
+  position: absolute; left: 1252px; top: 16px; width: 268px; height: 66px; z-index: 12; cursor: pointer;
+  background: linear-gradient(180deg, #ffe89a, #f0c245);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+  border: 3px solid #fff3c0; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  box-shadow: 0 4px 12px rgba(0,0,0,.45);
+}
+.mccn-gift .txt { font-size: 24px; font-weight: 900; color: #7d4708; text-shadow: 0 2px 0 rgba(255,255,255,.6); }
+.mccn-topitem { position: absolute; top: 14px; width: 108px; text-align: center; z-index: 12; cursor: pointer; }
+.mccn-topitem .tlabel { font-size: 26px; color: #fff; font-weight: 800; text-shadow: 0 3px 0 rgba(0,0,0,.6); }
+.mccn-topitem .reddot {
+  position: absolute; right: 4px; top: -6px; min-width: 30px; height: 30px; border-radius: 15px;
+  background: linear-gradient(#ff6a5c, #d92c22); color: #fff; font-size: 22px; font-weight: 900;
+  line-height: 30px; border: 2px solid #fff;
+}
+
+/* —— 活动横幅 —— */
+.mccn-banners { position: absolute; left: 1352px; top: 196px; width: 500px; z-index: 11; }
+.mccn-banner {
+  position: relative; width: 500px; height: 118px; border-radius: 10px; overflow: hidden;
+  margin-bottom: 8px; cursor: pointer; border: 2px solid rgba(255,255,255,.35);
+  box-shadow: 0 6px 16px rgba(0,0,0,.5);
+}
+.mccn-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mccn-banner .t {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+  font-size: 46px; font-weight: 900; letter-spacing: 4px; color: #fff;
+  text-shadow: 0 0 14px rgba(120,180,255,.95), 0 3px 0 rgba(20,40,90,.85);
+}
+.mccn-banner:hover { filter: brightness(1.08); }
+
+/* —— 右侧按钮 —— */
+.mccn-actions { position: absolute; left: 1352px; top: 0; width: 500px; z-index: 12; }
+.mccn-btn {
+  position: absolute; left: 0; width: 500px;
+  display: flex; align-items: center; justify-content: center; gap: 16px;
+  border-radius: 10px; cursor: pointer; color: #fff; font-weight: 900; letter-spacing: 2px;
+  font-family: inherit;
+  background-image: var(--tex), linear-gradient(180deg, var(--c1), var(--c2));
+  background-size: 100% 100%, 100% 100%;
+  background-blend-mode: soft-light, normal;
+  border: 3px solid var(--bd);
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,.18), 0 7px 0 rgba(0,0,0,.35), 0 10px 22px rgba(0,0,0,.35);
+  text-shadow: 0 3px 0 rgba(0,0,0,.32), 0 0 8px rgba(0,0,0,.3);
+  transition: filter .1s ease, transform .06s ease;
+  --tex: url('assets/ui/bedrock_btn_normal.png');
+}
+.mccn-btn:hover { --tex: url('assets/ui/bedrock_btn_hover.png'); filter: brightness(1.07); }
+.mccn-btn:active { --tex: url('assets/ui/bedrock_btn_pressed.png'); transform: translateY(4px); box-shadow: inset 0 0 0 3px rgba(255,255,255,.16), 0 3px 0 rgba(0,0,0,.35); }
+.mccn-btn.disabled, .mccn-btn:disabled { --tex: url('assets/ui/bedrock_btn_disabled.png'); filter: grayscale(.85) brightness(.82); cursor: not-allowed; }
+.mccn-btn .ico { width: 72px; height: 72px; flex: 0 0 auto; }
+.mccn-btn .corner {
+  position: absolute; right: -16px; top: -18px; padding: 0 14px; height: 46px; line-height: 46px;
+  background: linear-gradient(#ff8a4a, #e8421c); color: #fff; font-size: 28px; font-weight: 900;
+  border-radius: 8px 8px 8px 0; border: 3px solid #fff; transform: rotate(6deg);
+  text-shadow: 0 2px 0 rgba(0,0,0,.3); box-shadow: 0 4px 10px rgba(0,0,0,.45);
+}
+.mccn-btn .badge {
+  position: absolute; left: -18px; top: 50%; transform: translateY(-50%);
+  width: 56px; height: 56px; line-height: 50px; text-align: center; border-radius: 10px;
+  background: linear-gradient(#4aa8e8, #1f6fbf); border: 3px solid #cfeaff; color: #fff;
+  font-size: 30px; font-weight: 900; text-shadow: 0 2px 0 rgba(0,0,0,.35);
+}
+.mccn-btn.blue { top: 596px; height: 78px; font-size: 34px; --c1: #8fdcf7; --c2: #38b0e2; --bd: #d6f3ff; }
+.mccn-btn.gold { top: 690px; height: 142px; font-size: 54px; --c1: #f8d15a; --c2: #e0a021; --bd: #ffeeb0; }
+.mccn-btn.green { top: 848px; height: 154px; font-size: 56px; --c1: #6cc23a; --c2: #3d8f20; --bd: #c8f2a4; }
+
+/* —— 左下背景预览 —— */
+.mccn-bgpreview {
+  position: absolute; left: 40px; top: 810px; width: 404px; height: 252px; z-index: 11;
+  border-radius: 8px; border: 2px solid rgba(255,255,255,.42); overflow: hidden; cursor: pointer;
+  background: #10131a center/cover no-repeat;
+  box-shadow: 0 8px 22px rgba(0,0,0,.55);
+}
+.mccn-bgpreview::after {
+  content: '我的世界·光影小屋'; position: absolute; left: 10px; bottom: 8px;
+  font-size: 22px; color: #fff; font-weight: 800; text-shadow: 0 2px 6px #000;
+}
+.mccn-pill {
+  position: absolute; left: 456px; top: 1002px; height: 56px; padding: 0 24px; z-index: 12;
+  border-radius: 28px; border: 3px solid #b7f18a; cursor: pointer; color: #fff;
+  font-size: 26px; font-weight: 900; font-family: inherit; letter-spacing: 1px;
+  background-image: var(--tex), linear-gradient(#69c437, #3d8f20);
+  background-size: 100% 100%, 100% 100%;
+  background-blend-mode: soft-light, normal;
+  --tex: url('assets/ui/bedrock_btn_normal.png');
+  box-shadow: 0 5px 0 rgba(0,0,0,.35);
+  text-shadow: 0 2px 0 rgba(0,0,0,.3);
+}
+.mccn-pill:hover { --tex: url('assets/ui/bedrock_btn_hover.png'); filter: brightness(1.07); }
+.mccn-pill:active { --tex: url('assets/ui/bedrock_btn_pressed.png'); transform: translateY(3px); }
+
+/* —— 底部条 —— */
+.mccn-bottom { position: absolute; left: 0; top: 1074px; width: 1920px; height: 96px; z-index: 12; }
+.mccn-mic {
+  position: absolute; left: 36px; top: 6px; width: 78px; height: 78px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #555c66, #23262b);
+  border: 3px solid rgba(255,255,255,.35); display: flex; align-items: center; justify-content: center; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0,0,0,.55);
+}
+.mccn-mic .dot { position: absolute; right: 6px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: #4ee06a; border: 2px solid #123; }
+.mccn-chan {
+  position: absolute; left: 126px; top: 8px; width: 100px; height: 66px; border-radius: 6px; cursor: pointer;
+  background: rgba(24,26,32,.82); border: 2px solid rgba(255,255,255,.22);
+  display: flex; align-items: center; justify-content: center; font-size: 28px; color: #e8e8e8; font-weight: 700;
+}
+.mccn-chatbox {
+  position: absolute; left: 236px; top: 8px; width: 690px; height: 66px; border-radius: 6px;
+  background: rgba(24,26,32,.8); border: 2px solid rgba(255,255,255,.22);
+  display: flex; align-items: center; padding: 0 16px; cursor: text;
+}
+.mccn-chatbox span { font-size: 26px; color: #9aa0aa; }
+.mccn-emoji {
+  position: absolute; left: 940px; top: 12px; width: 58px; height: 58px; border-radius: 8px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; background: rgba(24,26,32,.6); border: 2px solid rgba(255,255,255,.18);
+}
+.mccn-bottomitem {
+  position: absolute; top: 2px; width: 150px; text-align: center; cursor: pointer;
+}
+.mccn-bottomitem .bico { width: 54px; height: 54px; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
+.mccn-bottomitem .blabel { font-size: 26px; color: #fff; font-weight: 800; text-shadow: 0 3px 0 rgba(0,0,0,.55); }
+.mccn-bottomitem .reddot {
+  position: absolute; right: 18px; top: -6px; min-width: 32px; height: 32px; border-radius: 16px;
+  background: linear-gradient(#ff6a5c, #d92c22); border: 2px solid #fff; color: #fff;
+  font-size: 22px; font-weight: 900; line-height: 30px;
+}
+.mccn-wifi { position: absolute; left: 24px; top: 1148px; z-index: 12; opacity: .95; }
+.mccn-version {
+  position: absolute; left: 120px; top: 1162px; font-size: 18px; color: rgba(255,255,255,.55);
+  text-shadow: 0 2px 3px #000; z-index: 12;
+}
+#menu-screen .copyright-text, #menu-screen .logo-container, #menu-screen #splash-text { display: none !important; }
+
+@media (max-width: 768px) {
+  #menu-screen { display: block; }
+}
 </style>
 <style id="hide-platform-badge">
   /* 隐藏托管平台注入的“登录 | 豆包 AI 生成”左下/右下悬浮条（comment.doubao.link 覆盖层） */
@@ -1424,40 +1640,207 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 
 <div id="menu-screen">
   <div id="menu-bg"></div>
-  <div class="logo-container">
-    <img id="main-logo" src="assets/logo-java.png" alt="Minecraft">
-  </div>
-  <div class="splash-text" id="splash-text"></div>
-  <div class="button-container" id="main-buttons">
-    <button class="mc-button" onclick="openWorldCreate()">单人游戏</button>
-    <button class="mc-button" id="btn-multiplayer" onclick="showServerList()">多人游戏</button>
-    <button class="mc-button" id="btn-market" onclick="openMarket()">商城</button>
-    <button class="mc-button m-only small-btn" onclick="showToast('语言设置（演示）')">语言</button>
-    <button class="mc-button m-only small-btn" id="btn-settings-m" onclick="openGraphicsMenu()">选项</button>
-  </div>
-  <div class="bottom-row" id="bottom-row">
-    <div id="menu-preview" class="m-only"><canvas id="preview-canvas"></canvas></div>
-    <div class="icon-btn hide-on-mobile" title="语言设置" onclick="showToast('语言设置（演示）')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5">
-        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><line x1="2" y1="12" x2="22" y2="12"/>
+  <div id="mccn-shade"></div>
+  <div id="mccn-stage">
+    <canvas id="mccn-avatar" width="1000" height="760"></canvas>
+
+    <!-- 左上：玩家卡片 -->
+    <div id="account-entry" onclick="openAccount()">
+      <div class="mccn-head"><canvas id="mccn-head" width="96" height="96"></canvas></div>
+      <div class="mccn-lv" id="mccn-lv">12</div>
+      <div class="mccn-namebar"><span id="acc-entry-label">登录</span></div>
+      <div class="mccn-xp"><i id="mccn-xp-fill" style="width:34%"></i></div>
+      <div class="mccn-wallet">
+        <svg class="em" viewBox="0 0 16 16" shape-rendering="crispEdges">
+          <path d="M8 1l5 3v6l-5 4-5-4V4z" fill="#2fd15a"/><path d="M8 1l5 3-5 3-5-3z" fill="#72f08d"/>
+          <path d="M8 7v7l-5-4V4z" fill="#1fa544"/><path d="M8 7v7l5-4V4z" fill="#25bb4e"/>
+        </svg>
+        <span class="cnt" id="mccn-emerald">0</span>
+        <div class="plus" onclick="event.stopPropagation();showToast('绿宝石充值（演示）')">+</div>
+        <div class="club" onclick="event.stopPropagation();showToast('俱乐部（演示）')">
+          <svg class="cico" viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M2 12h12v3H2z" fill="#8a4a10"/><path d="M3 6h2v6H3zM7 3h2v9H7zM11 6h2v6h-2z" fill="#f7d24a"/><path d="M2 4l3-2 3 3 3-3 3 2-2 4H4z" fill="#ffd85e"/></svg>
+          <span>俱乐部</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 左侧竖排功能 -->
+    <div class="mccn-left">
+      <div class="mccn-quick" onclick="showToast('首充礼包（演示）')">
+        <div class="qico">
+          <svg viewBox="0 0 32 32" shape-rendering="crispEdges" width="82" height="82">
+            <rect x="4" y="12" width="24" height="17" fill="#f2b52c"/><rect x="4" y="12" width="24" height="4" fill="#ffd85e"/>
+            <rect x="2" y="9" width="28" height="5" fill="#ffe07a"/><rect x="14" y="9" width="4" height="20" fill="#ff5a4a"/>
+            <path d="M16 9c-4 0-7-3-5-5s6 1 5 5z" fill="#ff5a4a"/><path d="M16 9c4 0 7-3 5-5s-6 1-5 5z" fill="#ff5a4a"/>
+          </svg>
+        </div>
+        <div class="qlabel">首充</div>
+      </div>
+      <div class="mccn-quick" onclick="showToast('排行榜（演示）')">
+        <div class="qico">
+          <svg viewBox="0 0 32 32" shape-rendering="crispEdges" width="82" height="82">
+            <rect x="3" y="18" width="7" height="11" fill="#4a90d9"/><rect x="3" y="18" width="7" height="3" fill="#8cc4ff"/>
+            <rect x="12" y="7" width="8" height="22" fill="#f2b52c"/><rect x="12" y="7" width="8" height="3" fill="#ffe07a"/>
+            <rect x="22" y="13" width="7" height="16" fill="#5ac45a"/><rect x="22" y="13" width="7" height="3" fill="#a6ee9a"/>
+            <rect x="1" y="29" width="30" height="2.5" fill="#2a2a2a"/>
+          </svg>
+        </div>
+        <div class="qlabel">排行榜</div>
+      </div>
+    </div>
+
+    <!-- 右上顶栏 -->
+    <div class="mccn-gift" onclick="openMarket()">
+      <svg viewBox="0 0 16 16" width="46" height="46" shape-rendering="crispEdges">
+        <rect x="5" y="2" width="6" height="6" fill="#ffe0bd"/><rect x="4" y="1" width="8" height="3" fill="#7a4a1e"/>
+        <rect x="5" y="8" width="6" height="7" fill="#ffd6e0"/><rect x="4" y="8" width="8" height="7" fill="#f7b8cc"/>
+        <circle cx="8" cy="4" r="1" fill="#3a2a1a"/><circle cx="6" cy="4" r="1" fill="#3a2a1a"/>
+        <circle cx="8" cy="4.2" r="2.2" fill="#ffd85e" opacity=".85"/>
+      </svg>
+      <span class="txt">金秋特惠礼包</span>
+    </div>
+    <div class="mccn-topitem" style="left:1532px" onclick="openMarket()">
+      <svg viewBox="0 0 16 16" width="52" height="52" shape-rendering="crispEdges" style="filter:drop-shadow(0 0 10px rgba(255,200,80,.7))">
+        <rect x="2" y="6" width="12" height="8" fill="#c98a3c"/><rect x="2" y="6" width="12" height="2" fill="#e8b565"/>
+        <rect x="7" y="6" width="2" height="8" fill="#8a5a1e"/><rect x="6" y="3" width="4" height="3" fill="#ffd85e"/>
+      </svg>
+      <div class="tlabel">商城</div>
+      <i class="reddot">!</i>
+    </div>
+    <div class="mccn-topitem" style="left:1646px" onclick="showToast('福利（演示）')">
+      <svg viewBox="0 0 16 16" width="52" height="52" shape-rendering="crispEdges" style="filter:drop-shadow(0 0 10px rgba(255,220,120,.7))">
+        <rect x="2" y="7" width="12" height="7" fill="#e8b565"/><rect x="1" y="5" width="14" height="3" fill="#c98a3c"/>
+        <rect x="7" y="5" width="2" height="9" fill="#ffd85e"/><rect x="6" y="3" width="4" height="2" fill="#ffd85e"/>
+      </svg>
+      <div class="tlabel">福利</div>
+    </div>
+    <div class="mccn-topitem" style="left:1760px;width:130px" onclick="showToast('长矛冒险（演示）')">
+      <svg viewBox="0 0 16 16" width="62" height="62" shape-rendering="crispEdges" style="margin:0 auto;display:block;filter:drop-shadow(0 0 12px rgba(140,200,255,.7))">
+        <rect x="6" y="2" width="4" height="4" fill="#ffe0bd"/><rect x="6" y="1" width="4" height="2" fill="#ff9ad5"/>
+        <rect x="5" y="5" width="6" height="6" fill="#f2f2f2"/><rect x="5" y="11" width="6" height="3" fill="#7a8fd6"/>
+        <rect x="11" y="6" width="1.6" height="9" fill="#c8a15a"/><rect x="10.4" y="4" width="3" height="2.6" fill="#dfe8ff"/>
+      </svg>
+      <div class="tlabel">长矛冒险</div>
+      <i class="reddot">1</i>
+    </div>
+
+    <!-- 活动横幅 -->
+    <div class="mccn-banners">
+      <div class="mccn-banner" onclick="openMarket()">
+        <img src="assets/ui/mccn_banner_a.png" alt="">
+        <span class="t">晴风铃语</span>
+      </div>
+      <div class="mccn-banner" onclick="openMarket()">
+        <img src="assets/ui/mccn_banner_b.png" alt="">
+        <span class="t">凛冬望舒</span>
+      </div>
+    </div>
+
+    <!-- 右侧按钮 -->
+    <div class="mccn-actions">
+      <button class="mccn-btn blue" onclick="openAccount()"><i class="badge">绑</i><span>手机验证</span></button>
+      <button class="mccn-btn gold" id="btn-market" onclick="openMarket()">
+        <svg class="ico" viewBox="0 0 32 32" shape-rendering="crispEdges">
+          <rect x="3" y="16" width="26" height="12" fill="#b5762f"/><rect x="3" y="16" width="26" height="4" fill="#d99b4c"/>
+          <rect x="6" y="20" width="20" height="3" fill="#8a5620"/>
+          <path d="M10 4l3 3-3 3-3-3z" fill="#2fd15a"/><path d="M10 4l3 3-3 3z" fill="#1a9b3e"/>
+          <path d="M20 5l2.4 2.4L20 10l-2.4-2.6z" fill="#8fe6ff"/>
+          <rect x="14" y="10" width="4" height="6" fill="#e8e8e8"/>
+        </svg>
+        <span>模组中心</span><i class="corner">秒杀!</i>
+      </button>
+      <button class="mccn-btn green" onclick="openWorldCreate()">
+        <svg class="ico" viewBox="0 0 32 32" shape-rendering="crispEdges" style="width:82px;height:82px">
+          <rect x="11" y="4" width="10" height="2" fill="#4a2f18"/>
+          <rect x="10" y="6" width="12" height="7" fill="#c58b58"/><rect x="10" y="6" width="12" height="2" fill="#5a3a20"/>
+          <rect x="12" y="9" width="2.6" height="2.4" fill="#fff"/><rect x="17" y="9" width="2.6" height="2.4" fill="#fff"/>
+          <rect x="13" y="9.6" width="1.4" height="1.4" fill="#2f3a8a"/><rect x="18" y="9.6" width="1.4" height="1.4" fill="#2f3a8a"/>
+          <rect x="12" y="12" width="8" height="1.4" fill="#8a5a34"/>
+          <rect x="9" y="13" width="14" height="9" fill="#1fb0a8"/>
+          <rect x="4" y="14" width="5" height="7" fill="#c58b58"/><rect x="23" y="14" width="5" height="7" fill="#c58b58"/>
+          <rect x="10" y="22" width="5" height="7" fill="#3b34a8"/><rect x="17" y="22" width="5" height="7" fill="#3b34a8"/>
+          <rect x="23" y="10" width="2" height="12" fill="#c8a15a"/><rect x="21.6" y="7" width="5" height="3.4" fill="#dfe8ff"/>
+          <rect x="4" y="28" width="3" height="3" fill="#5ad0ff"/><rect x="27" y="26" width="3" height="3" fill="#a76aff"/>
+        </svg>
+        <span>开始游戏</span>
+      </button>
+    </div>
+
+    <!-- 左下：背景预览 -->
+    <div class="mccn-bgpreview" id="mccn-bgpreview" onclick="openGraphicsMenu()"></div>
+    <button class="mccn-pill" onclick="openGraphicsMenu()">更换背景</button>
+
+    <!-- 底部条 -->
+    <div class="mccn-bottom">
+      <div class="mccn-mic" onclick="openChat()">
+        <i class="dot"></i>
+        <svg viewBox="0 0 16 16" width="38" height="38" shape-rendering="crispEdges">
+          <rect x="6" y="2" width="4" height="7" fill="#e8e8e8"/><rect x="4" y="8" width="8" height="2" fill="#c8c8c8"/>
+          <rect x="7" y="10" width="2" height="3" fill="#c8c8c8"/><rect x="5" y="13" width="6" height="1.6" fill="#e8e8e8"/>
+        </svg>
+      </div>
+      <div class="mccn-chan" onclick="showToast('综合频道（演示）')">综合</div>
+      <div class="mccn-chatbox" onclick="showToast('聊天（演示）')"><span>说点什么…</span></div>
+      <div class="mccn-emoji" onclick="if(typeof toggleEmoteWheel==='function')toggleEmoteWheel();">
+        <svg viewBox="0 0 16 16" width="34" height="34" shape-rendering="crispEdges">
+          <rect x="2" y="3" width="12" height="10" fill="#e8e8e8"/><rect x="4" y="6" width="2" height="2" fill="#333"/>
+          <rect x="10" y="6" width="2" height="2" fill="#333"/><rect x="5" y="9" width="6" height="2" fill="#333"/>
+        </svg>
+      </div>
+
+      <div class="mccn-bottomitem" style="left:1120px" onclick="openSkinPicker()">
+        <div class="bico">
+          <svg viewBox="0 0 16 16" width="54" height="54" shape-rendering="crispEdges">
+            <rect x="2" y="6" width="12" height="8" fill="#c98a3c"/><rect x="2" y="6" width="12" height="2" fill="#e8b565"/>
+            <rect x="7" y="8" width="2" height="3" fill="#ffd85e"/><rect x="6" y="4" width="4" height="2" fill="#e8b565"/>
+          </svg>
+        </div>
+        <div class="blabel">背包</div>
+      </div>
+      <div class="mccn-bottomitem" id="friends-entry" style="left:1276px" onclick="openFriends()">
+        <div class="bico">
+          <svg viewBox="0 0 16 16" width="54" height="54" shape-rendering="crispEdges">
+            <rect x="2" y="4" width="5" height="5" fill="#e8c8a0"/><rect x="1" y="10" width="7" height="4" fill="#7ab8ff"/>
+            <rect x="9" y="4" width="5" height="5" fill="#e8c8a0"/><rect x="8" y="10" width="7" height="4" fill="#5a9ae0"/>
+          </svg>
+        </div>
+        <div class="blabel">好友</div>
+      </div>
+      <div class="mccn-bottomitem" style="left:1432px" onclick="showToast('新鲜事（演示）')">
+        <div class="bico">
+          <svg viewBox="0 0 16 16" width="54" height="54" shape-rendering="crispEdges">
+            <rect x="2" y="2" width="12" height="12" fill="#f2f2f2"/><rect x="4" y="5" width="8" height="1.6" fill="#8a8a8a"/>
+            <rect x="4" y="8" width="6" height="1.6" fill="#8a8a8a"/><rect x="4" y="11" width="7" height="1.6" fill="#8a8a8a"/>
+            <rect x="11" y="1" width="4" height="4" fill="#ff5a4a"/>
+          </svg>
+        </div>
+        <div class="blabel">新鲜事</div>
+      </div>
+      <div class="mccn-bottomitem" style="left:1590px" onclick="openGraphicsMenu()">
+        <div class="bico">
+          <svg viewBox="0 0 16 16" width="54" height="54" shape-rendering="crispEdges">
+            <rect x="2" y="2" width="4" height="4" fill="#e8e8e8"/><rect x="9" y="2" width="4" height="4" fill="#e8e8e8"/>
+            <rect x="2" y="9" width="4" height="4" fill="#e8e8e8"/><rect x="9" y="9" width="4" height="4" fill="#e8e8e8"/>
+          </svg>
+        </div>
+        <div class="blabel">更多</div>
+        <i class="reddot">3</i>
+      </div>
+    </div>
+
+    <div class="mccn-wifi">
+      <svg viewBox="0 0 16 16" width="46" height="46" shape-rendering="crispEdges">
+        <rect x="1" y="3" width="14" height="2" fill="#8adf6a"/><rect x="3" y="6" width="10" height="2" fill="#8adf6a"/>
+        <rect x="5" y="9" width="6" height="2" fill="#8adf6a"/><rect x="7" y="12" width="2" height="2" fill="#8adf6a"/>
       </svg>
     </div>
-    <button class="mc-button hide-on-mobile" id="btn-settings" onclick="openGraphicsMenu()">选项...</button>
-    <button class="mc-button" onclick="confirmExit()">退出游戏</button>
-    <div class="icon-btn" id="btn-skin" title="更衣室" onclick="openSkinPicker()">
-      <svg viewBox="0 0 24 24" fill="#5a9e3a">
-        <rect x="6" y="4" width="12" height="10" fill="#c68860"/>
-        <rect x="6" y="4" width="12" height="3" fill="#3f3f3f"/>
-        <rect x="8" y="8" width="3" height="2" fill="#4a90d9"/>
-        <rect x="13" y="8" width="3" height="2" fill="#4a90d9"/>
-        <rect x="6" y="14" width="12" height="6" fill="#00aaaa"/>
-      </svg>
-    </div>
+    <div class="mccn-version">WEN MC 1.18.2 · build <span id="mccn-ver-num">669</span></div>
+
+    <!-- 兼容旧逻辑的隐藏占位 -->
+    <div id="splash-text" style="display:none">Splash!</div>
+    <img id="main-logo" src="assets/logo-java.png" alt="" style="display:none">
+    <button id="btn-multiplayer" style="display:none" onclick="showServerList()">多人游戏</button>
   </div>
-  <button class="account-entry friends-entry" id="friends-entry" onclick="openFriends()"><img src="assets/ui/friends.png" alt=""><span>好友</span></button>
-  <button class="account-entry" id="account-entry" onclick="openAccount()"><span id="acc-entry-label">登录</span></button>
-  <div class="version-text">Minecraft 1.18.2</div>
-  <div class="copyright-text">Copyright Mojang AB. Do not distribute!</div>
 </div>
 
 <div class="modal-overlay" id="modal-overlay">
@@ -1838,7 +2221,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120669;
+const APP_BUILD = 2026120670;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2438,7 +2821,7 @@ function accRefreshEntry() {
   const btn = document.getElementById('account-entry');
   if (!btn) return;
   const a = accCurrent();
-  btn.querySelectorAll('canvas').forEach(c => c.remove());
+  btn.querySelectorAll('canvas').forEach(c => { if (c.id !== 'mccn-head') c.remove(); });
   const label = document.getElementById('acc-entry-label');
   btn.classList.toggle('on', !!a);
   if (a) {
@@ -2450,6 +2833,7 @@ function accRefreshEntry() {
     label.textContent = '登录';
   }
   accApplyLocks();
+  try { if (typeof mccnSyncCard === 'function') mccnSyncCard(); } catch (e) {}
 }
 // —— 图形验证码 ——
 function accDrawCaptcha() {
@@ -6311,6 +6695,175 @@ function refreshMenuPreview() {
   if (previewInited && previewScene) buildPreviewModel();
 }
 
+// ================= 网易版（Mccn 3.10.5）手游主菜单 =================
+const MCCN_DESIGN = { w: 1920, h: 1200 };
+let mccnAvatarOn = false;
+let mccnRenderer = null, mccnScene = null, mccnCamera = null, mccnModel = null, mccnFox = null, mccnRAF = 0;
+
+function mccnStageScale() {
+  const stage = document.getElementById('mccn-stage');
+  if (!stage) return;
+  const s = Math.min(window.innerWidth / MCCN_DESIGN.w, window.innerHeight / MCCN_DESIGN.h);
+  stage.style.setProperty('--mccn-s', s.toFixed(4));
+}
+
+// 8×8 像素头像：直接用皮肤配色画，和 3D 模型同一套配色
+const MCCN_FACE = {
+  steve: ['HHHHHHHH', 'HHHHHHHH', 'HSSSSSSH', 'SWWPPWWS', 'SSSSSSSS', 'SSBBBBSS', 'SSBBBBSS', 'SSSSSSSS'],
+  alex:  ['HHHHHHHH', 'HHHHHHHH', 'HSSSSSSH', 'SWWPPWWS', 'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS'],
+  azhi:  ['HHHHHHHH', 'HHHHHHHH', 'HSSSSSSH', 'SWWPPWWS', 'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS']
+};
+function mccnDrawHead() {
+  const cv = document.getElementById('mccn-head');
+  if (!cv) return;
+  const S = 96;
+  cv.width = S; cv.height = S;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  const skinId = (typeof currentSkin !== 'undefined' && SKINS && SKINS[currentSkin]) ? currentSkin : 'steve';
+  const sk = SKINS[skinId];
+  const rows = MCCN_FACE[skinId] || MCCN_FACE.steve;
+  const pal = {
+    H: sk.hair,
+    S: sk.skin,
+    W: '#ffffff',
+    P: '#3b2f8a',
+    B: skinId === 'steve' ? '#6b3f1e' : sk.skin
+  };
+  const cell = S / 8;
+  ctx.fillStyle = '#1b1b1f';
+  ctx.fillRect(0, 0, S, S);
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      ctx.fillStyle = pal[rows[y][x]] || sk.skin;
+      ctx.fillRect(x * cell, y * cell, cell, cell);
+    }
+  }
+  // 侧面压暗一点，做出立体感
+  const g = ctx.createLinearGradient(0, 0, S, 0);
+  g.addColorStop(0, 'rgba(0,0,0,0.18)');
+  g.addColorStop(0.25, 'rgba(0,0,0,0)');
+  g.addColorStop(0.75, 'rgba(0,0,0,0)');
+  g.addColorStop(1, 'rgba(0,0,0,0.22)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+}
+
+function mccnSyncBgPreview() {
+  const el = document.getElementById('mccn-bgpreview');
+  if (!el) return;
+  try { el.style.backgroundImage = 'url("' + menuBgById(menuBgCurrent()).img + '")'; } catch (e) {}
+}
+
+function mccnSyncCard() {
+  mccnDrawHead();
+  const a = (typeof accCurrent === 'function') ? accCurrent() : null;
+  const lv = document.getElementById('mccn-lv');
+  if (lv) lv.textContent = '12';
+  const em = document.getElementById('mccn-emerald');
+  if (em) {
+    let v = 0;
+    try { v = (MARKET_WALLET && MARKET_WALLET.emerald) || 0; } catch (e) {}
+    em.textContent = String(v);
+  }
+}
+
+// —— 主菜单里的狐狸（装饰，和截图一致）——
+function buildMccnFox() {
+  // 朝向 -x（画面里朝左），侧面朝镜头，和官方主菜单一致
+  const g = new THREE.Group();
+  const mk = (w, h, d, color, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+    m.position.set(x, y, z);
+    g.add(m);
+    return m;
+  };
+  const ORANGE = 0xe07f2c, ORANGE2 = 0xc96a20, WHITE = 0xf6f2ea, DARK = 0x2a2220, BLACK = 0x161210;
+  mk(0.66, 0.30, 0.30, ORANGE, 0.02, 0.42, 0);            // 身体
+  mk(0.44, 0.11, 0.26, WHITE, -0.08, 0.32, 0);            // 肚皮
+  mk(0.30, 0.28, 0.30, ORANGE, -0.42, 0.56, 0);           // 头
+  mk(0.12, 0.11, 0.20, WHITE, -0.60, 0.49, 0);            // 嘴
+  mk(0.05, 0.05, 0.06, BLACK, -0.665, 0.495, 0);          // 鼻
+  mk(0.02, 0.09, 0.07, BLACK, -0.50, 0.61, 0.155);        // 眼
+  mk(0.02, 0.09, 0.07, BLACK, -0.50, 0.61, -0.155);
+  mk(0.06, 0.14, 0.09, ORANGE2, -0.40, 0.76, 0.11);       // 耳
+  mk(0.06, 0.14, 0.09, ORANGE2, -0.40, 0.76, -0.11);
+  mk(0.09, 0.10, 0.09, DARK, -0.20, 0.16, 0.10);          // 腿
+  mk(0.09, 0.10, 0.09, DARK, -0.20, 0.16, -0.10);
+  mk(0.09, 0.10, 0.09, DARK, 0.24, 0.16, 0.10);
+  mk(0.09, 0.10, 0.09, DARK, 0.24, 0.16, -0.10);
+  mk(0.34, 0.14, 0.16, ORANGE, 0.46, 0.50, 0);            // 尾巴
+  mk(0.15, 0.15, 0.17, WHITE, 0.66, 0.53, 0);             // 尾巴尖
+  return g;
+}
+
+function mccnBuildModel() {
+  if (!mccnScene) return;
+  if (mccnModel) { mccnScene.remove(mccnModel); mccnModel = null; }
+  try {
+    mccnModel = buildAvatarModel(playerName || '玩家', currentSkin, (accCurrent() && accCurrent().cape) || '');
+    const label = mccnModel.children[mccnModel.children.length - 1];
+    if (label && label.isSprite) mccnModel.remove(label);
+    mccnModel.position.set(0, 0, 0);
+    mccnScene.add(mccnModel);
+  } catch (e) { console.warn('主菜单角色建模失败：', e); }
+}
+
+function mccnInitMenu() {
+  mccnStageScale();
+  mccnSyncCard();
+  mccnSyncBgPreview();
+  const num = document.getElementById('mccn-ver-num');
+  if (num && typeof APP_BUILD !== 'undefined') num.textContent = String(APP_BUILD).slice(-3);
+  if (mccnAvatarOn) { mccnBuildModel(); return; }
+  const cv = document.getElementById('mccn-avatar');
+  if (!cv) return;
+  try {
+    mccnRenderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+    mccnRenderer.setPixelRatio(1);
+    mccnRenderer.setSize(1000, 760, false);
+    mccnScene = new THREE.Scene();
+    mccnCamera = new THREE.PerspectiveCamera(32, 1000 / 760, 0.1, 30);
+    mccnCamera.position.set(0, 1.36, 5.05);
+    mccnCamera.lookAt(0, 0.98, 0);
+    mccnScene.add(new THREE.AmbientLight(0xffffff, 0.88));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.72);
+    dl.position.set(2.4, 5, 3.6);
+    mccnScene.add(dl);
+    const dl2 = new THREE.DirectionalLight(0xbfd8ff, 0.22);
+    dl2.position.set(-3, 2.5, -2);
+    mccnScene.add(dl2);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.30);
+    fill.position.set(0.5, -2, 2.5);
+    mccnScene.add(fill);
+    mccnFox = buildMccnFox();
+    mccnFox.position.set(-1.12, 0, 0.28);
+    mccnFox.rotation.y = 0.10;
+    mccnFox.scale.set(0.78, 0.78, 0.78);
+    mccnScene.add(mccnFox);
+    mccnAvatarOn = true;
+    mccnBuildModel();
+    cancelAnimationFrame(mccnRAF);
+    let last = 0;
+    const loop = (now) => {
+      mccnRAF = requestAnimationFrame(loop);
+      if (document.hidden) return;
+      now = now || performance.now();
+      if (now - last < 33) return;
+      last = now;
+      if (typeof gameState !== 'undefined' && gameState !== 'menu') return;
+      if (mccnFox) mccnFox.position.y = Math.sin(now / 900) * 0.012;
+      mccnRenderer.render(mccnScene, mccnCamera);
+    };
+    loop(performance.now());
+  } catch (e) {
+    console.warn('主菜单 3D 角色初始化失败：', e);
+  }
+}
+
+window.addEventListener('resize', mccnStageScale);
+window.addEventListener('orientationchange', () => setTimeout(mccnStageScale, 120));
+
 // ===== 判定箱：Java 版 F3+B 式实体/方块边界白色线框 =====
 function makeHitboxMesh(w, h, d, color) {
   const geo = new THREE.BoxGeometry(w, h, d);
@@ -6407,6 +6960,7 @@ function applySkin(id) {
   currentSkin = id;
   if (gameState === 'playing') createPlayerModel();
   refreshMenuPreview();
+  try { if (typeof mccnDrawHead === 'function') mccnDrawHead(); if (typeof mccnBuildModel === 'function') mccnBuildModel(); } catch (e) {}
   showToast('已切换皮肤：' + SKINS[id].name);
 }
 
@@ -11430,6 +11984,7 @@ function exitToMenu() {
   document.getElementById('splash-text').textContent =
     splashTexts[Math.floor(Math.random() * splashTexts.length)];
   initMenuPreview();
+  try { if (typeof mccnInitMenu === 'function') mccnInitMenu(); } catch (e) {}
 }
 
 // ===== 开屏标志：仅冷启动播放一次；游戏内返回菜单(exitToMenu)不触发 =====
@@ -11455,6 +12010,7 @@ accInit();
 initGame();
 gameLoop();
 initMenuPreview();
+try { if (typeof mccnInitMenu === 'function') mccnInitMenu(); } catch (e) {}
 </script>
 
 
