@@ -950,6 +950,32 @@ const httpServer = http.createServer(async (req, res) => {
     res.end(JSON.stringify(appVerCache.data || {}));
     return;
   }
+  // 资源清单：客户端用来补齐丢失/过期的贴图与音效（在线自动更新）
+  if (req.url.startsWith('/api/app/manifest')) {
+    const now = Date.now();
+    if (!global.__manifestCache || now - global.__manifestCache.at > 30000) {
+      const files = [];
+      const walk = (dir, rel) => {
+        let entries = [];
+        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+        for (const ent of entries) {
+          const abs = path.join(dir, ent.name);
+          const r = rel ? rel + '/' + ent.name : ent.name;
+          if (ent.isDirectory()) walk(abs, r);
+          else if (ent.isFile()) {
+            try { const st = fs.statSync(abs); files.push({ p: r, s: st.size }); } catch (e) {}
+          }
+        }
+      };
+      walk(WEB_DIR, '');
+      let build = 0;
+      try { build = JSON.parse(fs.readFileSync(path.join(WEB_DIR, 'version.json'), 'utf8')).build || 0; } catch (e) {}
+      global.__manifestCache = { at: now, data: { ok: true, build, files } };
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
+    return res.end(JSON.stringify(global.__manifestCache.data));
+  }
+
   if (req.url.startsWith('/api/app/index')) {
     try {
       const body = fs.readFileSync(path.join(WEB_DIR, 'index.html'), 'utf8');
