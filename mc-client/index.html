@@ -13,7 +13,7 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 @font-face { font-family: 'MC Pix'; src: url('assets/font/mc-pix.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'Minecraft AE'; src: url('assets/font/minecraft-ae.woff2') format('woff2'); font-display: swap; }
-html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'MC Pix', 'Minecraft AE', 'Minecraft Seven', 'Minecraft Seven CN', 'Press Start 2P', system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; background: #87ceeb; }
+html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'MC Pix', 'Minecraft AE', 'Minecraft Seven', 'Minecraft Seven CN', 'Press Start 2P', system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; background: #000; }
 
 #menu-screen {
   position: fixed; inset: 0;
@@ -1827,7 +1827,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120666;
+const APP_BUILD = 2026120667;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5136,6 +5136,17 @@ void main(){
   col = max(col, vec3(0.0));
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(vec3(lum), col, 1.35);
+  // —— 日/月直接画在天穹上：会被地形正常遮挡，尺度按包内天空半径换算 ——
+  float cosSun = dot(d, uSunDir);
+  float sunRadius = (uMode == 0) ? 0.99955 : 0.99980;
+  float sunDisc = smoothstep(sunRadius, sunRadius + 0.00022, cosSun);
+  float sunHalo = pow(max(cosSun, 0.0), 220.0) * ((uMode == 0) ? 0.55 : 0.30);
+  float sunGlow = pow(max(cosSun, 0.0), 9.0) * 0.05;
+  vec3 sunTint = (uMode == 0) ? vec3(1.0, 0.94, 0.82) : vec3(0.95, 0.93, 0.88);
+  col += sunTint * (sunDisc * 2.2 + sunHalo + sunGlow) * uDayF;
+  float cosMoon = dot(d, -uSunDir);
+  float moonDisc = smoothstep(0.99960, 0.99984, cosMoon);
+  col += vec3(0.82, 0.88, 1.0) * (moonDisc * 1.1 + pow(max(cosMoon, 0.0), 300.0) * 0.25) * uNightF;
   // —— 两包天空的通透度/冷调：Solas 更亮更蓝，Spook 压暗偏冷 ——
   if (uMode == 0) {
     col *= mix(0.60, 1.10, uDayF);
@@ -5199,8 +5210,9 @@ function wenRender() {
   if (!P) { renderer.render(scene, camera); return; }
   if (!wenFx.ready) wenInitPost();
   const pr = renderer.getPixelRatio();
-  const w = Math.max(2, Math.floor(innerWidth * pr));
-  const h = Math.max(2, Math.floor(innerHeight * pr));
+  const cv = renderer.domElement;
+  const w = Math.max(2, Math.floor((cv.clientWidth || innerWidth) * pr));
+  const h = Math.max(2, Math.floor((cv.clientHeight || innerHeight) * pr));
   if (wenFx.w !== w || wenFx.h !== h) wenResizePost(w, h);
   // 1) 场景进 HDR 缓冲（不做色调映射）
   renderer.setRenderTarget(wenFx.sceneRT);
@@ -5389,13 +5401,15 @@ function applyGraphicsSettings() {
   if (canvas) canvas.classList.toggle('fx-vibrant', gfxDV);
   const vig = document.getElementById('fx-vignette');
   if (vig) vig.classList.toggle('on', !wenProfile && gfxDV && gameState === 'playing');
-  if (sunGlowSprite) sunGlowSprite.visible = gfxDV;
+  if (sunGlowSprite) sunGlowSprite.visible = !wenActiveProfile() && gfxDV;
   if (skyGlowMesh) skyGlowMesh.visible = gfxDV;
   if (godRayGroup) godRayGroup.visible = !wenActiveProfile() && (gfxDV || gfxRT);
   if (!renderer) return;
   // 两个光影包都用后处理管线，超采样交给合成阶段，不额外拉高像素比（手机端尤其吃不住）
   renderer.setPixelRatio(gfxRT ? 1.25 : (gfxDV ? 1.15 : 1));
-  renderer.setSize(innerWidth, innerHeight);
+  const _vw = Math.max(2, canvas ? (canvas.clientWidth || innerWidth) : innerWidth);
+  const _vh = Math.max(2, canvas ? (canvas.clientHeight || innerHeight) : innerHeight);
+  renderer.setSize(_vw, _vh, false);
   wenApplyProfile();
   if (!wenProfile) {
     renderer.toneMapping = THREE.NoToneMapping;
@@ -5779,11 +5793,17 @@ function initGame() {
   cloudGroup.add(cloudMesh);
   scene.add(cloudGroup);
 
-  window.addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight;
+  const syncCanvasSize = () => {
+    const cw = Math.max(2, canvas.clientWidth || innerWidth);
+    const ch = Math.max(2, canvas.clientHeight || innerHeight);
+    camera.aspect = cw / ch;
     camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
-  });
+    renderer.setSize(cw, ch, false);
+    if (wenFx.ready) wenResizePost(Math.floor(cw * renderer.getPixelRatio()), Math.floor(ch * renderer.getPixelRatio()));
+  };
+  window.addEventListener('resize', syncCanvasSize);
+  window.addEventListener('orientationchange', () => setTimeout(syncCanvasSize, 120));
+  if (window.ResizeObserver) { try { new ResizeObserver(syncCanvasSize).observe(canvas); } catch (e) {} }
   applyGraphicsSettings();
   
   // 鼠标视角
@@ -8538,11 +8558,11 @@ function updateCelestials() {
   moonSprite.position.set(camera.position.x - dx * R, camera.position.y - dy * R, camera.position.z);
   const sunAbove = dy > -0.05;
   const moonAbove = dy < 0.05;
-  sunSprite.visible = sunAbove && !isUnderground();
-  moonSprite.visible = moonAbove && !isUnderground();
+  sunSprite.visible = sunAbove && !isUnderground() && !wenProfile;
+  moonSprite.visible = moonAbove && !isUnderground() && !wenProfile;
   if (sunGlowSprite) {
     sunGlowSprite.position.copy(sunSprite.position);
-    sunGlowSprite.visible = gfxDV && sunSprite.visible;
+    sunGlowSprite.visible = !wenProfile && gfxDV && sunSprite.visible;
   }
   if (skyGlowMesh) {
     skyGlowMesh.position.set(camera.position.x, camera.position.y, camera.position.z);
