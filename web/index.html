@@ -1838,7 +1838,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120668;
+const APP_BUILD = 2026120669;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -4940,6 +4940,8 @@ function saveGfxSettings() { try { localStorage.setItem(GFX_KEY, JSON.stringify(
 // ===================== 光影包移植：Solas Shader V3.6 / Spooklementary v2.0.4 =====================
 // 两个包都是 Java 版 1.20.1 的 Iris/OptiFine 光影包，这里把它们的
 // 色调映射、光照配色、天空模型、水色、雾、泛光、光柱参数逐项搬进 WebGL 管线。
+// 后处理管线总开关：false = 原生直出渲染（当前），true = HDR+泛光+色调映射
+const WEN_USE_POST = false;
 const WEN_PROFILES = {
   solas: {
     label: 'Solas Shader V3.6',
@@ -5340,11 +5342,13 @@ function wenUpdateLights() {
     ambient = wenLerp3(ambient, [0.10, 0.075, 0.075], twilightF * 0.7);
   }
   // 前向渲染里 albedo 直接乘光色，需要把包内 HDR 光强换算到「曝光前」的量级
-  const gain = wenProfile === 'solas' ? 0.17 : 0.42;
-  sunLight.color.setRGB(light[0] * gain, light[1] * gain, light[2] * gain);
-  sunLight.intensity = 1.0;
-  ambientLight.color.setRGB(ambient[0] * gain, ambient[1] * gain, ambient[2] * gain);
-  ambientLight.intensity = 1.0;
+  // 直出渲染（无色调映射）：把包内配色换算回 0~1 光强，正午直射≈1.0
+  const lightGain = wenProfile === 'solas' ? 1.35 : 3.00;
+  const ambGain = wenProfile === 'solas' ? 1.00 : 1.15;
+  sunLight.color.setRGB(light[0] * lightGain, light[1] * lightGain, light[2] * lightGain);
+  sunLight.intensity = 0.42;
+  ambientLight.color.setRGB(ambient[0] * ambGain, ambient[1] * ambGain, ambient[2] * ambGain);
+  ambientLight.intensity = 0.80;
   if (hemiLight) hemiLight.intensity = 0;
   // 太阳方位（Solas 的 SUN_ANGLE_OVERWORLD = -40°）
   const elev = dy, az = dx;
@@ -5399,10 +5403,9 @@ function wenApplyProfile() {
     return;
   }
   renderer.toneMapping = THREE.NoToneMapping;
-  renderer.outputEncoding = THREE.LinearEncoding;
+  renderer.outputEncoding = THREE.sRGBEncoding;   // 与直出渲染一致，避免整体偏色
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  try { wenApplyQuality(); } catch (e) {}
   if (sunLight) {
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(P.shadowSize, P.shadowSize);
@@ -5414,11 +5417,7 @@ function wenApplyProfile() {
     scene.fog.near = P.fogNear;
     scene.fog.far = P.fogFar;
   }
-  if (scene) scene.background = null;
-  if (typeof cloudGroup !== 'undefined' && cloudGroup) cloudGroup.visible = !wenProfile;
-  if (!wenFx.sky) wenBuildSky();
-  wenFx.sky.visible = true;
-  wenFx.skyMat.uniforms.uMode.value = wenProfile === 'solas' ? 0 : 1;
+  if (wenFx.sky) wenFx.sky.visible = false;   // 直出渲染：不使用天空球
   if (changed) {
     rebuildBlockMaterials();
     if (gameState === 'playing') markAllChunksDirty();
@@ -5452,13 +5451,13 @@ function applyGraphicsSettings() {
   const canvas = document.getElementById('game-canvas');
   if (canvas) canvas.classList.toggle('fx-vibrant', gfxDV);
   const vig = document.getElementById('fx-vignette');
-  if (vig) vig.classList.toggle('on', !wenProfile && gfxDV && gameState === 'playing');
-  if (sunGlowSprite) sunGlowSprite.visible = !wenActiveProfile() && gfxDV;
+  if (vig) vig.classList.toggle('on', gfxDV && gameState === 'playing');
+  if (sunGlowSprite) sunGlowSprite.visible = gfxDV;
   if (skyGlowMesh) skyGlowMesh.visible = gfxDV;
-  if (godRayGroup) godRayGroup.visible = !wenActiveProfile() && (gfxDV || gfxRT);
+  if (godRayGroup) godRayGroup.visible = gfxDV || gfxRT;
   if (!renderer) return;
   // 两个光影包都用后处理管线，超采样交给合成阶段，不额外拉高像素比（手机端尤其吃不住）
-  renderer.setPixelRatio(gfxRT ? 1.25 : (gfxDV ? 1.15 : 1));
+  renderer.setPixelRatio(1);   // 直出渲染：像素比固定 1，和改造前一致
   const _vw = Math.max(2, canvas ? (canvas.clientWidth || innerWidth) : innerWidth);
   const _vh = Math.max(2, canvas ? (canvas.clientHeight || innerHeight) : innerHeight);
   renderer.setSize(_vw, _vh, false);
@@ -8642,8 +8641,8 @@ function updateCelestials() {
   moonSprite.position.set(camera.position.x - dx * R, camera.position.y - dy * R, camera.position.z);
   const sunAbove = dy > -0.05;
   const moonAbove = dy < 0.05;
-  sunSprite.visible = sunAbove && !isUnderground() && !wenProfile;
-  moonSprite.visible = moonAbove && !isUnderground() && !wenProfile;
+  sunSprite.visible = sunAbove && !isUnderground();
+  moonSprite.visible = moonAbove && !isUnderground();
   if (sunGlowSprite) {
     sunGlowSprite.position.copy(sunSprite.position);
     sunGlowSprite.visible = !wenProfile && gfxDV && sunSprite.visible;
@@ -8658,7 +8657,8 @@ function updateCelestials() {
     // 光柱改由后处理负责；旧的精灵光柱在光影包模式下会露出条纹，直接关掉
     godRayGroup.visible = !wenProfile && (gfxDV || gfxRT) && strength > 0.02 && !isUnderground();
     godRayGroup.children.forEach((sp, i) => {
-      sp.material.opacity = (gfxRT ? 0.26 : 0.19) * strength * (1 - i * 0.22);
+      // 直出渲染不做 HDR 压缩，光柱透明度必须压得更低，否则整屏发白
+      sp.material.opacity = (gfxRT ? 0.10 : 0.075) * strength * (1 - i * 0.22);
       sp.material.rotation = (timeOfDay / DAY_TICKS) * Math.PI * 2 * 0.15;
     });
   }
@@ -8676,7 +8676,8 @@ function updateCelestials() {
 function updateClouds() {
   if (!cloudGroup) return;
   // Solas 包内 clouds=off（shaders.properties），云层整层关掉
-  if (wenProfile) { cloudGroup.visible = false; return; }
+  // 直出渲染恢复了原生天空，云层继续由原来的云网格绘制（post 管线已停用）
+  if (wenProfile && typeof WEN_USE_POST !== 'undefined' && WEN_USE_POST) { cloudGroup.visible = false; return; }
   cloudGroup.visible = true;
   cloudGroup.visible = !isUnderground();
   if (player) {
@@ -8710,13 +8711,11 @@ function updateSky() {
       scene.fog.far = 18;
     }
   } else if (wenProfile) {
-    // 光影包模式：天空交给包内的天空模型，雾色取地平线色
+    // 光影模式：天空恢复原生直出错色，只保留包内的雾色 / 雾距
     const P = WEN_PROFILES[wenProfile];
-    scene.background = null;
-    if (wenFx.sky) {
-      wenFx.sky.visible = !isUnderground();
-      wenFx.sky.position.set(camera.position.x, camera.position.y, camera.position.z);
-    }
+    if (wenFx.sky) wenFx.sky.visible = false;
+    if (!scene.background || !scene.background.isColor) scene.background = new THREE.Color();
+    scene.background.setRGB(col[0] / 255, col[1] / 255, col[2] / 255);
     if (scene.fog) {
       const hz = wenProfile === 'solas'
         ? [col[0] / 255 * 0.85, col[1] / 255 * 0.9, col[2] / 255 * 1.0]
@@ -11146,7 +11145,7 @@ function wenPerfTick() {
   _fpsFrames = 0; _fpsT0 = now;
   const el = document.getElementById('fps-meter');
   if (el) { el.classList.add('on'); el.textContent = _fpsVal + ' FPS'; }
-  if (window.WEN_LOCK_QUALITY || !wenProfile || gameState !== 'playing') { _fpsLow = _fpsHigh = 0; return; }
+  return;   // 直出渲染下不再自动调分辨率，帧率只用于显示
   if (_fpsVal < 48) { _fpsLow++; _fpsHigh = 0; }
   else if (_fpsVal > 57) { _fpsHigh++; _fpsLow = 0; }
   else { _fpsLow = _fpsHigh = 0; }
@@ -11312,7 +11311,7 @@ function gameLoop() {
     lastTime = performance.now();
     return;
   }
-  if (wenProfile) wenRender(); else renderer.render(scene, camera);
+  renderer.render(scene, camera);
 
   // 水面反射（CubeCamera）已关闭：它会每 45 帧把整个场景重渲 6 遍，帧率直接腰斩
   if (gfxLit()) {
