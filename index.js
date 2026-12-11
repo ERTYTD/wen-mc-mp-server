@@ -264,6 +264,19 @@ const ROOMS = {
   WORLD2: { code: 'WORLD2', name: '创造服务器 · 二区', max: MAX_PLAYERS, players: new Map(), blocks: new Map(), config: { mode: 'creative', difficulty: 'normal', desc: '' } }
 };
 
+// 自建开服器（WEN 开服器）会以编号当房间码：开关打开时，未知房间码自动建房
+const AUTO_ROOM = process.env.AUTO_ROOM === '1';
+function autoRoom(code) {
+  if (!AUTO_ROOM || !code) return null;
+  const room = {
+    code, name: '自建服务器 ' + code, max: MAX_PLAYERS, players: new Map(), blocks: new Map(),
+    config: { mode: 'survival', difficulty: 'normal', desc: '', selfHosted: true }
+  };
+  ROOMS[code] = room;
+  console.log('[自建服] 新房间 ' + code);
+  return room;
+}
+
 let playerCounter = 0;
 
 const ALLOWED_SAVE_PREFIX = /^(single|room):[A-Za-z0-9_\-一-龥]{1,32}$/;
@@ -1898,7 +1911,7 @@ wss.on('connection', (ws) => {
           send(ws, { type: 'redirect', url: leaderInfo.url, reason: '当前实例为备用节点' });
           return;
         }
-        const room = ROOMS[msg.code] || DYN_ROOMS.get(msg.code);
+        const room = ROOMS[msg.code] || DYN_ROOMS.get(msg.code) || autoRoom(String(msg.code || '').slice(0, 32));
         if (!room) { send(ws, { type: 'joinError', reason: '服务器不存在' }); return; }
         if (room.dyn && room.config && room.config.expires && Date.now() > room.config.expires) {
           send(ws, { type: 'joinError', reason: '该服务器已到期，请联系服主续费' }); return;

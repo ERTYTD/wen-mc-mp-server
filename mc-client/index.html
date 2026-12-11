@@ -1764,7 +1764,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120652;
+const APP_BUILD = 2026120653;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5908,6 +5908,21 @@ const SERVER_DEFS = [
 ];
 let serverList = SERVER_DEFS.map(s => ({ ...s, players: 0 }));
 
+// ===== 自建服务器（WEN 开服器）：玩家自己的机器开的服，按地址直连 =====
+let customServers = [];
+try { customServers = JSON.parse(localStorage.getItem('wen_custom_servers') || '[]') || []; } catch (e) { customServers = []; }
+function saveCustomServers() { try { localStorage.setItem('wen_custom_servers', JSON.stringify(customServers)); } catch (e) {} }
+function applyCustomServers() {
+  serverList = serverList.filter(s => !s.custom);
+  customServers.forEach(c => serverList.push({
+    code: c.code, name: c.name, max: c.max || 20, players: 0,
+    mode: c.mode || 'survival', custom: true, addr: c.addr
+  }));
+}
+applyCustomServers();
+let pendingCustomWs = '';    // 本次加入要用的自定义地址
+let activeCustomWs = '';     // 当前会话用的自定义地址（重连沿用）
+
 // ===== 双机灾备：主备节点轮询 + 故障自动切换 =====
 // 第二台服务器部署好后，把下面「备用节点」的地址补上即可（https / wss 各一个）
 const BACKEND_NODES = [
@@ -5961,7 +5976,50 @@ function connectToServer(onConnected, onError) {
   multiplayerOffline = false;
   intentionalLeave = false;
   clearTimeout(reconnectTimer);
+  if (pendingCustomWs) {
+    const url = pendingCustomWs;
+    pendingCustomWs = '';
+    activeCustomWs = url;
+    openCustomNode(url, null, onConnected, onError);
+    return;
+  }
   openBackend(backendIndex, null, onConnected, onError);
+}
+
+// 直连玩家自建的 WEN 开服器（走它前端玩家后端端口，协议和官方后端一致）
+function openCustomNode(url, joinPayload, onConnected, onError) {
+  let settled = false, sock = null;
+  const fail = () => {
+    if (settled) return;
+    settled = true;
+    try { sock && sock.close(); } catch (e) {}
+    activeCustomWs = '';
+    console.log('自建服务器连不上，回落到官方节点');
+    showToast('连不上这台自建服务器，已切换到官方节点');
+    openBackend(backendIndex, joinPayload, onConnected, onError);
+  };
+  try { sock = new WebSocket(url); } catch (e) { fail(); return; }
+  const timer = setTimeout(() => { if (!settled) fail(); }, 4000);
+  sock.onopen = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    ws = sock;
+    backendIndex = 0;
+    reconnectDelay = 0;
+    multiplayerOffline = false;
+    console.log('已连接自建服务器', url);
+    ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } handleServerMessage(m); };
+    ws.onerror = () => {};
+    ws.onclose = () => {
+      if (gameState === 'playing') clearRemotePlayers();
+      scheduleReconnect();
+    };
+    if (joinPayload) sendToServer(joinPayload);
+    onConnected && onConnected();
+  };
+  sock.onerror = () => fail();
+  sock.onclose = () => { if (!settled) fail(); };
 }
 
 // 断线自动重连：退避 2s 起，最长 10s；连不上会自动换到下一个节点
@@ -5972,7 +6030,8 @@ function scheduleReconnect() {
   reconnectTimer = setTimeout(() => {
     if (intentionalLeave || multiplayerOffline || gameState !== 'playing') return;
     console.log('正在重连联机后端...');
-    openBackend(backendIndex, lastJoinPayload, null, null);
+    if (activeCustomWs) openCustomNode(activeCustomWs, lastJoinPayload, null, null);
+    else openBackend(backendIndex, lastJoinPayload, null, null);
   }, reconnectDelay);
 }
 
@@ -6778,8 +6837,86 @@ function renderServerList() {
     btn.onclick = () => { serverSelectedIdx = idx; renderServerList(); };
     container.appendChild(btn);
   });
+  const addBtn = document.createElement('button');
+  addBtn.className = 'mc-button';
+  addBtn.style.textAlign = 'left';
+  addBtn.innerHTML = '<div style="font-size:16px;">＋ 添加服务器</div>' +
+    '<div style="font-size:13px;color:#ddd;margin-top:2px;">粘贴 WEN 开服器分享码，或手填地址 + 编号</div>';
+  addBtn.onclick = openAddServer;
+  container.appendChild(addBtn);
   updateOnlyOnlineBtn();
   updateServerActionLocks();
+}
+
+// ===== 添加 / 管理自建服务器 =====
+function openAddServer() {
+  const listHTML = customServers.length
+    ? customServers.map((c, i) => '<div style="display:flex;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid #3a3a3a;">' +
+        '<div style="flex:1;font-size:14px;">' + (c.name || c.code) + '<div style="font-size:12px;color:#aaa;">' + c.addr + '</div></div>' +
+        '<button class="mc-button" style="padding:4px 10px;font-size:12px;" onclick="removeCustomServer(' + i + ')">移除</button></div>').join('')
+    : '<div style="color:#999;font-size:13px;padding:6px 0;">还没添加过自建服务器</div>';
+
+  const html = `
+    <div class="modal-overlay active" id="add-srv-overlay" style="z-index:9999;">
+      <div class="modal" style="max-width:560px;">
+        <div class="modal-title">添加服务器</div>
+        <div class="modal-body" style="text-align:left;">
+          <div style="font-size:13px;color:#bbb;margin-bottom:6px;">分享码（WENSRV: 开头，粘贴后自动填好）</div>
+          <input id="add-srv-share" class="acc-input" placeholder="WENSRV:..." style="width:100%;margin-bottom:10px;">
+          <div style="font-size:13px;color:#bbb;margin-bottom:6px;">或者手填</div>
+          <input id="add-srv-addr" class="acc-input" placeholder="地址，如 ws://192.168.1.10:8081" style="width:100%;margin-bottom:8px;">
+          <input id="add-srv-code" class="acc-input" placeholder="编号，如 WEN8F3K2A" style="width:100%;margin-bottom:8px;">
+          <input id="add-srv-name" class="acc-input" placeholder="显示名称（可不填）" style="width:100%;margin-bottom:10px;">
+          <div style="font-size:13px;color:#bbb;margin:10px 0 4px;">已添加</div>
+          <div style="max-height:150px;overflow:auto;">${listHTML}</div>
+        </div>
+        <div class="settings-buttons">
+          <button class="mc-button" onclick="closeAddServer()">取消</button>
+          <button class="mc-button" onclick="submitAddServer()">添加</button>
+        </div>
+      </div>
+    </div>`;
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  document.body.appendChild(box.firstElementChild);
+  document.getElementById('add-srv-share').addEventListener('input', e => {
+    const v = String(e.target.value || '').trim();
+    if (!v.startsWith('WENSRV:')) return;
+    try {
+      const j = JSON.parse(atob(v.slice(7).replace(/-/g, '+').replace(/_/g, '/')));
+      document.getElementById('add-srv-addr').value = j.a || '';
+      document.getElementById('add-srv-code').value = j.c || '';
+      document.getElementById('add-srv-name').value = j.n || '';
+    } catch (err) { showToast('分享码格式不对'); }
+  });
+}
+function closeAddServer() {
+  const el = document.getElementById('add-srv-overlay');
+  if (el) el.remove();
+}
+function submitAddServer() {
+  const addr = (document.getElementById('add-srv-addr').value || '').trim();
+  const code = (document.getElementById('add-srv-code').value || '').trim().toUpperCase();
+  const name = (document.getElementById('add-srv-name').value || '').trim();
+  if (!/^wss?:\/\/.+:\d+/.test(addr)) { showToast('地址要写成 ws://IP:端口'); return; }
+  if (!code) { showToast('编号不能空'); return; }
+  if (customServers.some(c => c.addr === addr && c.code === code)) { showToast('这台服务器已经加过了'); return; }
+  customServers.push({ addr: addr, code: code, name: name || ('自建服 ' + code), max: 20, mode: 'survival' });
+  saveCustomServers();
+  applyCustomServers();
+  closeAddServer();
+  renderServerList();
+  showToast('已添加，点它就能进服');
+}
+function removeCustomServer(i) {
+  const c = customServers[i];
+  if (c && activeCustomWs === c.addr) activeCustomWs = '';
+  customServers.splice(i, 1);
+  saveCustomServers();
+  applyCustomServers();
+  closeAddServer();
+  renderServerList();
+  showToast('已移除');
 }
 function updateOnlyOnlineBtn() {
   const btn = document.getElementById('srv-only-online');
@@ -7047,6 +7184,8 @@ function joinServer(idx) {
     yaw: yaw, pitch: pitch
   };
   lastJoinPayload = joinPayload;
+  pendingCustomWs = server.addr || '';
+  if (!server.addr) activeCustomWs = '';
   connectToServer(() => {
     sendToServer(joinPayload);
   }, () => {
