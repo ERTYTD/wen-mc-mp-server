@@ -934,6 +934,15 @@ html.xbox-mode .touch-btn { display: none !important; }
 .account-entry:hover { filter: brightness(1.15); }
 .account-entry img, .account-entry canvas { width: 26px; height: 26px; image-rendering: pixelated; border: 2px solid #000; }
 .account-entry.on { box-shadow: 0 0 0 2px #55ff55 inset; }
+/* 实时帧率 */
+#fps-meter {
+  position: fixed; left: 8px; top: 8px; z-index: 60; display: none;
+  font-family: 'Minecraft AE', monospace; font-size: 13px; color: #b6ffb6;
+  background: rgba(0,0,0,0.45); padding: 2px 7px; border: 2px solid #1d1d1d;
+  letter-spacing: 1px; pointer-events: none;
+}
+#fps-meter.on { display: block; }
+
 /* DEMO 试用倒计时 */
 #demo-timer {
   position: fixed; top: 14px; right: 16px; z-index: 120;
@@ -1807,6 +1816,8 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
   </div>
 </div>
 
+<div id="fps-meter">0 FPS</div>
+
 <!-- DEMO 试用倒计时（未登录玩家，右上角） -->
 <div id="demo-timer">
   <span class="demo-label">DEMO</span>
@@ -1827,7 +1838,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120667;
+const APP_BUILD = 2026120668;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -3170,10 +3181,13 @@ function isFullCube(type) {
 // ===== 方块贴图加载与材质缓存 =====
 const textureLoader = new THREE.TextureLoader();
 const textureCache = {};
+let MAX_ANISO = 4;   // 渲染器创建后更新为设备支持的最大各向异性
 function configTex(tex) {
   tex.magFilter = THREE.NearestFilter;   // 像素风，不模糊
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
+  // 缩小采样走 mipmap：斜视时不会出现一圈圈摩尔纹（近处 magFilter 仍是 NEAREST，保持像素感）
+  tex.minFilter = THREE.NearestMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = MAX_ANISO;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.flipY = true;                      // 保持贴图默认朝向，避免上下颠倒
   return tex;
@@ -3309,8 +3323,9 @@ function ensureAtlasTexture() {
   if (atlasTex) return atlasTex;
   atlasTex = new THREE.TextureLoader().load('assets/block_atlas.png');
   atlasTex.magFilter = THREE.NearestFilter;
-  atlasTex.minFilter = THREE.NearestFilter;
-  atlasTex.generateMipmaps = false;
+  atlasTex.minFilter = THREE.NearestMipmapLinearFilter;
+  atlasTex.generateMipmaps = true;
+  atlasTex.anisotropy = MAX_ANISO;
   return atlasTex;
 }
 // 模组替换过贴图时，图集就不再适用，退回逐方块材质（保证模组纹理生效）
@@ -4930,7 +4945,7 @@ const WEN_PROFILES = {
     label: 'Solas Shader V3.6',
     exposure: 3.6,          // TONEMAP_BRIGHTNESS
     white: 12.0,            // TONEMAP_WHITE_THRESHOLD
-    bloom: 1.0,             // BLOOM_STRENGTH_OVERWORLD
+    bloom: 0.5,             // BLOOM_STRENGTH_OVERWORLD
     vl: 1.25,               // VL_STRENGTH
     shadowSize: 2048,       // shadowMapResolution
     shadowRadius: 1.6,
@@ -5189,6 +5204,36 @@ function wenInitPost() {
   wenFx.ready = true;
 }
 
+let wenQuality = 2;        // 2=高 1=中 0=低
+let wenBlurIters = 2;      // 高斯迭代次数
+let wenBloomOn = true;
+const WEN_QUALITY_STEPS = [
+  { pr: 0.70, shadow: 1024, blur: 1, bloom: false },
+  { pr: 0.90, shadow: 1024, blur: 1, bloom: true  },
+  { pr: 1.15, shadow: 1536, blur: 2, bloom: true  },
+  { pr: 1.50, shadow: 2048, blur: 2, bloom: true  }
+];
+function wenApplyQuality() {
+  const step = WEN_QUALITY_STEPS[wenQuality];
+  if (!step || !renderer) return;
+  wenBlurIters = step.blur;
+  wenBloomOn = step.bloom;
+  const canvas = renderer.domElement;
+  const base = Math.max(0.6, step.pr);
+  renderer.setPixelRatio(base);
+  const w = Math.max(2, canvas.clientWidth || innerWidth);
+  const h = Math.max(2, canvas.clientHeight || innerHeight);
+  renderer.setSize(w, h, false);
+  if (wenFx.ready) wenResizePost(Math.floor(w * base), Math.floor(h * base));
+  if (sunLight && sunLight.shadow) {
+    const sz = step.shadow;
+    if (sunLight.shadow.mapSize.x !== sz) {
+      sunLight.shadow.mapSize.set(sz, sz);
+      if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+    }
+    sunLight.shadow.radius = wenProfile === 'solas' ? 1.6 : 3.0;
+  }
+}
 function wenResizePost(w, h) {
   wenFx.w = w; wenFx.h = h;
   wenFx.sceneRT.setSize(w, h);
@@ -5224,13 +5269,15 @@ function wenRender() {
     wenQuadPass(wenFx.rawMat, null);
     return;
   }
-  // 2) 亮部提取
-  wenFx.brightMat.uniforms.tScene.value = wenFx.sceneRT.texture;
-  wenFx.brightMat.uniforms.uThreshold.value = wenProfile === 'solas' ? 1.0 : 1.6;
-  wenQuadPass(wenFx.brightMat, wenFx.bloomA);
-  // 3) 两次高斯（横/竖）
+  // 2) 亮部提取（低画质档直接跳过泛光）
+  if (wenBloomOn) {
+    wenFx.brightMat.uniforms.tScene.value = wenFx.sceneRT.texture;
+    wenFx.brightMat.uniforms.uThreshold.value = wenProfile === 'solas' ? 1.8 : 2.2;
+    wenQuadPass(wenFx.brightMat, wenFx.bloomA);
+  }
+  // 3) 高斯（横/竖）
   const bw = wenFx.bloomA.width, bh = wenFx.bloomA.height;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; wenBloomOn && i < wenBlurIters; i++) {
     wenFx.blurMat.uniforms.tSrc.value = wenFx.bloomA.texture;
     wenFx.blurMat.uniforms.uDir.value.set(1.0 / bw, 0);
     wenQuadPass(wenFx.blurMat, wenFx.bloomB);
@@ -5242,7 +5289,7 @@ function wenRender() {
   const u = wenFx.compMat.uniforms;
   u.tScene.value = wenFx.sceneRT.texture;
   u.tBloom.value = wenFx.bloomA.texture;
-  u.uBloom.value = P.bloom;
+  u.uBloom.value = wenBloomOn ? P.bloom : 0;
   u.uVignette.value = P.vignette;
   u.uGrain.value = P.grain;
   u.uSharpen.value = P.sharpen;
@@ -5355,12 +5402,13 @@ function wenApplyProfile() {
   renderer.outputEncoding = THREE.LinearEncoding;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  try { wenApplyQuality(); } catch (e) {}
   if (sunLight) {
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(P.shadowSize, P.shadowSize);
     sunLight.shadow.radius = P.shadowRadius;
-    sunLight.shadow.bias = -0.0008;
-    sunLight.shadow.normalBias = 0.05;
+    sunLight.shadow.bias = -0.0025;
+    sunLight.shadow.normalBias = 0.30;   // 抬高法线偏移，消除大平面上成圈的阴影自遮挡波纹
   }
   if (scene && scene.fog) {
     scene.fog.near = P.fogNear;
@@ -5371,7 +5419,11 @@ function wenApplyProfile() {
   if (!wenFx.sky) wenBuildSky();
   wenFx.sky.visible = true;
   wenFx.skyMat.uniforms.uMode.value = wenProfile === 'solas' ? 0 : 1;
-  if (changed) { rebuildBlockMaterials(); if (gameState === 'playing') markAllChunksDirty(); }
+  if (changed) {
+    rebuildBlockMaterials();
+    if (gameState === 'playing') markAllChunksDirty();
+    try { rebuildAllAvatars(); } catch (e) {}
+  }
 }
 
 function wenBuildSky() {
@@ -5630,9 +5682,12 @@ function initGame() {
   
   camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 500);
   
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setSize(innerWidth, innerHeight);
   renderer.setPixelRatio(1); // 性能优化：不使用高DPI渲染
+  try { MAX_ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1); } catch (e) { MAX_ANISO = 1; }
+  // 关闭软件摆烂：保持 rAF 无节流（真正上限由屏幕刷新率决定）
+  if (renderer.info && renderer.info.autoReset !== undefined) renderer.info.autoReset = true;
   
   ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
   scene.add(ambientLight);
@@ -5643,10 +5698,11 @@ function initGame() {
   sunLight.position.set(50, 100, 30);
   sunLight.castShadow = false;
   sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.bias = -0.0008;
-  sunLight.shadow.normalBias = 0.05;
+  sunLight.shadow.bias = -0.0025;
+  sunLight.shadow.normalBias = 0.30;
   const sc = sunLight.shadow.camera;
-  sc.left = -90; sc.right = 90; sc.top = 90; sc.bottom = -90; sc.near = 1; sc.far = 340;
+  // 收紧阴影覆盖范围：同样贴图尺寸下每像素覆盖更小，边缘更利落、也不容易自遮挡出条纹
+  sc.left = -64; sc.right = 64; sc.top = 64; sc.bottom = -64; sc.near = 1; sc.far = 300;
   sc.updateProjectionMatrix();
   scene.add(sunLight);
   scene.add(sunLight.target);
@@ -6068,9 +6124,14 @@ function buildAvatarModel(name, skinId, capeId) {
   const skinTex = sk.tex || new THREE.CanvasTexture(paintSkinCanvas(sk));
   skinTex.magFilter = THREE.NearestFilter;
   skinTex.minFilter = THREE.NearestFilter;
-  const matSkin = new THREE.MeshBasicMaterial({ map: skinTex });
+  // 光影模式下玩家必须跟场景一起被光照到（否则比环境亮/暗不一致，也不吃阴影）
+  const _avatarLit = (typeof gfxLit === 'function') && gfxLit();
+  const matSkin = _avatarLit
+    ? new THREE.MeshLambertMaterial({ map: skinTex })
+    : new THREE.MeshBasicMaterial({ map: skinTex });
   // 第二层：带 alpha 的叠加壳，透气位置直接透出底子
-  const matOverlay = new THREE.MeshBasicMaterial({ map: skinTex, transparent: true, alphaTest: 0.08, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const _ovOpts = { map: skinTex, transparent: true, alphaTest: 0.08, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+  const matOverlay = _avatarLit ? new THREE.MeshLambertMaterial(_ovOpts) : new THREE.MeshBasicMaterial(_ovOpts);
   const mkPart = (geo, reg) => { applyBoxUVs(geo, reg); return new THREE.Mesh(geo, matSkin); };
   const mkOv = (geo, reg) => { applyBoxUVs(geo, reg); return new THREE.Mesh(geo, matOverlay); };
   const slim = !!sk.slim;
@@ -6131,7 +6192,13 @@ function buildAvatarModel(name, skinId, capeId) {
   // 披风（有就挂，没有留空）
   if (capeId) setCapeOnModel(group, capeId);
 
+  // 光影模式：所有部件参与阴影投射，且跟随光照（与方块亮度一致）
+  if (_avatarLit) {
+    group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    if (typeof setCapeCastShadow === 'function') { try { setCapeCastShadow(group); } catch (e) {} }
+  }
   // 记录肢体引用，供走路摆动动画使用
+  group.userData.avatarKey = { name: name, skin: skinId, cape: capeId };
   group.userData.limbs = { leftArm, rightArm, leftLeg, rightLeg };
   group.userData.walkPhase = 0;
   group.userData.walkAmp = 0;
@@ -6165,6 +6232,23 @@ function createPlayerModel() {
   nameLabel = playerModel.children[playerModel.children.length - 1];
   scene.add(playerModel);
   if (hitboxDebug) attachHitbox(playerModel, 0.6, 1.8, 0.6);
+}
+
+// 光影开关切换后重建场景中所有角色（本地 + 远程 + AI），换材质并重新挂阴影
+function rebuildAllAvatars() {
+  if (!scene) return;
+  const list = [];
+  scene.children.forEach(o => { if (o && o.userData && o.userData.avatarKey) list.push(o); });
+  list.forEach(old => {
+    const k = old.userData.avatarKey;
+    const fresh = buildAvatarModel(k.name, k.skin, k.cape || '');
+    fresh.position.copy(old.position);
+    fresh.rotation.copy(old.rotation);
+    fresh.scale.copy(old.scale);
+    scene.remove(old);
+    scene.add(fresh);
+    if (playerModel === old) { playerModel = fresh; nameLabel = fresh.children[fresh.children.length - 1]; }
+  });
 }
 
 // ===== 主菜单 3D 角色预览（仅手机端窄屏） =====
@@ -11052,6 +11136,24 @@ defCmd('drm', '/drm', '反盗版校验（测试用，强制唤起光盘校验）
   drmTries = 0; drmShowVerify();
 }, true);
 
+// ===== 帧率统计与自适应画质（光影开启时按实测帧率升降档） =====
+let _fpsFrames = 0, _fpsT0 = performance.now(), _fpsLow = 0, _fpsHigh = 0, _fpsVal = 0;
+function wenPerfTick() {
+  _fpsFrames++;
+  const now = performance.now();
+  if (now - _fpsT0 < 600) return;
+  _fpsVal = Math.round(_fpsFrames * 1000 / (now - _fpsT0));
+  _fpsFrames = 0; _fpsT0 = now;
+  const el = document.getElementById('fps-meter');
+  if (el) { el.classList.add('on'); el.textContent = _fpsVal + ' FPS'; }
+  if (window.WEN_LOCK_QUALITY || !wenProfile || gameState !== 'playing') { _fpsLow = _fpsHigh = 0; return; }
+  if (_fpsVal < 48) { _fpsLow++; _fpsHigh = 0; }
+  else if (_fpsVal > 57) { _fpsHigh++; _fpsLow = 0; }
+  else { _fpsLow = _fpsHigh = 0; }
+  if (_fpsLow >= 2 && wenQuality > 0) { wenQuality--; _fpsLow = 0; try { wenApplyQuality(); } catch (e) {} }
+  else if (_fpsHigh >= 4 && wenQuality < WEN_QUALITY_STEPS.length - 1) { wenQuality++; _fpsHigh = 0; try { wenApplyQuality(); } catch (e) {} }
+}
+
 let lastTime = performance.now();
 let lastMeshTime = 0;
 let lastPosSync = 0;
@@ -11059,6 +11161,7 @@ let lastSandTime = 0;
 let lastCloudSave = 0;
 function gameLoop() {
   requestAnimationFrame(gameLoop);
+  try { wenPerfTick(); } catch (e) {}
 
   const now = performance.now();
   const delta = Math.min((now - lastTime) / 1000, 0.1);
