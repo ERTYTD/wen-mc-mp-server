@@ -1,6 +1,30 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+<script id="wen-kill-platform-header">
+(function () {
+  // 托管平台（豆包/飞书 妙搭）会在页面顶部注入一条白色标题栏骨架，盖在游戏画面上。
+  // 这里把它的宿主节点直接移除/隐藏，游戏全屏显示。
+  function kill() {
+    try {
+      var el = document.getElementById('ccm-html-header-ssr');
+      if (el) { el.style.display = 'none'; el.remove(); }
+      document.querySelectorAll('[data-miaoda-overlay]').forEach(function (n) {
+        if (n && n.id !== 'ccm-html-header-ssr-bootstrap') { n.style.display = 'none'; n.style.pointerEvents = 'none'; }
+      });
+      document.querySelectorAll('[id^="ccm-html-header"]').forEach(function (n) {
+        if (n.tagName !== 'SCRIPT') { n.style.display = 'none'; n.remove(); }
+      });
+    } catch (e) {}
+  }
+  kill();
+  try {
+    new MutationObserver(kill).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+  window.addEventListener('load', kill);
+  setInterval(kill, 800);
+})();
+</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Minecraft 1.18.2</title>
@@ -1258,6 +1282,77 @@ body.banned { pointer-events: none; }
 body.banned #ban-overlay { pointer-events: auto; }
 body.banned button, body.banned .account-entry, body.banned .mc-button { filter: grayscale(0.6) brightness(0.75); }
 
+
+/* ===== 两个主按钮：直接用 Mccn 截图切图 ===== */
+.mccn-btn.imgbtn {
+  border: 0; background-color: transparent; background-size: 100% 100%; background-repeat: no-repeat;
+  box-shadow: 0 10px 22px rgba(0,0,0,.4); overflow: visible; padding: 0;
+}
+.mccn-btn.imgbtn::after {
+  content: ''; position: absolute; inset: 0; border-radius: 12px;
+  background-size: 100% 100%; background-repeat: no-repeat; pointer-events: none;
+  opacity: 0; transition: opacity .1s ease; mix-blend-mode: soft-light;
+}
+.mccn-btn.imgbtn.mod { top: 686px; height: 155px; background-image: url('assets/ui/mccn_btn_mod.png'); }
+.mccn-btn.imgbtn.play { top: 852px; height: 164px; background-image: url('assets/ui/mccn_btn_play.png'); }
+.mccn-btn.imgbtn:hover { filter: brightness(1.06); }
+.mccn-btn.imgbtn:hover::after { background-image: url('assets/ui/bedrock_btn_hover.png'); opacity: .35; }
+.mccn-btn.imgbtn:active { filter: brightness(.96); transform: translateY(4px); box-shadow: 0 4px 10px rgba(0,0,0,.45); }
+.mccn-btn.imgbtn:active::after { background-image: url('assets/ui/bedrock_btn_pressed.png'); opacity: .45; }
+.mccn-btn.imgbtn.disabled, .mccn-btn.imgbtn:disabled { filter: grayscale(.35) brightness(.82); }
+.mccn-btn.imgbtn.disabled::after { background-image: url('assets/ui/bedrock_btn_disabled.png'); opacity: .5; }
+
+/* ===== 左右两列贴边：按屏幕多出来的宽度整体外推 ===== */
+.mccn-left { transform: translateX(calc(10px - var(--mccn-mx, 0px))); }
+.mccn-gift, .mccn-banners, .mccn-actions { transform: translateX(calc(var(--mccn-mx, 0px) - 18px)); }
+.mccn-topitem { transform: translateX(calc(var(--mccn-mx, 0px) - 18px)); }
+
+/* ===== 左下角音乐播放器 ===== */
+.mccn-music {
+  position: absolute; left: 36px; top: 6px; width: 78px; height: 78px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background: radial-gradient(circle at 35% 30%, #ff5f5f, #c01818);
+  border: 3px solid rgba(255,255,255,.5); box-shadow: 0 6px 16px rgba(0,0,0,.55);
+  transform: translateX(calc(10px - var(--mccn-mx, 0px)));
+}
+.mccn-music img { width: 46px; height: 46px; image-rendering: auto; }
+.mccn-music .dot { position: absolute; right: 6px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: #4ee06a; border: 2px solid #123; }
+.mccn-music.on .dot { background: #ffd84a; }
+.mccn-music:hover { filter: brightness(1.1); }
+#mccn-music-panel {
+  position: absolute; left: 36px; bottom: 150px; width: 452px; z-index: 40;
+  transform: translateX(calc(10px - var(--mccn-mx, 0px)));
+  background: rgba(18,20,26,.94); border: 3px solid rgba(255,255,255,.28); border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(0,0,0,.65); color: #fff; display: none; overflow: hidden;
+}
+#mccn-music-panel.open { display: block; }
+#mccn-music-panel .mp-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; font-size: 24px; font-weight: 800; background: linear-gradient(#3a4152, #262b36);
+}
+#mccn-music-panel .mp-head i { cursor: pointer; font-style: normal; font-size: 28px; opacity: .8; }
+#mccn-music-panel .mp-now { padding: 8px 14px 2px; font-size: 20px; color: #ffe08a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mccn-music-panel .mp-bar { margin: 6px 14px 4px; height: 8px; background: rgba(255,255,255,.16); border-radius: 4px; overflow: hidden; }
+#mccn-music-panel .mp-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffcf4a, #ff7a3c); }
+#mccn-music-panel .mp-ctrl { display: flex; align-items: center; gap: 10px; padding: 4px 14px 8px; }
+#mccn-music-panel .mp-btn {
+  min-width: 52px; height: 42px; border-radius: 8px; cursor: pointer; color: #fff; font-size: 18px;
+  background: linear-gradient(#4a5265, #2b3140); border: 2px solid rgba(255,255,255,.25); font-family: inherit;
+}
+#mccn-music-panel .mp-btn:hover { filter: brightness(1.15); }
+#mccn-music-panel .mp-play { min-width: 62px; background: linear-gradient(#6cc23a, #3d8f20); border-color: #c8f2a4; }
+#mccn-music-panel .mp-time { margin-left: auto; font-size: 18px; color: #b8c0cc; }
+#mccn-music-panel .mp-list { max-height: 300px; overflow-y: auto; border-top: 2px solid rgba(255,255,255,.14); }
+#mccn-music-panel .mp-row {
+  display: flex; align-items: center; gap: 10px; padding: 9px 14px; font-size: 19px; cursor: pointer;
+  border-bottom: 1px solid rgba(255,255,255,.07);
+}
+#mccn-music-panel .mp-row:hover { background: rgba(255,255,255,.08); }
+#mccn-music-panel .mp-row.playing { background: rgba(255,190,60,.16); color: #ffd970; }
+#mccn-music-panel .mp-row .no { width: 26px; color: #8b94a3; font-size: 17px; }
+#mccn-music-panel .mp-row .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mccn-music-panel .mp-row .du { color: #8b94a3; font-size: 17px; }
+
 /* ================= 网易版（Mccn 3.10.5）手游主菜单复刻 ================= */
 #menu-screen { display: block; }
 #mccn-stage {
@@ -1327,7 +1422,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 #account-entry .mccn-wallet .club .cico { width: 22px; height: 22px; }
 
 /* —— 左侧功能 —— */
-.mccn-left { position: absolute; left: 40px; top: 192px; width: 124px; z-index: 12; }
+.mccn-left { position: absolute; left: 8px; top: 192px; width: 124px; z-index: 12; }
 .mccn-quick { width: 124px; text-align: center; margin-bottom: 22px; cursor: pointer; }
 .mccn-quick .qico {
   width: 82px; height: 82px; margin: 0 auto 2px; display: flex; align-items: center; justify-content: center;
@@ -1338,7 +1433,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 
 /* —— 右上顶栏 —— */
 .mccn-gift {
-  position: absolute; left: 1252px; top: 16px; width: 268px; height: 66px; z-index: 12; cursor: pointer;
+  position: absolute; left: 1282px; top: 16px; width: 268px; height: 66px; z-index: 12; cursor: pointer;
   background: linear-gradient(180deg, #ffe89a, #f0c245);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 22px 100%, 0 calc(100% - 22px));
   border: 3px solid #fff3c0; display: flex; align-items: center; gap: 8px; padding: 0 12px;
@@ -1354,7 +1449,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 }
 
 /* —— 活动横幅 —— */
-.mccn-banners { position: absolute; left: 1352px; top: 196px; width: 500px; z-index: 11; }
+.mccn-banners { position: absolute; left: 1420px; top: 196px; width: 500px; z-index: 11; }
 .mccn-banner {
   position: relative; width: 500px; height: 118px; border-radius: 10px; overflow: hidden;
   margin-bottom: 8px; cursor: pointer; border: 2px solid rgba(255,255,255,.35);
@@ -1369,7 +1464,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 .mccn-banner:hover { filter: brightness(1.08); }
 
 /* —— 右侧按钮 —— */
-.mccn-actions { position: absolute; left: 1352px; top: 0; width: 500px; z-index: 12; }
+.mccn-actions { position: absolute; left: 1420px; top: 0; width: 500px; z-index: 12; }
 .mccn-btn {
   position: absolute; left: 0; width: 500px;
   display: flex; align-items: center; justify-content: center; gap: 16px;
@@ -1406,7 +1501,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 
 /* —— 左下背景预览 —— */
 .mccn-bgpreview {
-  position: absolute; left: 40px; top: 810px; width: 404px; height: 252px; z-index: 11;
+  position: absolute; left: 8px; top: 810px; width: 404px; height: 252px; z-index: 11;
   border-radius: 8px; border: 2px solid rgba(255,255,255,.42); overflow: hidden; cursor: pointer;
   background: #10131a center/cover no-repeat;
   box-shadow: 0 8px 22px rgba(0,0,0,.55);
@@ -1416,7 +1511,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
   font-size: 22px; color: #fff; font-weight: 800; text-shadow: 0 2px 6px #000;
 }
 .mccn-pill {
-  position: absolute; left: 456px; top: 1002px; height: 56px; padding: 0 24px; z-index: 12;
+  position: absolute; left: 424px; top: 1002px; height: 56px; padding: 0 24px; z-index: 12;
   border-radius: 28px; border: 3px solid #b7f18a; cursor: pointer; color: #fff;
   font-size: 26px; font-weight: 900; font-family: inherit; letter-spacing: 1px;
   background-image: var(--tex), linear-gradient(#69c437, #3d8f20);
@@ -1699,7 +1794,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
       </svg>
       <span class="txt">金秋特惠礼包</span>
     </div>
-    <div class="mccn-topitem" style="left:1532px" onclick="openMarket()">
+    <div class="mccn-topitem" style="left:1562px" onclick="openMarket()">
       <svg viewBox="0 0 16 16" width="52" height="52" shape-rendering="crispEdges" style="filter:drop-shadow(0 0 10px rgba(255,200,80,.7))">
         <rect x="2" y="6" width="12" height="8" fill="#c98a3c"/><rect x="2" y="6" width="12" height="2" fill="#e8b565"/>
         <rect x="7" y="6" width="2" height="8" fill="#8a5a1e"/><rect x="6" y="3" width="4" height="3" fill="#ffd85e"/>
@@ -1707,14 +1802,14 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
       <div class="tlabel">商城</div>
       <i class="reddot">!</i>
     </div>
-    <div class="mccn-topitem" style="left:1646px" onclick="showToast('福利（演示）')">
+    <div class="mccn-topitem" style="left:1676px" onclick="showToast('福利（演示）')">
       <svg viewBox="0 0 16 16" width="52" height="52" shape-rendering="crispEdges" style="filter:drop-shadow(0 0 10px rgba(255,220,120,.7))">
         <rect x="2" y="7" width="12" height="7" fill="#e8b565"/><rect x="1" y="5" width="14" height="3" fill="#c98a3c"/>
         <rect x="7" y="5" width="2" height="9" fill="#ffd85e"/><rect x="6" y="3" width="4" height="2" fill="#ffd85e"/>
       </svg>
       <div class="tlabel">福利</div>
     </div>
-    <div class="mccn-topitem" style="left:1760px;width:130px" onclick="showToast('长矛冒险（演示）')">
+    <div class="mccn-topitem" style="left:1790px;width:130px" onclick="showToast('长矛冒险（演示）')">
       <svg viewBox="0 0 16 16" width="62" height="62" shape-rendering="crispEdges" style="margin:0 auto;display:block;filter:drop-shadow(0 0 12px rgba(140,200,255,.7))">
         <rect x="6" y="2" width="4" height="4" fill="#ffe0bd"/><rect x="6" y="1" width="4" height="2" fill="#ff9ad5"/>
         <rect x="5" y="5" width="6" height="6" fill="#f2f2f2"/><rect x="5" y="11" width="6" height="3" fill="#7a8fd6"/>
@@ -1739,31 +1834,8 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
     <!-- 右侧按钮 -->
     <div class="mccn-actions">
       <button class="mccn-btn blue" onclick="openAccount()"><i class="badge">绑</i><span>手机验证</span></button>
-      <button class="mccn-btn gold" id="btn-market" onclick="openMarket()">
-        <svg class="ico" viewBox="0 0 32 32" shape-rendering="crispEdges">
-          <rect x="3" y="16" width="26" height="12" fill="#b5762f"/><rect x="3" y="16" width="26" height="4" fill="#d99b4c"/>
-          <rect x="6" y="20" width="20" height="3" fill="#8a5620"/>
-          <path d="M10 4l3 3-3 3-3-3z" fill="#2fd15a"/><path d="M10 4l3 3-3 3z" fill="#1a9b3e"/>
-          <path d="M20 5l2.4 2.4L20 10l-2.4-2.6z" fill="#8fe6ff"/>
-          <rect x="14" y="10" width="4" height="6" fill="#e8e8e8"/>
-        </svg>
-        <span>模组中心</span><i class="corner">秒杀!</i>
-      </button>
-      <button class="mccn-btn green" onclick="openWorldCreate()">
-        <svg class="ico" viewBox="0 0 32 32" shape-rendering="crispEdges" style="width:82px;height:82px">
-          <rect x="11" y="4" width="10" height="2" fill="#4a2f18"/>
-          <rect x="10" y="6" width="12" height="7" fill="#c58b58"/><rect x="10" y="6" width="12" height="2" fill="#5a3a20"/>
-          <rect x="12" y="9" width="2.6" height="2.4" fill="#fff"/><rect x="17" y="9" width="2.6" height="2.4" fill="#fff"/>
-          <rect x="13" y="9.6" width="1.4" height="1.4" fill="#2f3a8a"/><rect x="18" y="9.6" width="1.4" height="1.4" fill="#2f3a8a"/>
-          <rect x="12" y="12" width="8" height="1.4" fill="#8a5a34"/>
-          <rect x="9" y="13" width="14" height="9" fill="#1fb0a8"/>
-          <rect x="4" y="14" width="5" height="7" fill="#c58b58"/><rect x="23" y="14" width="5" height="7" fill="#c58b58"/>
-          <rect x="10" y="22" width="5" height="7" fill="#3b34a8"/><rect x="17" y="22" width="5" height="7" fill="#3b34a8"/>
-          <rect x="23" y="10" width="2" height="12" fill="#c8a15a"/><rect x="21.6" y="7" width="5" height="3.4" fill="#dfe8ff"/>
-          <rect x="4" y="28" width="3" height="3" fill="#5ad0ff"/><rect x="27" y="26" width="3" height="3" fill="#a76aff"/>
-        </svg>
-        <span>开始游戏</span>
-      </button>
+      <button class="mccn-btn imgbtn mod" id="btn-market" onclick="openMarket()"><i class="corner">秒杀!</i></button>
+      <button class="mccn-btn imgbtn play" onclick="openWorldCreate()"></button>
     </div>
 
     <!-- 左下：背景预览 -->
@@ -1772,12 +1844,9 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 
     <!-- 底部条 -->
     <div class="mccn-bottom">
-      <div class="mccn-mic" onclick="openChat()">
+      <div class="mccn-music" id="mccn-music-btn" onclick="mccnMusicTogglePanel()">
+        <img src="assets/ui/mccn_music_icon.png" alt="">
         <i class="dot"></i>
-        <svg viewBox="0 0 16 16" width="38" height="38" shape-rendering="crispEdges">
-          <rect x="6" y="2" width="4" height="7" fill="#e8e8e8"/><rect x="4" y="8" width="8" height="2" fill="#c8c8c8"/>
-          <rect x="7" y="10" width="2" height="3" fill="#c8c8c8"/><rect x="5" y="13" width="6" height="1.6" fill="#e8e8e8"/>
-        </svg>
       </div>
       <div class="mccn-chan" onclick="showToast('综合频道（演示）')">综合</div>
       <div class="mccn-chatbox" onclick="showToast('聊天（演示）')"><span>说点什么…</span></div>
@@ -1826,6 +1895,19 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
         <div class="blabel">更多</div>
         <i class="reddot">3</i>
       </div>
+    </div>
+
+    <div id="mccn-music-panel">
+      <div class="mp-head"><span>音乐播放器</span><i onclick="mccnMusicTogglePanel(false)">×</i></div>
+      <div class="mp-now" id="mp-now">未播放</div>
+      <div class="mp-bar"><i id="mp-progress"></i></div>
+      <div class="mp-ctrl">
+        <button class="mp-btn" onclick="mccnMusicPrev()">◀◀</button>
+        <button class="mp-btn mp-play" id="mp-play" onclick="mccnMusicToggle()">▶</button>
+        <button class="mp-btn" onclick="mccnMusicNext()">▶▶</button>
+        <span class="mp-time" id="mp-time">0:00 / 0:00</span>
+      </div>
+      <div class="mp-list" id="mp-list"></div>
     </div>
 
     <div class="mccn-wifi">
@@ -2221,7 +2303,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120670;
+const APP_BUILD = 2026120671;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5325,7 +5407,7 @@ function saveGfxSettings() { try { localStorage.setItem(GFX_KEY, JSON.stringify(
 // 两个包都是 Java 版 1.20.1 的 Iris/OptiFine 光影包，这里把它们的
 // 色调映射、光照配色、天空模型、水色、雾、泛光、光柱参数逐项搬进 WebGL 管线。
 // 后处理管线总开关：false = 原生直出渲染（当前），true = HDR+泛光+色调映射
-const WEN_USE_POST = false;
+const WEN_USE_POST = true;
 const WEN_PROFILES = {
   solas: {
     label: 'Solas Shader V3.6',
@@ -5588,6 +5670,8 @@ function wenInitPost() {
   wenFx.quadMesh.frustumCulled = false;
   wenFx.quadScene.add(wenFx.quadMesh);
   wenFx.ready = true;
+  // 天空球（日月在着色器里绘制，会被地形正常遮挡）
+  if (!wenFx.sky && typeof scene !== 'undefined' && scene) { try { wenBuildSky(); } catch (e) { console.warn('天空球创建失败', e); } }
 }
 
 let wenQuality = 2;        // 2=高 1=中 0=低
@@ -5725,14 +5809,23 @@ function wenUpdateLights() {
     ambient = wenLerp3(nightA, noonA, dayF);
     ambient = wenLerp3(ambient, [0.10, 0.075, 0.075], twilightF * 0.7);
   }
-  // 前向渲染里 albedo 直接乘光色，需要把包内 HDR 光强换算到「曝光前」的量级
-  // 直出渲染（无色调映射）：把包内配色换算回 0~1 光强，正午直射≈1.0
-  const lightGain = wenProfile === 'solas' ? 1.35 : 3.00;
-  const ambGain = wenProfile === 'solas' ? 1.00 : 1.15;
+  // 光影模式下画面交给 HDR + 色调映射，光源直接用包内 HDR 配色；直出渲染时才换算到 0~1
+  let lightGain, ambGain, sunInt, ambInt;
+  if (WEN_USE_POST) {
+    lightGain = wenProfile === 'solas' ? 0.20 : 1.35;
+    ambGain = wenProfile === 'solas' ? 0.45 : 0.65;
+    sunInt = 1.00;
+    ambInt = 1.00;
+  } else {
+    lightGain = wenProfile === 'solas' ? 1.35 : 3.00;
+    ambGain = wenProfile === 'solas' ? 1.00 : 1.15;
+    sunInt = 0.42;
+    ambInt = 0.80;
+  }
   sunLight.color.setRGB(light[0] * lightGain, light[1] * lightGain, light[2] * lightGain);
-  sunLight.intensity = 0.42;
+  sunLight.intensity = sunInt;
   ambientLight.color.setRGB(ambient[0] * ambGain, ambient[1] * ambGain, ambient[2] * ambGain);
-  ambientLight.intensity = 0.80;
+  ambientLight.intensity = ambInt;
   if (hemiLight) hemiLight.intensity = 0;
   // 太阳方位（Solas 的 SUN_ANGLE_OVERWORLD = -40°）
   const elev = dy, az = dx;
@@ -5801,7 +5894,7 @@ function wenApplyProfile() {
     scene.fog.near = P.fogNear;
     scene.fog.far = P.fogFar;
   }
-  if (wenFx.sky) wenFx.sky.visible = false;   // 直出渲染：不使用天空球
+  if (wenFx.sky) wenFx.sky.visible = WEN_USE_POST;   // 后处理模式：天空球负责天空与日月
   if (changed) {
     rebuildBlockMaterials();
     if (gameState === 'playing') markAllChunksDirty();
@@ -6634,6 +6727,88 @@ function rebuildAllAvatars() {
   });
 }
 
+
+// ===== 主菜单音乐播放器 =====
+const MCCN_TRACKS = [
+  { n: 'Creatures in Heaven', a: 'Glass Animals', s: 'assets/sound/music/track01.mp3' },
+  { n: 'Sunshine Girl', a: 'moumoon', s: 'assets/sound/music/track02.mp3' },
+  { n: 'Rose', a: 'The Swingrowers', s: 'assets/sound/music/track03.mp3' },
+  { n: '曲目 01', a: '本地音乐', s: 'assets/sound/music/track04.mp3' },
+  { n: '曲目 02', a: '本地音乐', s: 'assets/sound/music/track05.mp3' },
+  { n: '曲目 03', a: '本地音乐', s: 'assets/sound/music/track06.mp3' },
+  { n: '曲目 04', a: '本地音乐', s: 'assets/sound/music/track07.mp3' },
+  { n: '曲目 05', a: '本地音乐', s: 'assets/sound/music/track08.mp3' }
+];
+let mccnTrack = 0;
+let mccnAudioEl = null;
+function mccnFmt(sec) {
+  if (!isFinite(sec) || sec < 0) sec = 0;
+  const m = Math.floor(sec / 60), s2 = Math.floor(sec % 60);
+  return m + ':' + (s2 < 10 ? '0' : '') + s2;
+}
+function mccnAudio() {
+  if (mccnAudioEl) return mccnAudioEl;
+  const a = new Audio();
+  a.preload = 'metadata';
+  a.volume = 0.65;
+  a.addEventListener('ended', () => mccnMusicNext());
+  a.addEventListener('timeupdate', () => {
+    const pr = document.querySelector('#mp-progress'), tm = document.querySelector('#mp-time');
+    if (pr) pr.style.width = (a.duration ? (a.currentTime / a.duration * 100) : 0) + '%';
+    if (tm) tm.textContent = mccnFmt(a.currentTime) + ' / ' + mccnFmt(a.duration);
+  });
+  a.addEventListener('play', () => {
+    const b = document.getElementById('mp-play');
+    if (b) b.textContent = '❚❚';
+    const m = document.getElementById('mccn-music-btn');
+    if (m) m.classList.add('on');
+    mccnMusicRender();
+  });
+  a.addEventListener('pause', () => {
+    const b = document.getElementById('mp-play');
+    if (b) b.textContent = '▶';
+    const m = document.getElementById('mccn-music-btn');
+    if (m) m.classList.remove('on');
+  });
+  mccnAudioEl = a;
+  return a;
+}
+function mccnMusicRender() {
+  const list = document.getElementById('mp-list');
+  if (!list) return;
+  list.innerHTML = MCCN_TRACKS.map((t, i) =>
+    '<div class="mp-row' + (i === mccnTrack ? ' playing' : '') + '" onclick="mccnMusicPlay(' + i + ')">' +
+    '<span class="no">' + (i + 1) + '</span><span class="nm">' + t.n + ' <em style="opacity:.6;font-style:normal">· ' + t.a + '</em></span>' +
+    '</div>').join('');
+  const now = document.getElementById('mp-now');
+  if (now) now.textContent = (mccnAudioEl && !mccnAudioEl.paused ? '正在播放：' : '当前：') + MCCN_TRACKS[mccnTrack].n;
+}
+function mccnMusicPlay(i) {
+  mccnTrack = (i + MCCN_TRACKS.length) % MCCN_TRACKS.length;
+  const a = mccnAudio();
+  a.src = MCCN_TRACKS[mccnTrack].s;
+  a.play().catch(() => showToast('音乐加载失败，请检查资源'));
+  mccnMusicRender();
+}
+function mccnMusicToggle() {
+  const a = mccnAudio();
+  if (!a.src) { mccnMusicPlay(mccnTrack); return; }
+  if (a.paused) a.play().catch(() => {}); else a.pause();
+}
+function mccnMusicNext() { mccnMusicPlay(mccnTrack + 1); }
+function mccnMusicPrev() {
+  const a = mccnAudio();
+  if (a.currentTime > 3 && a.src) { a.currentTime = 0; return; }
+  mccnMusicPlay(mccnTrack - 1);
+}
+function mccnMusicTogglePanel(force) {
+  const p = document.getElementById('mccn-music-panel');
+  if (!p) return;
+  const open = typeof force === 'boolean' ? force : !p.classList.contains('open');
+  p.classList.toggle('open', open);
+  if (open) mccnMusicRender();
+}
+
 // ===== 主菜单 3D 角色预览（仅手机端窄屏） =====
 let previewRenderer = null, previewScene = null, previewCamera = null;
 let previewModel = null, previewRAF = 0, previewInited = false;
@@ -6705,6 +6880,9 @@ function mccnStageScale() {
   if (!stage) return;
   const s = Math.min(window.innerWidth / MCCN_DESIGN.w, window.innerHeight / MCCN_DESIGN.h);
   stage.style.setProperty('--mccn-s', s.toFixed(4));
+  // 屏幕比设计稿更宽时，左右两列按多出来的宽度整体外推，始终贴着屏幕边缘
+  const mx = Math.max(0, (window.innerWidth - MCCN_DESIGN.w * s) / (2 * s));
+  stage.style.setProperty('--mccn-mx', mx.toFixed(1) + 'px');
 }
 
 // 8×8 像素头像：直接用皮肤配色画，和 3D 模型同一套配色
@@ -9195,11 +9373,12 @@ function updateCelestials() {
   moonSprite.position.set(camera.position.x - dx * R, camera.position.y - dy * R, camera.position.z);
   const sunAbove = dy > -0.05;
   const moonAbove = dy < 0.05;
-  sunSprite.visible = sunAbove && !isUnderground();
-  moonSprite.visible = moonAbove && !isUnderground();
+  const celestialSprites = !(WEN_USE_POST && wenProfile);
+  sunSprite.visible = celestialSprites && sunAbove && !isUnderground();
+  moonSprite.visible = celestialSprites && moonAbove && !isUnderground();
   if (sunGlowSprite) {
     sunGlowSprite.position.copy(sunSprite.position);
-    sunGlowSprite.visible = !wenProfile && gfxDV && sunSprite.visible;
+    sunGlowSprite.visible = celestialSprites && gfxDV && sunSprite.visible;
   }
   if (skyGlowMesh) {
     skyGlowMesh.position.set(camera.position.x, camera.position.y, camera.position.z);
@@ -9265,11 +9444,11 @@ function updateSky() {
       scene.fog.far = 18;
     }
   } else if (wenProfile) {
-    // 光影模式：天空恢复原生直出错色，只保留包内的雾色 / 雾距
+    // 光影模式：天空由天空球着色器绘制（日月也在球上，会被地形遮挡），底色压黑避免漏边
     const P = WEN_PROFILES[wenProfile];
-    if (wenFx.sky) wenFx.sky.visible = false;
+    if (wenFx.sky) wenFx.sky.visible = WEN_USE_POST;
     if (!scene.background || !scene.background.isColor) scene.background = new THREE.Color();
-    scene.background.setRGB(col[0] / 255, col[1] / 255, col[2] / 255);
+    scene.background.setRGB(0, 0, 0);
     if (scene.fog) {
       const hz = wenProfile === 'solas'
         ? [col[0] / 255 * 0.85, col[1] / 255 * 0.9, col[2] / 255 * 1.0]
@@ -11865,7 +12044,8 @@ function gameLoop() {
     lastTime = performance.now();
     return;
   }
-  renderer.render(scene, camera);
+  if (WEN_USE_POST && wenProfile && typeof wenRender === 'function') wenRender();
+  else renderer.render(scene, camera);
 
   // 水面反射（CubeCamera）已关闭：它会每 45 帧把整个场景重渲 6 遍，帧率直接腰斩
   if (gfxLit()) {
