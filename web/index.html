@@ -357,6 +357,49 @@ body.force-portrait .rotate-prompt { display: flex; }
 .voice-btn:active { opacity: .6; }
 
 /* 左下方向摇杆 */
+
+/* ===== 反盗版校验（光盘校验 / 方块锁）===== */
+#drm-overlay { position: fixed; inset: 0; z-index: 99998; display: none; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 40%, #1b1b22 0%, #08080b 70%, #000 100%); color: #e8e8f0; font-family: inherit; }
+#drm-overlay.show { display: flex; }
+.drm-panel { width: min(760px, 92vw); text-align: center; padding: 26px 20px 30px; }
+.drm-disc { width: 200px; height: 200px; margin: 0 auto 26px; position: relative; transform: rotateX(16deg); }
+.drm-disc .face { position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, #7ef 0deg, #adf 40deg, #f9f 90deg, #ff9 140deg, #9f9 190deg, #9ff 240deg, #ddf 300deg, #7ef 360deg);
+  box-shadow: 0 0 30px rgba(120,220,255,.35), inset 0 0 40px rgba(0,0,0,.55);
+  animation: drmSpin 6s linear infinite; }
+.drm-disc .gloss { position: absolute; inset: 0; border-radius: 50%;
+  background: linear-gradient(115deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,0) 38%, rgba(255,255,255,0) 62%, rgba(255,255,255,.35) 100%);
+  mix-blend-mode: screen; pointer-events: none; }
+.drm-disc .hole { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px;
+  border-radius: 50%; background: #101014; box-shadow: inset 0 0 0 4px #2a2a33, 0 0 0 2px rgba(255,255,255,.25); }
+.drm-title { font-size: 21px; line-height: 1.6; text-shadow: 2px 2px 0 #000; margin-bottom: 6px; }
+.drm-sub { font-size: 16px; color: #b9b9c8; margin-bottom: 18px; text-shadow: 2px 2px 0 #000; }
+.drm-code { font-family: ui-monospace, Consolas, monospace; letter-spacing: 1px; color: #7fffd4; }
+.drm-row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
+#drm-input { width: min(430px, 74vw); padding: 12px 14px; font-size: 16px; background: #14141c; color: #fff;
+  border: 2px solid #3b3b4a; outline: none; font-family: ui-monospace, Consolas, monospace; }
+#drm-input:focus { border-color: #6a6aff; }
+.drm-btn { padding: 12px 26px; font-size: 16px; background: #3a3a48; color: #fff; border: 2px solid #6a6a7a; cursor: pointer;
+  text-shadow: 2px 2px 0 #000; }
+.drm-btn:hover { background: #4a4a5c; }
+.drm-msg { min-height: 22px; margin-top: 14px; font-size: 15px; color: #ff7a7a; text-shadow: 2px 2px 0 #000; }
+.drm-left { margin-top: 6px; font-size: 14px; color: #8f8fa0; }
+.drm-shake { animation: drmShake .38s; }
+@keyframes drmSpin { to { transform: rotate(360deg); } }
+@keyframes drmShake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-12px)} 40%{transform:translateX(10px)} 60%{transform:translateX(-7px)} 80%{transform:translateX(5px)} }
+
+#drm-lock { display: none; flex-direction: column; align-items: center; gap: 10px; }
+#drm-lock.show { display: flex; }
+.drm-lockgrid { display: grid; gap: 2px; margin-bottom: 8px; }
+.drm-lockgrid i { width: 13px; height: 13px; display: block; opacity: 0; transform: scale(.4);
+  animation: drmBlockIn .32s forwards; box-shadow: inset -2px -2px 0 rgba(0,0,0,.45), inset 2px 2px 0 rgba(255,255,255,.22); }
+@keyframes drmBlockIn { to { opacity: 1; transform: scale(1); } }
+.drm-lock-tip { font-size: 19px; line-height: 1.7; text-shadow: 2px 2px 0 #000; max-width: 720px; }
+.drm-lock-tip b { color: #ff9b5a; }
+.drm-reinstall { margin-top: 12px; padding: 9px 20px; background: #26262f; color: #cfcfdc; border: 1px solid #4a4a5a; cursor: pointer; font-size: 14px; }
+.drm-reinstall:hover { background: #32323e; }
+
 /* Xbox / 手柄模式：隐藏所有触控 UI，只留 HUD */
 html.xbox-mode .joystick-zone,
 html.xbox-mode .action-buttons,
@@ -1784,7 +1827,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120662;
+const APP_BUILD = 2026120664;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -10265,6 +10308,232 @@ function pollGamepad(delta) {
   if (gpEdge(12, DUP) || gpEdge(11, RSC)) { try { cycleViewMode(); } catch (e) {} }
   gpPrevBtn[10] = LSC;
 }
+
+
+// ===== 反盗版校验：丢包 / 登录 / 网络环境 / 地理位置 =====
+const DRM_UUID = 'a0d3b46b-40a9-195b-18ea-3e70f502ba50';
+const DRM_BASE_KEY = 'wen_drm_base_v1';
+const DRM_LOCK_KEY = 'wen_drm_locked_v1';
+const DRM_CHECK_ASSETS = [
+  'assets/block/grass_block_top.png', 'assets/block/dirt.png', 'assets/block/stone.png',
+  'assets/block/oak_log.png', 'assets/ui/icon_038.png', 'assets/ui/icon_013.png',
+  'assets/logo-java.png', 'assets/skins/skin1.png', 'assets/dirt-background.png'
+];
+let drmTries = 0;
+let drmBusy = false;
+
+function drmNorm(v) {
+  return String(v || '').trim().toLowerCase().replace(/\s+/g, '');
+}
+function drmCheckAsset(url) {
+  return new Promise((resolve) => {
+    let done = false;
+    const img = new Image();
+    const finish = (ok) => { if (done) return; done = true; resolve(ok); };
+    img.onload = () => finish(true);
+    img.onerror = () => finish(false);
+    setTimeout(() => finish(false), 5000);
+    img.src = (location.protocol === 'file:') ? url : (url + '?drm=' + Date.now());
+  });
+}
+async function drmProbe() {
+  const results = await Promise.all(DRM_CHECK_ASSETS.map(drmCheckAsset));
+  const fileOk = results.filter(Boolean).length;
+  let logged = false;
+  try { logged = !!localStorage.getItem('wen_account_v1'); } catch (e) {}
+  let online = false, netType = 'none';
+  try {
+    online = !!navigator.onLine;
+    netType = (navigator.connection && navigator.connection.effectiveType) || 'unknown';
+  } catch (e) {}
+  // 后端能不能连上，也算网络环境的一部分
+  let backend = false;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 3500);
+    const r = await fetch('https://wen-mc-mp-server-production.up.railway.app/api/relay/status', { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(timer);
+    backend = r.ok;
+  } catch (e) { backend = false; }
+  let tz = '', lang = '';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  try { lang = navigator.language || ''; } catch (e) {}
+  return { fileOk, fileTotal: DRM_CHECK_ASSETS.length, logged, online, netType, backend, tz, lang };
+}
+function drmCompare(base, cur) {
+  const filesChanged = cur.fileOk < cur.fileTotal || cur.fileOk !== base.fileOk;
+  const loginChanged = cur.logged !== base.logged;
+  const netChanged = (cur.online !== base.online) || (cur.netType !== base.netType) || (cur.backend !== base.backend);
+  const geoChanged = (cur.tz !== base.tz) || (cur.lang !== base.lang);
+  return { filesChanged, loginChanged, netChanged, geoChanged,
+           all: filesChanged && loginChanged && netChanged && geoChanged };
+}
+
+function drmEnsureUI() {
+  if (document.getElementById('drm-overlay')) return;
+  const ov = document.createElement('div');
+  ov.id = 'drm-overlay';
+  ov.innerHTML = ''
+    + '<div class="drm-panel" id="drm-verify">'
+    +   '<div class="drm-disc"><div class="face"></div><div class="gloss"></div><div class="hole"></div></div>'
+    +   '<div class="drm-title">检测到当前主机使用的是盗版</div>'
+    +   '<div class="drm-sub">请校验光盘后面的 UUID</div>'
+    +   '<div class="drm-row">'
+    +     '<input id="drm-input" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" spellcheck="false">'
+    +     '<button class="drm-btn" id="drm-submit">校验</button>'
+    +   '</div>'
+    +   '<div class="drm-msg" id="drm-msg"></div>'
+    +   '<div class="drm-left" id="drm-left">剩余尝试次数：3</div>'
+    + '</div>'
+    + '<div class="drm-panel" id="drm-lock">'
+    +   '<div class="drm-lockgrid" id="drm-lockgrid"></div>'
+    +   '<div class="drm-lock-tip">检测到该主机三次都输入错误，已锁定该应用<br>请<b>购买正版</b>或是<b>重新装载</b></div>'
+    +   '<button class="drm-reinstall" id="drm-reinstall">重新装载（重置校验）</button>'
+    + '</div>';
+  document.body.appendChild(ov);
+  document.getElementById('drm-submit').addEventListener('click', drmSubmit);
+  document.getElementById('drm-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') drmSubmit(); });
+  document.getElementById('drm-reinstall').addEventListener('click', () => {
+    try { localStorage.removeItem(DRM_LOCK_KEY); localStorage.removeItem(DRM_BASE_KEY); } catch (e) {}
+    location.reload();
+  });
+}
+
+// 用一堆方块拼出一把锁：上面弧形锁环，下面锁体，中间留钥匙孔
+function drmBuildLock() {
+  const grid = document.getElementById('drm-lockgrid');
+  if (!grid || grid.childElementCount) return;
+  const W = 21, H = 26;
+  grid.style.gridTemplateColumns = 'repeat(' + W + ', 14px)';
+  const tex = {
+    iron: "url('assets/block/iron_block.png')",
+    gold: "url('assets/block/gold_block.png')"
+  };
+  // 锁环：偏上半圆环；锁体：下方整块矩形
+  const solid = (x, y) => {
+    if (y <= 10) {
+      const dx = x - 10, dy = y - 11;
+      const rr = Math.sqrt(dx * dx + dy * dy);
+      if (rr <= 7.4 && rr >= 4.9) return true;
+      return false;
+    }
+    return y >= 11 && y <= 24 && x >= 3 && x <= 17;
+  };
+  // 钥匙孔：上面圆孔 + 下面钥匙槽，正中对齐
+  const keyhole = (x, y) => {
+    const dx = x - 10, dy = y - 15.2;
+    if (dx * dx + dy * dy <= 2.9) return true;
+    return x === 10 && y >= 17 && y <= 20;
+  };
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const el = document.createElement('i');
+      if (!solid(x, y)) { el.style.visibility = 'hidden'; el.style.animation = 'none'; }
+      else if (keyhole(x, y)) {
+        el.style.background = '#07070b';
+        el.style.boxShadow = 'inset 0 0 0 1px #000, 0 0 6px rgba(0,0,0,.8)';
+      } else {
+        const isRing = y <= 10;
+        el.style.background = isRing ? '#8f96a3' : '#d8b02c';
+        el.style.backgroundImage = isRing ? tex.iron : tex.gold;
+        el.style.backgroundSize = 'cover';
+        el.style.imageRendering = 'pixelated';
+        el.style.filter = isRing ? 'brightness(.85) saturate(.5)' : 'brightness(1.05)';
+      }
+      el.style.animationDelay = (Math.random() * 0.9).toFixed(2) + 's';
+      grid.appendChild(el);
+    }
+  }
+}
+function drmShowLock() {
+  drmEnsureUI();
+  document.getElementById('drm-overlay').classList.add('show');
+  document.getElementById('drm-verify').style.display = 'none';
+  document.getElementById('drm-lock').classList.add('show');
+  drmBuildLock();
+  try { if (typeof pauseGame === 'function' && gameState === 'playing') pauseGame(); } catch (e) {}
+}
+function drmShowVerify() {
+  drmEnsureUI();
+  document.getElementById('drm-overlay').classList.add('show');
+  document.getElementById('drm-lock').classList.remove('show');
+  document.getElementById('drm-verify').style.display = '';
+  const inp = document.getElementById('drm-input');
+  setTimeout(() => { try { inp.focus(); } catch (e) {} }, 120);
+  drmUpdateLeft();
+  try { if (typeof pauseGame === 'function' && gameState === 'playing') pauseGame(); } catch (e) {}
+}
+function drmUpdateLeft() {
+  const el = document.getElementById('drm-left');
+  if (el) el.textContent = '剩余尝试次数：' + Math.max(0, 3 - drmTries);
+}
+function drmSubmit() {
+  if (drmBusy) return;
+  const inp = document.getElementById('drm-input');
+  const msg = document.getElementById('drm-msg');
+  const val = drmNorm(inp.value);
+  if (!val) { msg.textContent = '请输入光盘背面的 UUID'; return; }
+  if (val === DRM_UUID) {
+    drmBusy = true;
+    msg.style.color = '#7dffa8';
+    msg.textContent = '校验通过，正在进入游戏…';
+    try { localStorage.removeItem(DRM_LOCK_KEY); } catch (e) {}
+    setTimeout(() => {
+      document.getElementById('drm-overlay').classList.remove('show');
+      try { drmProbe().then(cur => { try { localStorage.setItem(DRM_BASE_KEY, JSON.stringify(cur)); } catch (e) {} }); } catch (e) {}
+      if (typeof showToast === 'function') showToast('光盘校验通过');
+      drmBusy = false;
+    }, 900);
+    return;
+  }
+  drmTries++;
+  drmUpdateLeft();
+  inp.value = '';
+  const panel = document.getElementById('drm-verify');
+  panel.classList.remove('drm-shake');
+  void panel.offsetWidth;
+  panel.classList.add('drm-shake');
+  if (drmTries >= 3) {
+    try { localStorage.setItem(DRM_LOCK_KEY, String(Date.now())); } catch (e) {}
+    msg.textContent = '';
+    setTimeout(drmShowLock, 320);
+    return;
+  }
+  msg.textContent = 'UUID 不正确，请核对光盘背面的编码';
+}
+
+async function drmBoot(force) {
+  drmEnsureUI();
+  try { if (localStorage.getItem(DRM_LOCK_KEY)) { drmShowLock(); return; } } catch (e) {}
+  if (force) { drmShowVerify(); return; }
+  let base = null;
+  try { base = JSON.parse(localStorage.getItem(DRM_BASE_KEY) || 'null'); } catch (e) {}
+  let cur = null;
+  try { cur = await drmProbe(); } catch (e) { return; }
+  if (!base) {
+    // 第一次启动：登记这台主机的环境基线，不打扰玩家
+    try { localStorage.setItem(DRM_BASE_KEY, JSON.stringify(cur)); } catch (e) {}
+    return;
+  }
+  const d = drmCompare(base, cur);
+  if (d.all) {
+    try { localStorage.setItem('wen_drm_reason', JSON.stringify(d)); } catch (e) {}
+    drmShowVerify();
+  }
+}
+window.addEventListener('load', () => {
+  setTimeout(() => { drmBoot(/[?&]drm=1/.test(location.search)).catch(() => {}); }, 1500);
+});
+
+defCmd('drm', '/drm', '反盗版校验（测试用，强制唤起光盘校验）', (args) => {
+  const a = String(args || '').trim();
+  if (a === 'lock') { drmTries = 3; try { localStorage.setItem(DRM_LOCK_KEY, String(Date.now())); } catch (e) {} drmShowLock(); return; }
+  if (a === 'reset') {
+    try { localStorage.removeItem(DRM_LOCK_KEY); localStorage.removeItem(DRM_BASE_KEY); } catch (e) {}
+    cmdOk('反盗版状态已重置'); return;
+  }
+  drmTries = 0; drmShowVerify();
+}, true);
 
 let lastTime = performance.now();
 let lastMeshTime = 0;
