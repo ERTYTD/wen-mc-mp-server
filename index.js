@@ -851,6 +851,21 @@ const httpServer = http.createServer(async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
+  // 公网中继状态：GET /api/relay/status?code=WENxxxx
+  if (req.url.startsWith('/api/relay/status')) {
+    const u0 = new URL(req.url, 'http://localhost');
+    const cd = String(u0.searchParams.get('code') || '').trim().toUpperCase();
+    const r0 = RELAY_HOSTS.get(cd);
+    return json(res, 200, {
+      ok: true,
+      online: !!(r0 && r0.ws && r0.ws.readyState === 1),
+      players: r0 ? r0.sessions.size : 0,
+      total: r0 ? r0.total : 0,
+      peak: r0 ? r0.peak : 0,
+      hosts: RELAY_HOSTS.size
+    });
+  }
+
   // ---- 背景音乐代理：/music/... 转发到 jsDelivr（浏览器只跟本域通信，省外链）----
   if (req.url.startsWith('/music/')) {
     const upstream = 'https://fastly.jsdelivr.net/gh/ERTYTD/wen-mc-mp-server@main' + req.url.split('?')[0];
@@ -1893,7 +1908,151 @@ function leaveRoom(ws) {
   ws._playerId = null;
 }
 
-wss.on('connection', (ws) => {
+
+/* ================= 公网中继（开服器 → 本后端 → 玩家） =================
+ * 开服器不再做 UPnP 端口映射，改为主动连到这里：
+ *   开服器：wss://<本后端>/relay/host?code=WENxxxx&email=..&uuid=..&name=..
+ *   玩家  ：wss://<本后端>/relay/join?code=WENxxxx
+ * 双方都只是「管道」，真正的游戏逻辑仍然跑在开服器本机的后端里。
+ */
+const RELAY_HOSTS = new Map(); // code -> { ws, code, email, name, at, sessions: Map<sid, playerWs>, total, peak }
+let relaySidCounter = 0;
+const RELAY_MAX_PLAYERS = 40;
+
+function relayParse(req) {
+  try { return new URL(String(req && req.url || '/'), 'http://relay.local').searchParams; }
+  catch (e) { return new URLSearchParams(); }
+}
+
+function relayHostAttach(ws, req) {
+  const q = relayParse(req);
+  const code = String(q.get('code') || '').trim().toUpperCase();
+  const email = String(q.get('email') || '').trim().toLowerCase();
+  const uuid = String(q.get('uuid') || '').trim();
+  const name = String(q.get('name') || '').slice(0, 40);
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+
+  if (!/^[A-Z0-9_-]{3,32}$/.test(code)) {
+    send(ws, { t: 'error', reason: '服务器编号不合法' }); try { ws.close(4002, 'bad code'); } catch (e) {}
+    return;
+  }
+
+  (async () => {
+    if (!email) {
+      send(ws, { t: 'error', reason: '请先在开服器里登录游戏账号' });
+      try { ws.close(4003, 'need login'); } catch (e) {}
+      return;
+    }
+    const acc = await readAccount(email);
+    if (!acc) {
+      send(ws, { t: 'error', reason: '账号不存在，请重新登录' });
+      try { ws.close(4003, 'no account'); } catch (e) {}
+      return;
+    }
+    if (acc.banned) {
+      send(ws, { t: 'error', reason: '该账号已被封禁，无法开服' });
+      try { ws.close(4001, 'banned'); } catch (e) {}
+      return;
+    }
+    if (uuid && acc.uuid && uuid !== acc.uuid) {
+      send(ws, { t: 'error', reason: '账号校验失败，请重新登录' });
+      try { ws.close(4003, 'uuid mismatch'); } catch (e) {}
+      return;
+    }
+
+    const old = RELAY_HOSTS.get(code);
+    if (old && old.ws && old.ws.readyState === 1) {
+      if (old.email !== email) {
+        send(ws, { t: 'error', reason: '这个编号已被别人占用，请换一个编号' });
+        try { ws.close(4005, 'code taken'); } catch (e) {}
+        return;
+      }
+      send(old.ws, { t: 'evict' });
+      try { old.ws.close(4000, 'replaced'); } catch (e) {}
+    }
+
+    const rec = { ws, code, email, name: name || acc.username || email, at: Date.now(), sessions: new Map(), total: 0, peak: 0 };
+    RELAY_HOSTS.set(code, rec);
+    console.log(`[中继] 开服器上线 ${code}（${email}）`);
+    send(ws, { t: 'ready', code, players: 0, max: RELAY_MAX_PLAYERS });
+
+    ws.on('message', raw => {
+      let m;
+      try { m = JSON.parse(raw.toString()); } catch (e) { return; }
+      if (!m || typeof m.t !== 'string') return;
+      if (m.t === 'data') {
+        const p = rec.sessions.get(m.sid);
+        if (p && p.readyState === 1) { try { p.send(String(m.d == null ? '' : m.d)); } catch (e) {} }
+      } else if (m.t === 'close') {
+        const p = rec.sessions.get(m.sid);
+        rec.sessions.delete(m.sid);
+        if (p) { try { p.close(1000, 'closed by host'); } catch (e) {} }
+      } else if (m.t === 'kick') {
+        // 服主把人踢下线
+        const p = rec.sessions.get(m.sid);
+        rec.sessions.delete(m.sid);
+        if (p) { try { p.close(4009, 'kicked'); } catch (e) {} }
+      }
+    });
+
+    ws.on('close', () => {
+      if (RELAY_HOSTS.get(code) === rec) RELAY_HOSTS.delete(code);
+      rec.sessions.forEach(p => { try { p.close(4003, 'host offline'); } catch (e) {} });
+      rec.sessions.clear();
+      console.log(`[中继] 开服器下线 ${code}`);
+    });
+    ws.on('error', () => {});
+  })().catch(e => { console.error('[中继] 开服器接入失败', e && e.message); });
+}
+
+function relayJoin(ws, req) {
+  const q = relayParse(req);
+  const code = String(q.get('code') || '').trim().toUpperCase();
+  const rec = RELAY_HOSTS.get(code);
+  if (!rec || !rec.ws || rec.ws.readyState !== 1) {
+    send(ws, { type: 'joinError', reason: '这台服务器的开服器没有在线（编号 ' + (code || '?') + '）' });
+    setTimeout(() => { try { ws.close(4004, 'host offline'); } catch (e) {} }, 60);
+    return;
+  }
+  if (rec.sessions.size >= RELAY_MAX_PLAYERS) {
+    send(ws, { type: 'joinError', reason: '这服人满了（' + RELAY_MAX_PLAYERS + ' 人）' });
+    setTimeout(() => { try { ws.close(4007, 'full'); } catch (e) {} }, 60);
+    return;
+  }
+
+  const sid = 's' + (++relaySidCounter) + Math.random().toString(36).slice(2, 6);
+  rec.sessions.set(sid, ws);
+  rec.total++;
+  rec.peak = Math.max(rec.peak, rec.sessions.size);
+  send(rec.ws, { t: 'open', sid, ip: (req.socket && req.socket.remoteAddress) || '' });
+  send(rec.ws, { t: 'players', n: rec.sessions.size });
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+
+  ws.on('message', raw => {
+    if (rec.ws.readyState !== 1) return;
+    try { rec.ws.send(JSON.stringify({ t: 'data', sid, d: raw.toString() })); } catch (e) {}
+  });
+  const drop = () => {
+    if (rec.sessions.get(sid) === ws) {
+      rec.sessions.delete(sid);
+      if (rec.ws.readyState === 1) {
+        try { rec.ws.send(JSON.stringify({ t: 'close', sid })); } catch (e) {}
+        try { rec.ws.send(JSON.stringify({ t: 'players', n: rec.sessions.size })); } catch (e) {}
+      }
+    }
+  };
+  ws.on('close', drop);
+  ws.on('error', drop);
+}
+
+wss.on('connection', (ws, req) => {
+  // 公网中继通道：/relay/host（开服器）与 /relay/join（玩家），不走房间逻辑
+  const _relayPath = String((req && req.url) || '/');
+  if (_relayPath.startsWith('/relay/host')) return relayHostAttach(ws, req);
+  if (_relayPath.startsWith('/relay/join')) return relayJoin(ws, req);
+
   ws._room = null;
   ws._playerId = null;
   ws.isAlive = true;
