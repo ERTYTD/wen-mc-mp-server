@@ -117,30 +117,42 @@ html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'MC Pix',
 }
 .inventory-screen.active { display: flex; }
 .inventory-panel {
-  background: #c6c6c6; border: 2px solid #000; padding: 14px 16px 12px;
+  background: #c6c6c6; border: 2px solid #000; padding: 18px 22px 14px;
   box-shadow: inset 2px 2px 0 rgba(255,255,255,0.5), inset -2px -2px 0 rgba(0,0,0,0.3);
+  max-width: 96vw; max-height: 94vh; overflow: auto;
 }
-.inventory-title { font-size: 14px; color: #3f3f3f; margin-bottom: 10px; }
-.inv-body { display: flex; gap: 14px; }
-.inv-armor { display: flex; flex-direction: column; gap: 4px; }
-.inv-center { display: flex; flex-direction: column; gap: 8px; }
-.inv-craft-row { display: flex; align-items: center; gap: 10px; }
-.inv-craft-grid { display: grid; grid-template-columns: repeat(2, 22px); gap: 4px; }
-.inv-arrow { color: #555; font-size: 18px; line-height: 1; }
-.inv-main { display: grid; grid-template-columns: repeat(9, 22px); gap: 4px; }
-.inv-hotbar-row { display: flex; gap: 10px; align-items: center; }
-.inv-hotbar { display: grid; grid-template-columns: repeat(9, 22px); gap: 4px; }
+.inventory-title { font-size: 20px; color: #3f3f3f; margin-bottom: 14px; }
+.inv-body { display: flex; gap: 18px; }
+.inv-armor { display: flex; flex-direction: column; gap: 6px; }
+.inv-center { display: flex; flex-direction: column; gap: 12px; }
+.inv-craft-row { display: flex; align-items: center; gap: 14px; }
+.inv-craft-grid { display: grid; grid-template-columns: repeat(2, 38px); gap: 6px; }
+.inv-arrow { color: #555; font-size: 24px; line-height: 1; }
+.inv-main { display: grid; grid-template-columns: repeat(9, 38px); gap: 6px; }
+.inv-hotbar-row { display: flex; gap: 14px; align-items: center; }
+.inv-hotbar { display: grid; grid-template-columns: repeat(9, 38px); gap: 6px; }
 .inventory-slot {
-  width: 22px; height: 22px; background: #8b8b8b;
+  width: 38px; height: 38px; background: #8b8b8b;
   border: 2px solid #555; box-shadow: inset 1px 1px 0 rgba(0,0,0,0.35);
   display: flex; align-items: center; justify-content: center; position: relative;
+  cursor: pointer; transition: border-color .1s;
 }
+.inventory-slot:hover { border-color: #cfcfcf; }
 .inventory-slot.selected { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
-.inventory-slot .block-icon { width: 16px; height: 16px; image-rendering: pixelated; }
+.inventory-slot.drop-hover { border-color: #55ff55; box-shadow: 0 0 0 1px #55ff55 inset; }
+.inventory-slot .block-icon { width: 28px; height: 28px; image-rendering: pixelated; }
 .inventory-slot .count {
-  position: absolute; right: 1px; bottom: 0; font-size: 9px; color: #fff;
+  position: absolute; right: 2px; bottom: 0; font-size: 13px; color: #fff;
   text-shadow: 1px 1px 0 #000;
 }
+/* 手上拿着的物品跟随光标 */
+#inv-held-ghost {
+  position: fixed; z-index: 60; width: 34px; height: 34px; pointer-events: none;
+  display: none; align-items: center; justify-content: center;
+  filter: drop-shadow(2px 2px 0 rgba(0,0,0,.55));
+}
+#inv-held-ghost .block-icon { width: 30px; height: 30px; image-rendering: pixelated; }
+#inv-held-ghost .count { position: absolute; right: 0; bottom: -2px; font-size: 13px; color: #fff; text-shadow: 1px 1px 0 #000; }
 .inv-close { margin-top: 10px; width: 100%; }
 
 /* 设置界面 */
@@ -626,10 +638,16 @@ html.xbox-mode .touch-btn { display: none !important; }
   .splash-text { display: none; }
   .controls-hint { display: none; }
   .hotbar-slot { width: 36px; height: 36px; }
-  .inventory-slot { width: 18px; height: 18px; }
-  .inventory-slot .block-icon { width: 13px; height: 13px; }
-  .inv-main, .inv-hotbar { grid-template-columns: repeat(9, 18px); gap: 3px; }
-  .inv-craft-grid { grid-template-columns: repeat(2, 18px); gap: 3px; }
+  .inventory-panel { padding: 12px 14px 10px; }
+  .inventory-title { font-size: 15px; margin-bottom: 10px; }
+  .inventory-slot { width: 27px; height: 27px; }
+  .inventory-slot .block-icon { width: 20px; height: 20px; }
+  .inventory-slot .count { font-size: 10px; }
+  .inv-main, .inv-hotbar { grid-template-columns: repeat(9, 27px); gap: 4px; }
+  .inv-craft-grid { grid-template-columns: repeat(2, 27px); gap: 4px; }
+  .inv-body { gap: 12px; }
+  #inv-held-ghost { width: 26px; height: 26px; }
+  #inv-held-ghost .block-icon { width: 24px; height: 24px; }
 }
 
 /* ===== 开屏动画 ===== */
@@ -1330,6 +1348,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
     <div class="rp-text">请将手机横屏游玩</div>
   </div>
   <!-- 背包界面（Java 版：盔甲槽 / 合成格 / 主背包 / 快捷栏 / 副手槽） -->
+  <div id="inv-held-ghost"></div>
   <div class="inventory-screen" id="inventory-screen">
     <div class="inventory-panel">
       <div class="inventory-title">物品栏</div>
@@ -1846,7 +1865,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120678;
+const APP_BUILD = 2026120679;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -7957,7 +7976,13 @@ function openInventory() {
   document.exitPointerLock();
 }
 function closeInventory() {
+  // 手上还拎着东西就直接塞回背包，避免凭空消失
+  if (heldItem) { try { addItemToInventory(heldItem.type, heldItem.count); } catch (e) {} heldItem = null; }
   try { craftReturnAll(); } catch (e) {}
+  const g = document.getElementById('inv-held-ghost');
+  if (g) { g.style.display = 'none'; g.innerHTML = ''; }
+  invDragState = null;
+  document.querySelectorAll('.inventory-slot.drop-hover').forEach(el => el.classList.remove('drop-hover'));
   document.getElementById('inventory-screen').classList.remove('active');
   if (!isTouchDevice) document.getElementById('game-canvas').requestPointerLock();
   else enterImmersive();
@@ -7966,12 +7991,112 @@ function slotInnerHTML(item) {
   if (!item) return '';
   return `<div class="block-icon" style="${blockIconStyle(item.type)}"></div><div class="count">${item.count > 1 ? item.count : ''}</div>`;
 }
-function makeInvSlot(item, onclick) {
+function makeInvSlot(item, onclick, dest, index) {
   const s = document.createElement('div');
   s.className = 'inventory-slot';
   s.innerHTML = slotInnerHTML(item);
+  if (typeof dest === 'string') { s.dataset.dest = dest; s.dataset.idx = index; }
   if (onclick) s.onclick = onclick;
+  if (typeof dest === 'string') bindInvSlotDrag(s);
   return s;
+}
+
+// ===== 背包拖拽：按住拖到别的格子，或点一下拾起、再点目标格放下 =====
+let invDragState = null;
+function invArrOf(dest) { return dest === 'craft' ? craftSlots : inventory; }
+function bindInvSlotDrag(el) {
+  el.addEventListener('pointerdown', function (e) {
+    const dest = el.dataset.dest, idx = parseInt(el.dataset.idx, 10);
+    invDragState = { dest, idx, x: e.clientX, y: e.clientY, moved: false, src: el };
+  });
+  el.addEventListener('pointerenter', function () {
+    if (invDragState && invDragState.moved && invDragState.src !== el) el.classList.add('drop-hover');
+  });
+  el.addEventListener('pointerleave', function () { el.classList.remove('drop-hover'); });
+}
+document.addEventListener('pointermove', function (e) {
+  if (!invDragState) { moveHeldGhost(e.clientX, e.clientY); return; }
+  const dx = e.clientX - invDragState.x, dy = e.clientY - invDragState.y;
+  if (!invDragState.moved && (Math.abs(dx) > 7 || Math.abs(dy) > 7)) {
+    // 拖动手势：把来源格里的东西拎到手上
+    const arr = invArrOf(invDragState.dest);
+    if (arr[invDragState.idx]) {
+      if (heldItem) { addItemToInventory(heldItem.type, heldItem.count); heldItem = null; }
+      heldItem = arr[invDragState.idx];
+      arr[invDragState.idx] = null;
+      invDragState.moved = true;
+      invDragState.src.classList.remove('drop-hover');
+      refreshInvSlots();
+    }
+  }
+  if (invDragState.moved) { e.preventDefault(); moveHeldGhost(e.clientX, e.clientY); }
+}, { passive: false });
+document.addEventListener('pointerup', function (e) {
+  const st = invDragState;
+  invDragState = null;
+  if (!st) return;
+  document.querySelectorAll('.inventory-slot.drop-hover').forEach(el => el.classList.remove('drop-hover'));
+  if (!st.moved) return;         // 只是点了一下，交给 click 逻辑处理
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const slot = el && el.closest ? el.closest('.inventory-slot') : null;
+  if (slot && slot.dataset.dest && heldItem) {
+    const arr = invArrOf(slot.dataset.dest);
+    const i = parseInt(slot.dataset.idx, 10);
+    const cur = arr[i];
+    if (cur && String(cur.type) === String(heldItem.type)) {
+      const add = Math.min(heldItem.count, MAX_STACK - cur.count);
+      cur.count += add; heldItem.count -= add;
+      if (heldItem.count <= 0) heldItem = null;
+    } else {
+      arr[i] = heldItem; heldItem = cur || null;
+    }
+  } else {
+    // 没落在格子上：放回原处
+    const arr = invArrOf(st.dest);
+    if (!arr[st.idx]) { arr[st.idx] = heldItem; heldItem = null; }
+    else { addItemToInventory(heldItem.type, heldItem.count); heldItem = null; }
+  }
+  refreshInvSlots();
+  // 吞掉拖拽结束后紧跟的 click，避免误触发选中/放置
+  const swallow = function (ev) { ev.stopPropagation(); ev.preventDefault(); document.removeEventListener('click', swallow, true); };
+  document.addEventListener('click', swallow, true);
+  setTimeout(() => document.removeEventListener('click', swallow, true), 60);
+});
+
+function moveHeldGhost(x, y) {
+  const g = document.getElementById('inv-held-ghost');
+  if (!g) return;
+  if (!heldItem) { g.style.display = 'none'; g.innerHTML = ''; return; }
+  g.style.display = 'flex';
+  g.innerHTML = slotInnerHTML(heldItem);
+  g.style.left = (x - 17) + 'px';
+  g.style.top = (y - 17) + 'px';
+}
+
+// 重建背包 + 快捷栏槽位内容（不重排布局，保留 hover 状态）
+function refreshInvSlots() {
+  const main = document.getElementById('inv-main');
+  const hb = document.getElementById('inv-hotbar');
+  if (main) {
+    Array.from(main.children).forEach((el, k) => { el.innerHTML = slotInnerHTML(inventory[9 + k]); });
+  }
+  if (hb) {
+    Array.from(hb.children).forEach((el, k) => {
+      el.innerHTML = slotInnerHTML(inventory[k]);
+      el.classList.toggle('selected', k === selectedSlot);
+    });
+  }
+  const craft = document.getElementById('inv-craft');
+  if (craft) {
+    Array.from(craft.children).forEach((el, k) => { el.innerHTML = slotInnerHTML(craftSlots[k]); });
+  }
+  const res = document.getElementById('inv-result');
+  const m = typeof craftMatch === 'function' ? craftMatch() : null;
+  if (res) {
+    res.innerHTML = m ? slotInnerHTML({ type: m.out.type, count: m.out.count }) : '';
+    res.onclick = m ? craftTakeResult : null;
+  }
+  if (heldItem) { const g = document.getElementById('inv-held-ghost'); if (g) g.innerHTML = slotInnerHTML(heldItem); }
 }
 
 // ===== 合成系统（2×2 无序配方）=====
@@ -8050,7 +8175,7 @@ function buildInventoryGrid() {
   const craft = document.getElementById('inv-craft');
   craft.innerHTML = '';
   for (let i = 0; i < 4; i++) {
-    craft.appendChild(makeInvSlot(craftSlots[i], () => invPickOrPlace('craft', i)));
+    craft.appendChild(makeInvSlot(craftSlots[i], () => invPickOrPlace('craft', i), 'craft', i));
   }
   const res = craftMatch();
   const resEl = document.getElementById('inv-result');
@@ -8061,13 +8186,16 @@ function buildInventoryGrid() {
   // 主背包 27 格（索引 9..35）
   const main = document.getElementById('inv-main');
   main.innerHTML = '';
-  for (let i = 9; i < 36; i++) main.appendChild(makeInvSlot(inventory[i], () => invPickOrPlace('inv', i)));
+  for (let i = 9; i < 36; i++) main.appendChild(makeInvSlot(inventory[i], () => invPickOrPlace('inv', i), 'inv', i));
 
   // 快捷栏 9 格（索引 0..8），点击切换手持
   const hb = document.getElementById('inv-hotbar');
   hb.innerHTML = '';
   for (let i = 0; i < 9; i++) {
-    const s = makeInvSlot(inventory[i], () => selectSlot(i));
+    // 手上有东西时点击快捷栏 = 放进去；空手点击 = 切换手持格
+    const s = makeInvSlot(inventory[i], () => {
+      if (heldItem) invPickOrPlace('inv', i); else selectSlot(i);
+    }, 'inv', i);
     if (i === selectedSlot) s.classList.add('selected');
     hb.appendChild(s);
   }
@@ -9561,7 +9689,10 @@ function rebuildWorldMesh(only) {
     // 水是半透明的：不能遮挡相邻实心方块的表面，否则水底整片地形会被剔除
     // 但水自己内部的水-水面仍要剔除，避免水下出现成片内壁
     if (nd.water) return curType === B.WATER;
-    return true;                // 满方块 / 树叶
+    // 树叶是镂空的：不能遮挡相邻方块的面，否则透过叶缝会看到被剔空的洞（发白）
+    // 但叶子彼此之间仍互相剔除，避免树冠里堆满看不见的内壁
+    if (nd.leaf) return curType === B.LEAF;
+    return true;                // 满方块
   };
 
   // 原版这些贴图是灰度的，靠染色出颜色
