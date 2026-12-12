@@ -1968,6 +1968,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
           <div class="lp-sub">Minecraft LIVE 嘉年华 2026</div>
           <div class="lp-hint">开播后这里会显示直播画面</div>
         </div>
+        <img id="live-frame-img" alt="" style="display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:2;">
         <iframe id="live-iframe" style="display:none" allowfullscreen allow="autoplay; fullscreen"></iframe>
         <video id="live-video" style="display:none" controls playsinline></video>
         <div class="live-viewers" id="live-viewers">👁 0 人在看</div>
@@ -2094,7 +2095,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120691;
+const APP_BUILD = 2026120692;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2405,6 +2406,8 @@ function liveSetSource(src) {
   const ph = document.getElementById('live-placeholder');
   const fr = document.getElementById('live-iframe');
   const vd = document.getElementById('live-video');
+  const fimg = document.getElementById('live-frame-img');
+  if (fimg) { fimg.style.display = 'none'; liveHasFrame = false; }
   if (!src) {
     ph.style.display = ''; fr.style.display = 'none'; vd.style.display = 'none';
     fr.src = ''; vd.removeAttribute('src'); try { vd.load(); } catch (e) {}
@@ -2416,6 +2419,23 @@ function liveSetSource(src) {
   } else {
     vd.style.display = 'none'; fr.style.display = ''; fr.src = src;
   }
+}
+let liveFrameTimer = null;
+let liveHasFrame = false;
+function livePollFrame() {
+  const img = document.getElementById('live-frame-img');
+  const ph = document.getElementById('live-placeholder');
+  if (!img) return;
+  if (localStorage.getItem('wen_live_src')) { img.style.display = 'none'; return; }
+  const probe = new Image();
+  probe.onload = () => {
+    img.src = probe.src;
+    if (!liveHasFrame) { liveHasFrame = true; img.style.display = ''; if (ph) ph.style.display = 'none'; }
+  };
+  probe.onerror = () => {
+    if (liveHasFrame) { liveHasFrame = false; img.style.display = 'none'; if (ph) ph.style.display = ''; }
+  };
+  probe.src = liveApiBase() + '/api/live/frame?t=' + Date.now();
 }
 function openLiveSource() {
   const cur = localStorage.getItem('wen_live_src') || '';
@@ -2502,6 +2522,9 @@ function openLive() {
   liveFetchState();
   clearInterval(liveTimer);
   liveTimer = setInterval(liveFetchState, 6000);
+  livePollFrame();
+  clearInterval(liveFrameTimer);
+  liveFrameTimer = setInterval(livePollFrame, 900);
   // 打开时归零滚动（浏览器聚焦输入框会把 fixed 容器滚走，表现为顶部被切）
   const scr = document.getElementById('live-screen');
   scr.scrollTop = 0; window.scrollTo(0, 0);
@@ -2510,6 +2533,7 @@ function openLive() {
 function closeLive() {
   document.getElementById('live-screen').classList.remove('active');
   clearInterval(liveTimer); liveTimer = null;
+  clearInterval(liveFrameTimer); liveFrameTimer = null;
   const vd = document.getElementById('live-video'); try { vd.pause(); } catch (e) {}
 }
 
