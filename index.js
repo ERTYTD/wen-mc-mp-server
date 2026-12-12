@@ -1642,6 +1642,43 @@ const httpServer = http.createServer(async (req, res) => {
     })) });
   }
 
+  // 迁移用：整包导出 /data（saves.json + bugmedia + 其他文件），带 ADMIN_KEY 才能拉
+  if (accPath === '/api/admin/export' && req.method === 'GET') {
+    const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
+    if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+    const fsx = require('fs');
+    const zlibx = require('zlib');
+    const only = String(accUrl.searchParams.get('only') || '');
+    if (only) {
+      const safe = only.replace(/[^a-zA-Z0-9._\-\/]/g, '');
+      const full = path.join(DATA_DIR, safe);
+      if (!full.startsWith(path.resolve(DATA_DIR))) return json(res, 400, { ok: false, error: 'bad path' });
+      if (!fsx.existsSync(full)) return json(res, 404, { ok: false, error: 'not found' });
+      const buf = fsx.readFileSync(full);
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': buf.length, 'x-file-name': safe });
+      return res.end(buf);
+    }
+    const files = [];
+    (function walk(dir, rel) {
+      let list = [];
+      try { list = fsx.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+      for (const d of list) {
+        const r = rel ? rel + '/' + d.name : d.name;
+        if (d.isDirectory()) walk(path.join(dir, d.name), r);
+        else files.push(r);
+      }
+    })(DATA_DIR, '');
+    const meta = { files: [] };
+    for (const rel of files) {
+      const full = path.join(DATA_DIR, rel);
+      let st;
+      try { st = fsx.statSync(full); } catch (e) { continue; }
+      if (st.size > 40 * 1024 * 1024) continue;
+      meta.files.push({ path: rel, size: st.size, mtime: st.mtimeMs });
+    }
+    return json(res, 200, { ok: true, dir: DATA_DIR, count: meta.files.length, files: meta.files });
+  }
+
   if (accPath === '/api/admin/bugs' && req.method === 'GET') {
     const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
     if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });

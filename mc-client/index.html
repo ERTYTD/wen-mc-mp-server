@@ -1029,9 +1029,9 @@ html.xbox-mode .touch-btn { display: none !important; }
 .srv-avatar-btns .mc-button { padding: 8px 14px; font-size: 14px; }
 .server-actions {
   position: absolute; left: 50%; transform: translateX(-50%); bottom: 20px;
-  width: min(680px, 96vw); display: flex; gap: 8px; flex-wrap: wrap;
+  width: min(790px, 96vw); display: flex; gap: 8px; flex-wrap: wrap;
 }
-.server-actions .mc-button { flex: 1 1 0; min-width: 140px; padding: 10px 8px; font-size: 15px; }
+.server-actions .mc-button { flex: 1 1 0; min-width: 110px; padding: 10px 6px; font-size: 15px; white-space: nowrap; }
 .server-actions .mc-button.on { outline: 2px solid #ffff55; outline-offset: -4px; }
 .server-actions .mc-button.on::after { content: '开'; position: absolute; right: 6px; top: 2px; font-size: 11px; color: #ffff55; }
 
@@ -1600,6 +1600,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
   <div class="server-actions">
     <button class="mc-button" onclick="enterSelectedServer()">进入服务器</button>
     <button class="mc-button" onclick="openAddServer()">添加服务器</button>
+    <button class="mc-button" id="srv-buy-btn" onclick="openBuyServer()">购买服务器</button>
     <button class="mc-button" id="srv-edit-btn" onclick="openEditServer()">编辑服务器</button>
     <button class="mc-button" id="srv-only-online" onclick="toggleOnlyOnline()">仅查看在线服务器</button>
   </div>
@@ -1919,7 +1920,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120687;
+const APP_BUILD = 2026120688;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
