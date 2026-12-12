@@ -1828,7 +1828,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120674;
+const APP_BUILD = 2026120675;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5346,7 +5346,9 @@ function wenApplyProfile() {
   if (!P) {
     renderer.setRenderTarget(null);
     renderer.toneMapping = THREE.NoToneMapping;
-    renderer.outputEncoding = THREE.sRGBEncoding;
+    // 关闭光影时回到原生直出：贴图本身已经是 sRGB 采样，输出必须保持 Linear，
+    // 否则会再叠一次 gamma，整屏发白（灵动视效/光线追踪都关掉时就是裸渲染）
+    renderer.outputEncoding = THREE.LinearEncoding;
     if (wenFx.sky) wenFx.sky.visible = false;
     if (sunSprite && sunSprite.material) sunSprite.material.color.setRGB(1, 1, 1);
     if (moonSprite && moonSprite.material) moonSprite.material.color.setRGB(1, 1, 1);
