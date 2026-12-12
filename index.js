@@ -1654,8 +1654,25 @@ const httpServer = http.createServer(async (req, res) => {
       const full = path.join(DATA_DIR, safe);
       if (!full.startsWith(path.resolve(DATA_DIR))) return json(res, 400, { ok: false, error: 'bad path' });
       if (!fsx.existsSync(full)) return json(res, 404, { ok: false, error: 'not found' });
-      const buf = fsx.readFileSync(full);
+      const fullBuf = fsx.readFileSync(full);
       const isJson = /\.json$/i.test(safe);
+      const rng = String(req.headers.range || '');
+      const m = /^bytes=(\d+)-(\d*)$/.exec(rng.trim());
+      if (m) {
+        const st = parseInt(m[1], 10);
+        const en = m[2] ? Math.min(parseInt(m[2], 10), fullBuf.length - 1) : fullBuf.length - 1;
+        if (st >= fullBuf.length) { res.writeHead(416, { 'content-type': 'text/plain' }); return res.end('range not satisfiable'); }
+        const buf = fullBuf.slice(st, en + 1);
+        res.writeHead(206, {
+          'content-type': isJson ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8',
+          'content-length': buf.length,
+          'content-range': `bytes ${st}-${en}/${fullBuf.length}`,
+          'accept-ranges': 'bytes',
+          'x-file-name': encodeURIComponent(safe)
+        });
+        return res.end(buf);
+      }
+      const buf = fullBuf;
       res.writeHead(200, {
         'content-type': isJson ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8',
         'content-length': buf.length,
