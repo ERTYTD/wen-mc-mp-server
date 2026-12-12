@@ -1828,7 +1828,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120675;
+const APP_BUILD = 2026120676;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5423,6 +5423,11 @@ function applyGraphicsSettings() {
   } else {
     applyWorldShadows();
   }
+  // 光影开关切换后重建角色模型：材质（受光/无光）和投影开关都要一起换
+  if (gameState === 'playing' || gameState === 'paused') {
+    try { createPlayerModel(); } catch (e) {}
+    try { onlinePlayers.forEach(function (rp) { if (rp && rp.model) rp.model.traverse(function (o) { if (o.isMesh) { o.castShadow = gfxLit(); o.receiveShadow = gfxLit(); } }); }); } catch (e) {}
+  }
   if (hemiLight && !wenProfile) hemiLight.intensity = 0;
   // 灯光强度跟随当前模式（灵动/光线追踪用真实灯光，关闭时回到无光常量）
   if (ambientLight && sunLight) {
@@ -6071,9 +6076,12 @@ function buildAvatarModel(name, skinId, capeId) {
   const skinTex = sk.tex || new THREE.CanvasTexture(paintSkinCanvas(sk));
   skinTex.magFilter = THREE.NearestFilter;
   skinTex.minFilter = THREE.NearestFilter;
-  const matSkin = new THREE.MeshBasicMaterial({ map: skinTex });
+  // 光影开启时玩家必须吃场景光（否则身上亮度跟方块对不上，看起来像贴图发光）
+  const _avatarLit = (typeof gfxLit === 'function') && gfxLit();
+  const matSkin = _avatarLit ? new THREE.MeshLambertMaterial({ map: skinTex }) : new THREE.MeshBasicMaterial({ map: skinTex });
   // 第二层：带 alpha 的叠加壳，透气位置直接透出底子
-  const matOverlay = new THREE.MeshBasicMaterial({ map: skinTex, transparent: true, alphaTest: 0.08, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const _ovOpts = { map: skinTex, transparent: true, alphaTest: 0.08, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+  const matOverlay = _avatarLit ? new THREE.MeshLambertMaterial(_ovOpts) : new THREE.MeshBasicMaterial(_ovOpts);
   const mkPart = (geo, reg) => { applyBoxUVs(geo, reg); return new THREE.Mesh(geo, matSkin); };
   const mkOv = (geo, reg) => { applyBoxUVs(geo, reg); return new THREE.Mesh(geo, matOverlay); };
   const slim = !!sk.slim;
@@ -6157,6 +6165,15 @@ function buildAvatarModel(name, skinId, capeId) {
   label.position.y = 2.5;
   label.scale.set(1.5, 0.4, 1);
   group.add(label);
+
+  // 光影模式下让玩家把影子投到地面/方块上（叠加壳不投影，避免重影）
+  if (_avatarLit) {
+    group.traverse(function (o) {
+      if (!o.isMesh) return;
+      o.castShadow = o.material !== matOverlay;
+      o.receiveShadow = true;
+    });
+  }
 
   return group;
 }
