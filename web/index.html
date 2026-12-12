@@ -1846,7 +1846,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120677;
+const APP_BUILD = 2026120678;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -6138,16 +6138,22 @@ function buildAvatarModel(name, skinId, capeId) {
   // 头 8×8×8（0.5 方块见方）
   const head = mkPart(new THREE.BoxGeometry(0.5, 0.5, 0.5), HEAD_REG);
   head.position.y = 1.75;
+  head.userData.isHead = true;          // 第一人称要单独摘掉，否则包住摄像机
   group.add(head);
   const headOv = mkOv(new THREE.BoxGeometry(0.5625, 0.5625, 0.5625), HEAD_OV);
   headOv.position.copy(head.position);
+  headOv.userData.isHead = true;
   group.add(headOv);
 
   // 身体 8×12×4（宽 0.5、高 0.75、厚 0.25）
   const body = mkPart(new THREE.BoxGeometry(0.5, 0.75, 0.25), BODY_REG);
+  body.material = matSkin.clone();      // 躯干单独一份材质，第一人称要单独隐藏
+  body.userData.isTorso = true;
   body.position.y = 1.125;
   group.add(body);
   const bodyOv = mkOv(new THREE.BoxGeometry(0.53125, 0.78125, 0.28125), BODY_OV);
+  bodyOv.material = matOverlay.clone();
+  bodyOv.userData.isTorso = true;
   bodyOv.position.copy(body.position);
   group.add(bodyOv);
 
@@ -6228,16 +6234,19 @@ function buildAvatarModel(name, skinId, capeId) {
 }
 
 // 创建本地玩家模型
-// 第一人称时把模型从颜色通道里抹掉，但保留深度材质参与阴影渲染 → 低头能看见自己的影子
-function setAvatarColorHidden(model, hidden) {
+// 第一人称：摘掉头（包住摄像机）与躯干（低头会糊满屏），手臂/腿/披风保留，
+// 躯干只关颜色写入不关投影，所以影子仍然是完整的人形
+function setAvatarFirstPerson(model, fp) {
   if (!model) return;
   model.traverse(function (o) {
-    if (o.isSprite) { o.visible = !hidden; return; }
-    if (!o.isMesh || !o.material) return;
-    if (typeof o.userData._cwSave === 'undefined') o.userData._cwSave = o.material.colorWrite;
-    if (typeof o.userData._dwSave === 'undefined') o.userData._dwSave = o.material.depthWrite;
-    o.material.colorWrite = hidden ? false : o.userData._cwSave;
-    o.material.depthWrite = hidden ? false : o.userData._dwSave;
+    if (o.isSprite) { o.visible = !fp; return; }
+    if (o.userData.isHead) { o.visible = !fp; return; }
+    if (o.userData.isTorso && o.material) {
+      if (typeof o.userData._cwSave === 'undefined') o.userData._cwSave = o.material.colorWrite;
+      if (typeof o.userData._dwSave === 'undefined') o.userData._dwSave = o.material.depthWrite;
+      o.material.colorWrite = fp ? false : o.userData._cwSave;
+      o.material.depthWrite = fp ? false : o.userData._dwSave;
+    }
   });
 }
 
@@ -11261,10 +11270,9 @@ function gameLoop() {
         playerModel.visible = false;
       } else {
         const _firstPerson = viewMode === 0;
-        const _lit = gfxLit();
-        // 无光影：第一人称直接不渲染；有光影：仍渲染但只留影子
-        playerModel.visible = (!_firstPerson) || _lit;
-        setAvatarColorHidden(playerModel, _firstPerson && _lit);
+        // 无光影时第一人称保持传统观感（完全隐藏）；有光影时露出四肢与躯干影子
+        playerModel.visible = (!_firstPerson) || gfxLit();
+        setAvatarFirstPerson(playerModel, _firstPerson);
         animateAvatarWalk(playerModel, Math.hypot(player.vx, player.vz) / 5, delta);
         {
           playerModel.position.set(player.x, player.y, player.z);
