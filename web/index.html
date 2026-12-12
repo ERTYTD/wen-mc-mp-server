@@ -1865,7 +1865,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120679;
+const APP_BUILD = 2026120680;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5704,7 +5704,11 @@ function initGame() {
   camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 500);
   
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
-  renderer.setSize(innerWidth, innerHeight);
+  // 注意：这里必须传 updateStyle=false。初始化时页面可能还是竖屏尺寸，
+  // 一旦把 innerWidth 写成 canvas 的内联样式，转横屏后画布就永远只有半屏宽。
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  renderer.setSize(innerWidth, innerHeight, false);
   renderer.setPixelRatio(1); // 性能优化：不使用高DPI渲染
   
   ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
@@ -5867,6 +5871,9 @@ function initGame() {
   scene.add(cloudGroup);
 
   const syncCanvasSize = () => {
+    // 清掉可能残留的内联像素尺寸，交给 CSS 的 100% 撑满，再按实际尺寸设绘制缓冲
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
     const cw = Math.max(2, canvas.clientWidth || innerWidth);
     const ch = Math.max(2, canvas.clientHeight || innerHeight);
     camera.aspect = cw / ch;
@@ -5876,6 +5883,7 @@ function initGame() {
   };
   window.addEventListener('resize', syncCanvasSize);
   window.addEventListener('orientationchange', () => setTimeout(syncCanvasSize, 120));
+  syncCanvasSize();
   if (window.ResizeObserver) { try { new ResizeObserver(syncCanvasSize).observe(canvas); } catch (e) {} }
   applyGraphicsSettings();
   
