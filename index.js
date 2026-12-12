@@ -1642,6 +1642,83 @@ const httpServer = http.createServer(async (req, res) => {
     })) });
   }
 
+  // ===== Minecraft LIVE 嘉年华 2026 直播页：评论 / 点赞 / 在线人数 =====
+  if (accPath.startsWith('/api/live/')) {
+    const fsx = require('fs');
+    const LIVE_FILE = path.join(DATA_DIR, 'live.json');
+    const readLive = () => {
+      try {
+        const d = JSON.parse(fsx.readFileSync(LIVE_FILE, 'utf8'));
+        if (!Array.isArray(d.comments)) d.comments = [];
+        if (typeof d.likes !== 'number') d.likes = 0;
+        return d;
+      } catch (e) { return { comments: [], likes: 0, seq: 0 }; }
+    };
+    let writeTimer = null;
+    const flushLive = (d) => {
+      if (writeTimer) return;
+      writeTimer = setTimeout(() => {
+        writeTimer = null;
+        try { fsx.mkdirSync(DATA_DIR, { recursive: true }); fsx.writeFileSync(LIVE_FILE, JSON.stringify(d)); } catch (e) {}
+      }, 400);
+    };
+    const clean = (t, max) => String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+    if (!global.__wenLive) global.__wenLive = readLive();
+    const liveData = global.__wenLive;
+
+    if (accPath === '/api/live/state' && req.method === 'GET') {
+      const now = Date.now();
+      return json(res, 200, {
+        ok: true,
+        likes: liveData.likes,
+        comments: liveData.comments.slice(-100),
+        online: (function () {
+          let n = 0;
+          try { for (const k of Object.keys(global.__liveSeen || {})) if (now - global.__liveSeen[k] < 45000) n++; } catch (e) {}
+          return Math.max(n, 1);
+        })(),
+        now
+      });
+    }
+
+    if (accPath === '/api/live/comment' && req.method === 'POST') {
+      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      global.__liveSeen = global.__liveSeen || {};
+      global.__liveSeen[ip] = Date.now();
+      global.__liveLastPost = global.__liveLastPost || {};
+      const last = global.__liveLastPost[ip] || 0;
+      if (Date.now() - last < 1500) return json(res, 429, { ok: false, error: '发得太快了，歇一下' });
+      global.__liveLastPost[ip] = Date.now();
+      let data = {};
+      try { data = await readBody(req, 4096); } catch (e) { return json(res, 400, { ok: false, error: 'bad body' }); }
+      if (!data || typeof data !== 'object') data = {};
+      const name = clean(data.name, 16) || '游客';
+      const text = clean(data.text, 120);
+      if (!text) return json(res, 400, { ok: false, error: '内容为空' });
+      if (/(https?:\/\/|www\.)/i.test(text)) return json(res, 400, { ok: false, error: '评论里不能带链接' });
+      liveData.seq = (liveData.seq || 0) + 1;
+      liveData.comments.push({ id: liveData.seq, name, text, ts: Date.now() });
+      if (liveData.comments.length > 300) liveData.comments = liveData.comments.slice(-300);
+      flushLive(liveData);
+      return json(res, 200, { ok: true, comments: liveData.comments.slice(-100) });
+    }
+
+    if (accPath === '/api/live/like' && req.method === 'POST') {
+      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      global.__liveSeen = global.__liveSeen || {};
+      global.__liveSeen[ip] = Date.now();
+      global.__liveLikedIP = global.__liveLikedIP || {};
+      if (!global.__liveLikedIP[ip]) {
+        global.__liveLikedIP[ip] = true;
+        liveData.likes += 1;
+        flushLive(liveData);
+      }
+      return json(res, 200, { ok: true, likes: liveData.likes });
+    }
+
+    return json(res, 404, { ok: false, error: 'not found' });
+  }
+
   // 迁移用：整包导出 /data（saves.json + bugmedia + 其他文件），带 ADMIN_KEY 才能拉
   if (accPath === '/api/admin/export' && req.method === 'GET') {
     const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');

@@ -458,6 +458,17 @@ html.xbox-mode .touch-btn { display: none !important; }
 }
 .logo-container img { width: 540px; max-width: 84vw; height: auto; filter: drop-shadow(6px 6px 0 rgba(0,0,0,0.4)); }
 
+/* 矮屏（手机横屏）：Caves & Cliffs 双行 logo 更高，收窄并上移，避免压到按钮 */
+@media (max-height: 520px) and (min-width: 769px) {
+  .logo-container { top: 1.5%; }
+  .logo-container img { width: min(300px, 33vw); }
+  /* 矮屏放不下三行大按钮：整体上移并压缩，保证「嘉年华」按钮可见 */
+  #menu-screen .button-container { top: 29%; gap: 6px; width: min(460px, 56vw); }
+  .button-container .mc-button { padding: 9px 14px; font-size: 15px; }
+  #btn-market { font-size: 14px; }
+  .splash-text { display: none; }
+}
+
 .splash-text {
   position: absolute; top: 30%; right: 15%;
   color: #ffff00; font-size: 16px; font-style: italic;
@@ -481,6 +492,7 @@ html.xbox-mode .touch-btn { display: none !important; }
   transition: filter 0.1s; image-rendering: pixelated;
 }
 .mc-button:hover { filter: brightness(1.15); }
+#btn-market { font-size: 17px; letter-spacing: 0; }
 .mc-button:hover::before { content: ''; position: absolute; inset: 0; border: 2px solid #ffff55; pointer-events: none; }
 .mc-button:active {
   background-image: url('assets/ui/btn-pressed.png');
@@ -1512,7 +1524,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
   <div class="button-container" id="main-buttons">
     <button class="mc-button" onclick="openWorldCreate()">单人游戏</button>
     <button class="mc-button" id="btn-multiplayer" onclick="showServerList()">多人游戏</button>
-    <button class="mc-button" id="btn-market" onclick="openMarket()">商城</button>
+    <button class="mc-button" id="btn-market" onclick="openMarket()">Minecraft LIVE嘉年华2026</button>
     <button class="mc-button m-only small-btn" onclick="showToast('语言设置（演示）')">语言</button>
     <button class="mc-button m-only small-btn" id="btn-settings-m" onclick="openGraphicsMenu()">选项</button>
   </div>
@@ -1920,7 +1932,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120688;
+const APP_BUILD = 2026120690;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2445,7 +2457,7 @@ function syncDemoBorder() {
 }
 function accApplyLocks() {
   const locked = !accLoggedIn();
-  ['btn-multiplayer', 'btn-market'].forEach((id) => {
+  ['btn-multiplayer'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('disabled', locked);
   });
