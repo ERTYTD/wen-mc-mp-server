@@ -412,11 +412,15 @@ const MAILJET_API_KEY = process.env.MAILJET_API_KEY || '';          // 形如 pu
 const SMTP2GO_API_KEY = process.env.SMTP2GO_API_KEY || '';
 const ELASTIC_API_KEY = process.env.ELASTICEMAIL_API_KEY || '';
 const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
+// Cloudflare Worker 中转：Worker 用你自己的 QQ 邮箱 SMTP 真正发出（SPF/DKIM 正常，不进垃圾箱）
+const MAIL_RELAY_URL = process.env.MAIL_RELAY_URL || '';
+const MAIL_RELAY_SECRET = process.env.MAIL_RELAY_SECRET || '';
 const BREVO_SENDER = process.env.BREVO_SENDER || MAIL_FROM || SMTP_USER;
 const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || MAIL_NAME;
 
 function mailProvider() {
   if (MAIL_PROVIDER) return MAIL_PROVIDER;
+  if (MAIL_RELAY_URL) return 'relay';
   if (BREVO_API_KEY) return 'brevo';
   if (MAILJET_API_KEY) return 'mailjet';
   if (SMTP2GO_API_KEY) return 'smtp2go';
@@ -574,7 +578,34 @@ function httpsPostJson(hostname, path, headers, obj) {
   });
 }
 
+function httpsPostUrl(url, headers, obj) {
+  const https = require('https');
+  const payload = JSON.stringify(obj);
+  const u = new URL(url);
+  return new Promise((resolve, reject) => {
+    const req = https.request({
+      hostname: u.hostname, port: u.port || 443, path: u.pathname + (u.search || ''), method: 'POST',
+      headers: Object.assign({ 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }, headers)
+    }, res => {
+      let b = '';
+      res.on('data', d => { b += d; });
+      res.on('end', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) return resolve(b);
+        reject(new Error('relay ' + res.statusCode + ': ' + b.slice(0, 200)));
+      });
+    });
+    req.setTimeout(25000, () => req.destroy(new Error('relay 请求超时')));
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+}
+
 async function sendViaHttpProvider(provider, to, subject, text) {
+  if (provider === 'relay') {
+    await httpsPostUrl(MAIL_RELAY_URL, { 'x-relay-secret': MAIL_RELAY_SECRET }, { to: to, subject: subject, text: text });
+    return { via: 'relay', port: 443 };
+  }
   if (provider === 'brevo') {
     await httpsPostJson('api.brevo.com', '/v3/smtp/email', { 'api-key': BREVO_API_KEY, 'accept': 'application/json' }, {
       sender: { email: BREVO_SENDER, name: BREVO_SENDER_NAME },
