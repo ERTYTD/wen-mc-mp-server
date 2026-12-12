@@ -1248,6 +1248,23 @@ html.xbox-mode .touch-btn { display: none !important; }
 body.banned { pointer-events: none; }
 body.banned #ban-overlay { pointer-events: auto; }
 body.banned button, body.banned .account-entry, body.banned .mc-button { filter: grayscale(0.6) brightness(0.75); }
+
+/* ===== 开启光影时右上角弹出的 RTX 徽标 ===== */
+#rtx-badge {
+  position: fixed; top: 14px; right: 14px; z-index: 300;
+  transform: translateX(calc(100% + 40px)); opacity: 0;
+  transition: transform .38s cubic-bezier(.22,.8,.28,1), opacity .28s ease;
+  pointer-events: none;
+}
+#rtx-badge.show { transform: translateX(0); opacity: 1; }
+#rtx-badge img {
+  display: block; height: 78px; width: auto;
+  border-radius: 6px; box-shadow: 0 8px 22px rgba(0,0,0,.55);
+}
+@media (max-width: 768px) {
+  #rtx-badge { top: 8px; right: 8px; }
+  #rtx-badge img { height: 52px; }
+}
 </style>
 <style id="hide-platform-badge">
   /* 隐藏托管平台注入的“登录 | 豆包 AI 生成”左下/右下悬浮条（comment.doubao.link 覆盖层） */
@@ -1460,6 +1477,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 </div>
 
 <div id="underwater-overlay"></div>
+<div id="rtx-badge"><img src="assets/ui/rtx_badge.png" alt="GeForce RTX"></div>
 
 <div class="loading-overlay" id="loading-overlay">
   <div id="bs-load">
@@ -1828,7 +1846,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120676;
+const APP_BUILD = 2026120677;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5426,7 +5444,21 @@ function applyGraphicsSettings() {
   // 光影开关切换后重建角色模型：材质（受光/无光）和投影开关都要一起换
   if (gameState === 'playing' || gameState === 'paused') {
     try { createPlayerModel(); } catch (e) {}
-    try { onlinePlayers.forEach(function (rp) { if (rp && rp.model) rp.model.traverse(function (o) { if (o.isMesh) { o.castShadow = gfxLit(); o.receiveShadow = gfxLit(); } }); }); } catch (e) {}
+    try {
+      onlinePlayers.forEach(function (rp) {
+        if (!rp || !rp.model) return;
+        // 远程玩家也重建一次，材质（受光/无光）才能跟着档位一起换
+        const old = rp.model;
+        const px = old.position.clone(), ry = old.rotation.y;
+        scene.remove(old);
+        const nm = buildAvatarModel(rp.name, rp.skin);
+        nm.position.copy(px);
+        nm.rotation.y = ry;
+        scene.add(nm);
+        rp.model = nm;
+        if (hitboxDebug) attachHitbox(nm, 0.6, 1.8, 0.6);
+      });
+    } catch (e) {}
   }
   if (hemiLight && !wenProfile) hemiLight.intensity = 0;
   // 灯光强度跟随当前模式（灵动/光线追踪用真实灯光，关闭时回到无光常量）
@@ -5534,10 +5566,24 @@ function applyWorldShadows(target) {
     o.receiveShadow = gfxLit() && near;
   });
 }
+let rtxBadgeTimer = 0;
+function showRtxBadge() {
+  const el = document.getElementById('rtx-badge');
+  if (!el) return;
+  clearTimeout(rtxBadgeTimer);
+  el.classList.remove('show');
+  // 强制回流，保证连续触发时也能重新滑入
+  void el.offsetWidth;
+  el.classList.add('show');
+  rtxBadgeTimer = setTimeout(function () { el.classList.remove('show'); }, 3000);
+}
+
 function toggleGfx(kind) {
   if (kind === 'rt') gfxRT = !gfxRT; else gfxDV = !gfxDV;
   saveGfxSettings();
   applyGraphicsSettings();
+  // 灵动视效 / 光线追踪任一开启，右上角滑出 RTX 徽标，3 秒后收回
+  if ((kind === 'rt' && gfxRT) || (kind === 'dv' && gfxDV)) showRtxBadge();
   showToast((kind === 'rt' ? '光线追踪' : '灵动视效') + (gfxRT && kind === 'rt' || gfxDV && kind === 'dv' ? ' 已开启' : ' 已关闭'));
 }
 function renderGfxToggles() {
@@ -6050,12 +6096,15 @@ function buildCape(id) {
   });
   uv.needsUpdate = true;
   geo.translate(0, -0.5, 0);            // 枢轴放到肩部
-  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.1 });
+  const _capeLit = (typeof gfxLit === 'function') && gfxLit();
+  const _capeOpts = { map: tex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.1 };
+  const mat = _capeLit ? new THREE.MeshLambertMaterial(_capeOpts) : new THREE.MeshBasicMaterial(_capeOpts);
   const cape = new THREE.Mesh(geo, mat);
   cape.position.set(0, 1.52, -0.19);    // 身体背面（避开外套第二层，留出让位）
   cape.rotation.y = Math.PI;            // 图案面朝后（从背后看得见）
   cape.rotation.x = 0.06;               // 下摆再往后一点，避免和腿/外套穿插
   cape.userData.capeId = id;
+  if (_capeLit) { cape.castShadow = true; cape.receiveShadow = true; }
   return cape;
 }
 function setCapeOnModel(model, id) {
@@ -6179,6 +6228,19 @@ function buildAvatarModel(name, skinId, capeId) {
 }
 
 // 创建本地玩家模型
+// 第一人称时把模型从颜色通道里抹掉，但保留深度材质参与阴影渲染 → 低头能看见自己的影子
+function setAvatarColorHidden(model, hidden) {
+  if (!model) return;
+  model.traverse(function (o) {
+    if (o.isSprite) { o.visible = !hidden; return; }
+    if (!o.isMesh || !o.material) return;
+    if (typeof o.userData._cwSave === 'undefined') o.userData._cwSave = o.material.colorWrite;
+    if (typeof o.userData._dwSave === 'undefined') o.userData._dwSave = o.material.depthWrite;
+    o.material.colorWrite = hidden ? false : o.userData._cwSave;
+    o.material.depthWrite = hidden ? false : o.userData._dwSave;
+  });
+}
+
 function createPlayerModel() {
   if (playerModel) { scene.remove(playerModel); playerModel = null; }
   playerModel = buildAvatarModel(playerName, currentSkin, (accCurrent() && accCurrent().cape) || '');
@@ -11193,14 +11255,18 @@ function gameLoop() {
       camera.rotation.z = 0;
     }
 
-    // 玩家模型：第一人称隐藏，第三人称显示在玩家脚下
+    // 玩家模型：第一人称只在颜色通道隐藏（影子照样投），第三人称正常显示
     if (playerModel) {
       if (pZone >= 2) {
         playerModel.visible = false;
       } else {
-        playerModel.visible = viewMode !== 0;
+        const _firstPerson = viewMode === 0;
+        const _lit = gfxLit();
+        // 无光影：第一人称直接不渲染；有光影：仍渲染但只留影子
+        playerModel.visible = (!_firstPerson) || _lit;
+        setAvatarColorHidden(playerModel, _firstPerson && _lit);
         animateAvatarWalk(playerModel, Math.hypot(player.vx, player.vz) / 5, delta);
-        if (viewMode !== 0) {
+        {
           playerModel.position.set(player.x, player.y, player.z);
           playerModel.rotation.y = yaw + Math.PI;
           if (pZone === 1) {
