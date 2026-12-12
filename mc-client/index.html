@@ -1865,7 +1865,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120680;
+const APP_BUILD = 2026120681;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -3107,7 +3107,16 @@ const B = {
   CHISELED_DEEPSLATE:30, SCULK:31, GLASS:32, SANDSTONE:33, GRAVEL:34, WOOL:35, BASALT:36, FENCE:37,
   COAL_ORE:38, IRON_ORE:39, COPPER_ORE:40, GOLD_ORE:41, REDSTONE_ORE:42, LAPIS_ORE:43,
   DIAMOND_ORE:44, EMERALD_ORE:45, GRANITE:46, DIORITE:47, ANDESITE:48, MOSSY_COBBLE:49, BRICKS:50,
-  JUKEBOX:51, CRAFTING_TABLE:52
+  JUKEBOX:51, CRAFTING_TABLE:52,
+  // ===== 下界（Java 1.21.11）=====
+  NETHERRACK:60, LAVA:61, SOUL_SOIL:62, GLOWSTONE:63, NETHER_QUARTZ_ORE:64,
+  NETHER_GOLD_ORE:65, ANCIENT_DEBRIS:66, NETHER_BRICKS:67, RED_NETHER_BRICKS:68,
+  CRIMSON_NYLIUM:69, WARPED_NYLIUM:70, CRIMSON_STEM:71, WARPED_STEM:72,
+  NETHER_WART_BLOCK:73, WARPED_WART_BLOCK:74, SHROOMLIGHT:75, OBSIDIAN:76,
+  BLACKSTONE:77, NETHER_PORTAL:78, MAGMA:79, POLISHED_BASALT:80, CRYING_OBSIDIAN:81,
+  // ===== 末地（Java 1.21.9）=====
+  END_STONE:90, END_STONE_BRICKS:91, PURPUR_BLOCK:92, PURPUR_PILLAR:93,
+  CHORUS_PLANT:94, CHORUS_FLOWER:95, END_ROD:96, END_PORTAL_FRAME:97, END_PORTAL:98
 };
 
 // 碰撞箱按 Wiki 原版数值（坐标 0~1，[x0,y0,z0,x1,y1,z1]）
@@ -3175,7 +3184,40 @@ const BLOCKS = {
   [B.MOSSY_COBBLE]:  { name:'苔石圆石', c:'#6a8a5a', side:'mossy_cobblestone', snd:'stone' },
   [B.BRICKS]:        { name:'砖块',     c:'#9a5a4a', side:'bricks',        snd:'stone' },
   [B.JUKEBOX]:       { name:'唱片机', c:'#6a4a2a', side:'jukebox_side', top:'jukebox_top', snd:'wood' },
-  [B.CRAFTING_TABLE]:{ name:'工作台', c:'#b98b52', side:'crafting_table_side', top:'crafting_table_top', icon:'crafting_table_front', snd:'wood' }
+  [B.CRAFTING_TABLE]:{ name:'工作台', c:'#b98b52', side:'crafting_table_side', top:'crafting_table_top', icon:'crafting_table_front', snd:'wood' },
+  // ===== 下界（Java 1.21.11）=====
+  [B.NETHERRACK]:   { name:'下界岩', c:'#6b2b2b', side:'netherrack', snd:'netherrack', noAtlas:true },
+  [B.LAVA]:         { name:'岩浆',   c:'#ff5a12', side:'lava_still', snd:'lava', noAtlas:true, lava:true, glow:true },
+  [B.SOUL_SOIL]:    { name:'灵魂土', c:'#4a3a2c', side:'soul_soil', snd:'soul_sand', noAtlas:true },
+  [B.GLOWSTONE]:    { name:'荧石',   c:'#ffd98a', side:'glowstone', snd:'glass', noAtlas:true, glow:true },
+  [B.NETHER_QUARTZ_ORE]: { name:'下界石英矿石', c:'#7a5f52', side:'nether_quartz_ore', snd:'stone', noAtlas:true },
+  [B.NETHER_GOLD_ORE]:   { name:'下界金矿石',   c:'#7a5230', side:'nether_gold_ore', snd:'stone', noAtlas:true },
+  [B.ANCIENT_DEBRIS]:    { name:'远古残骸', c:'#5a4438', side:'ancient_debris_side', top:'ancient_debris_top', snd:'stone', noAtlas:true },
+  [B.NETHER_BRICKS]:     { name:'下界砖',   c:'#3b2020', side:'nether_bricks', snd:'stone', noAtlas:true },
+  [B.RED_NETHER_BRICKS]: { name:'红色下界砖', c:'#4a1616', side:'red_nether_bricks', snd:'stone', noAtlas:true },
+  [B.CRIMSON_NYLIUM]:    { name:'绯红菌岩', c:'#8a2f2f', side:'crimson_nylium_side', top:'crimson_nylium', snd:'grass', noAtlas:true },
+  [B.WARPED_NYLIUM]:     { name:'诡异菌岩', c:'#2f6a6a', side:'warped_nylium_side', top:'warped_nylium', snd:'grass', noAtlas:true },
+  [B.CRIMSON_STEM]:      { name:'绯红菌柄', c:'#6b2f3a', side:'crimson_stem', top:'crimson_stem_top', snd:'wood', noAtlas:true },
+  [B.WARPED_STEM]:       { name:'诡异菌柄', c:'#2f5a5a', side:'warped_stem', top:'warped_stem_top', snd:'wood', noAtlas:true },
+  [B.NETHER_WART_BLOCK]: { name:'下界疣块', c:'#7a1414', side:'nether_wart_block', snd:'grass', noAtlas:true },
+  [B.WARPED_WART_BLOCK]: { name:'诡异疣块', c:'#1a5a5a', side:'warped_wart_block', snd:'grass', noAtlas:true },
+  [B.SHROOMLIGHT]:       { name:'菌光体',   c:'#e08a3a', side:'shroomlight', snd:'grass', noAtlas:true, glow:true },
+  [B.OBSIDIAN]:          { name:'黑曜石',   c:'#241a3a', side:'obsidian', snd:'stone', noAtlas:true },
+  [B.BLACKSTONE]:        { name:'黑石',     c:'#2c2430', side:'blackstone', top:'blackstone_top', snd:'stone', noAtlas:true },
+  [B.NETHER_PORTAL]:     { name:'下界传送门', c:'#8a2be2', side:'nether_portal', snd:'glass', noAtlas:true, trans:true, portal:true, boxes:[] },
+  [B.MAGMA]:             { name:'岩浆块',   c:'#8f3a12', side:'magma', snd:'stone', noAtlas:true, glow:true },
+  [B.POLISHED_BASALT]:   { name:'磨制玄武岩', c:'#4a4a4e', side:'polished_basalt_side', top:'polished_basalt_top', snd:'stone', noAtlas:true },
+  [B.CRYING_OBSIDIAN]:   { name:'哭泣的黑曜石', c:'#2a1a4a', side:'crying_obsidian', snd:'stone', noAtlas:true },
+  // ===== 末地（Java 1.21.9）=====
+  [B.END_STONE]:         { name:'末地石',   c:'#dbd6a0', side:'end_stone', snd:'stone', noAtlas:true },
+  [B.END_STONE_BRICKS]:  { name:'末地石砖', c:'#d0cb94', side:'end_stone_bricks', snd:'stone', noAtlas:true },
+  [B.PURPUR_BLOCK]:      { name:'紫珀块',   c:'#a97aa9', side:'purpur_block', snd:'stone', noAtlas:true },
+  [B.PURPUR_PILLAR]:     { name:'紫珀柱',   c:'#a97aa9', side:'purpur_pillar', top:'purpur_pillar_top', snd:'stone', noAtlas:true },
+  [B.CHORUS_PLANT]:      { name:'紫颂植株', c:'#8a5a8a', side:'chorus_plant', snd:'wood', noAtlas:true, trans:true, boxes:[[0.25,0,0.25,0.75,1,0.75]] },
+  [B.CHORUS_FLOWER]:     { name:'紫颂花',   c:'#b48ab4', side:'chorus_flower', snd:'wood', noAtlas:true, trans:true, boxes:[[0.25,0,0.25,0.75,1,0.75]] },
+  [B.END_ROD]:           { name:'末地烛',   c:'#e8e0d0', side:'end_rod', snd:'wood', noAtlas:true, trans:true, boxes:[[0.375,0,0.375,0.625,1,0.625]] },
+  [B.END_PORTAL_FRAME]:  { name:'末地传送门框架', c:'#8aa08a', side:'end_portal_frame_side', top:'end_portal_frame_top', snd:'stone', noAtlas:true },
+  [B.END_PORTAL]:        { name:'末地传送门', c:'#100520', side:'end_portal', snd:'stone', noAtlas:true, glow:true },
 };
 
 // 雪层可叠 1~8 层（原版每层 0.125 格）
@@ -3593,7 +3635,15 @@ const HARDNESS = {
   [B.REDSTONE_ORE]:3.0, [B.LAPIS_ORE]:3.0, [B.DIAMOND_ORE]:3.0, [B.EMERALD_ORE]:3.0,
   [B.GRANITE]:1.5, [B.DIORITE]:1.5, [B.ANDESITE]:1.5, [B.MOSSY_COBBLE]:2.0, [B.BRICKS]:1.5,
   [B.JUKEBOX]:2.0,
-  [B.CRAFTING_TABLE]:2.0
+  [B.CRAFTING_TABLE]:2.0,
+  [B.NETHERRACK]:0.4, [B.LAVA]:100, [B.SOUL_SOIL]:0.5, [B.GLOWSTONE]:0.3,
+  [B.NETHER_QUARTZ_ORE]:3.0, [B.NETHER_GOLD_ORE]:3.0, [B.ANCIENT_DEBRIS]:30,
+  [B.NETHER_BRICKS]:2.0, [B.RED_NETHER_BRICKS]:2.0, [B.CRIMSON_NYLIUM]:0.4, [B.WARPED_NYLIUM]:0.4,
+  [B.CRIMSON_STEM]:2.0, [B.WARPED_STEM]:2.0, [B.NETHER_WART_BLOCK]:1.0, [B.WARPED_WART_BLOCK]:1.0,
+  [B.SHROOMLIGHT]:1.0, [B.OBSIDIAN]:50, [B.BLACKSTONE]:1.5, [B.NETHER_PORTAL]:-1,
+  [B.MAGMA]:0.5, [B.POLISHED_BASALT]:1.3, [B.CRYING_OBSIDIAN]:50,
+  [B.END_STONE]:3.0, [B.END_STONE_BRICKS]:3.0, [B.PURPUR_BLOCK]:1.5, [B.PURPUR_PILLAR]:1.5,
+  [B.CHORUS_PLANT]:0.4, [B.CHORUS_FLOWER]:0.4, [B.END_ROD]:0.1, [B.END_PORTAL_FRAME]:-1, [B.END_PORTAL]:-1
 };
 function hardnessOf(type) {
   const d = BLOCKS[type];
@@ -4215,7 +4265,7 @@ function removeItemFromSlot(slotIndex, count = 1) {
 // ===== 无限世界（程序化生成） =====
 const WORLD_HEIGHT = 400;
 const RENDER_DIST = 34; // 渲染半径（格）
-const modifiedBlocks = new Map(); // 玩家修改过的方块
+let modifiedBlocks = new Map(); // 玩家修改过的方块（切换到别的维度时指向该维度的表）
 
 // ===== 世界边境 / 远地（Far Lands）阈值，单位：格 =====
 const BORDER_WALL = 64;        // 世界缩小到 128×128：四面力场墙位于 ±64 格，玩家不可穿越
@@ -4373,6 +4423,245 @@ function getHeight(x, z) {
   return Math.round(land * (1 - t) + baseHeight(x, z) * t);
 }
 
+// =====================================================================
+// ===== 维度系统：主世界 / 下界（Java 1.21.11）/ 末地（Java 1.21.9）=====
+// =====================================================================
+const DIMS = { OVERWORLD: 'overworld', NETHER: 'the_nether', END: 'the_end' };
+const DIM_NAMES = { overworld: '主世界', the_nether: '下界', the_end: '末地' };
+let dimension = DIMS.OVERWORLD;
+const DIM_BLOCKS = new Map();        // 维度 -> 该维度的方块改动表
+const DIM_POS = {};                  // 维度 -> 离开时的坐标
+DIM_BLOCKS.set(DIMS.OVERWORLD, modifiedBlocks);
+function dimMapOf(name) {
+  let m = DIM_BLOCKS.get(name);
+  if (!m) { m = new Map(); DIM_BLOCKS.set(name, m); }
+  return m;
+}
+
+// 3D 噪声（下界洞穴用）：两层 2D 噪声错位叠加，成本低
+function fbm3(x, y, z, oct) {
+  let v = 0, amp = 1, f = 1, max = 0;
+  for (let i = 0; i < oct; i++) {
+    v += smoothNoise(x * f + y * 0.61 * f, z * f - y * 0.43 * f) * amp;
+    max += amp; amp *= 0.5; f *= 2;
+  }
+  return v / max;
+}
+
+// ---------- 下界 ----------
+// 生物群系：荒地 / 灵魂沙峡谷 / 绯红森林 / 诡异森林 / 玄武岩三角洲
+function netherBiomeAt(x, z) {
+  const n = fbm(x * 0.014 + 31.7, z * 0.014 - 17.3, 3);
+  if (n > 0.34) return 'crimson';
+  if (n < -0.34) return 'warped';
+  const m = fbm(x * 0.021 - 70.1, z * 0.021 + 50.9, 2);
+  if (m > 0.30) return 'soul';
+  if (m < -0.33) return 'basalt';
+  return 'waste';
+}
+
+const NETHER_LAVA_SEA = 31;   // 岩浆海顶面
+const NETHER_CEIL = 116;      // 下界顶部岩层
+
+function netherSurface(x, z) {
+  let h = 39 + fbm(x * 0.024 + 11.3, z * 0.024 - 7.9, 3) * 19 + fbm(x * 0.075 - 3.1, z * 0.075 + 6.4, 2) * 5;
+  const b = netherBiomeAt(x, z);
+  if (b === 'soul') h -= 8;
+  if (b === 'basalt') h += 6;
+  return Math.floor(h);
+}
+
+// 下界洞穴的"天花板下沿"：低频起伏 + 高频倒挂，让上方不是一片虚空
+function netherCeilAt(x, z) {
+  let c = 76 + fbm(x * 0.02 - 41.5, z * 0.02 + 23.7, 2) * 11 + fbm(x * 0.11 + 8.2, z * 0.11 - 4.6, 2) * 4;
+  // 下界要塞的空中廊桥（y=63 起）上方要留出通行空间，别被天花板压住
+  if (Math.abs(z - Math.round(z / 256) * 256) <= 10) c = Math.max(c, 88);
+  return Math.floor(c);
+}
+
+// 下界的洞穴是镂空的：用 3D 噪声挖，保证洞窟网络但地表还连成片
+function netherCaveAt(x, y, z) {
+  if (y < NETHER_LAVA_SEA + 2) return false;
+  const n = fbm3(x * 0.05, y * 0.075, z * 0.05, 2);
+  return n > 0.335;
+}
+
+function netherOreAt(x, y, z, d) {
+  const h = Math.abs(hash(x * 0.9 + z * 1.7, y * 2.3));
+  if (y >= 8 && y <= 22 && h > 0.9982) return B.ANCIENT_DEBRIS;
+  if (d > 0 && d < 5 && h > 0.9945) return B.NETHER_QUARTZ_ORE;
+  if (d > 0 && d < 7 && h > 0.9875) return B.NETHER_GOLD_ORE;
+  return 0;
+}
+
+// 悬挂在洞顶下方的荧石簇
+function netherGlowAt(x, y, z) {
+  const cy = netherCeilAt(x, z);
+  if (y < cy - 4 || y > cy - 1) return 0;
+  const cell = 13;
+  const gx = Math.round(x / cell) * cell, gz = Math.round(z / cell) * cell;
+  const h = hash(gx * 3.1 + gz * 7.7, 17.3);
+  if (h < 0.44) return 0;
+  const d = Math.abs(x - gx) + Math.abs(z - gz) + (cy - 1 - y);
+  return d <= 2 ? B.GLOWSTONE : 0;
+}
+
+// 绯红 / 诡异巨型菌
+function netherFungusAt(x, y, z) {
+  const cell = 9;
+  const gx = Math.round(x / cell) * cell, gz = Math.round(z / cell) * cell;
+  const h = hash(gx * 1.7 + 13, gz * 2.3 - 5);
+  if (h < 0.42) return 0;
+  const b = netherBiomeAt(gx, gz);
+  if (b !== 'crimson' && b !== 'warped') return 0;
+  const surf = netherSurface(gx, gz);
+  const stemH = 4 + Math.floor((h + 1) * 5);
+  const dx = Math.abs(x - gx), dz = Math.abs(z - gz);
+  const inStem = dx <= 1 && dz <= 1 && y > surf && y <= surf + stemH;
+  const inCap = dx <= 3 && dz <= 3 && y > surf + stemH - 1 && y <= surf + stemH + 1;
+  if (!inStem && !inCap) return 0;
+  if (inStem) return b === 'crimson' ? B.CRIMSON_STEM : B.WARPED_STEM;
+  const wart = b === 'crimson' ? B.NETHER_WART_BLOCK : B.WARPED_WART_BLOCK;
+  const bulb = ((x * 2 + z * 3 + y) & 7) === 0 ? B.SHROOMLIGHT : wart;
+  return bulb;
+}
+
+// 下界要塞：沿 x 方向每隔 256 格一条空中廊桥
+function netherFortressAt(x, y, z) {
+  const cz = Math.round(z / 256) * 256;
+  const dz = Math.abs(z - cz);
+  if (dz > 5) return 0;
+  const yb = 63;
+  if (y === yb) return B.NETHER_BRICKS;                          // 桥面
+  if (y === yb + 1 || y === yb + 2) {
+    if (dz >= 4) return B.NETHER_BRICKS;                         // 两侧护栏
+    if (dz <= 1 && y === yb + 1 && y % 1 === 0 && Math.abs(x % 16) === 0) return B.NETHER_BRICKS; // 立柱
+    return 0;
+  }
+  if (y > yb + 2 && y <= yb + 9 && dz >= 4 && Math.abs(x % 12) === 0) return B.NETHER_BRICKS;     // 拱柱
+  return 0;
+}
+
+function netherBlockAt(x, y, z) {
+  if (y < 0 || y >= WORLD_HEIGHT) return B.AIR;
+  if (y <= NETHER_LAVA_SEA) return B.LAVA;          // 岩浆海
+  const fort = netherFortressAt(x, y, z);
+  if (fort) return fort;
+  const surf = netherSurface(x, z);
+  if (y > surf) {
+    if (y >= netherCeilAt(x, z)) return B.NETHERRACK;   // 洞顶岩层（天花板）
+    const g = netherGlowAt(x, y, z);
+    if (g) return g;
+    const f = netherFungusAt(x, y, z);
+    if (f) return f;
+    return B.AIR;
+  }
+  if (netherCaveAt(x, y, z)) return B.AIR;
+  const d = surf - y;
+  const ore = netherOreAt(x, y, z, d);
+  if (ore) return ore;
+  if (d === 0) {
+    const b = netherBiomeAt(x, z);
+    if (b === 'crimson') return B.CRIMSON_NYLIUM;
+    if (b === 'warped') return B.WARPED_NYLIUM;
+    if (b === 'soul') return (((x + z) & 1) === 0) ? B.SOUL_SAND : B.SOUL_SOIL;
+    if (b === 'basalt') return (((x * 3 + z * 7) & 3) === 0) ? B.BLACKSTONE : B.BASALT;
+    return B.NETHERRACK;
+  }
+  return B.NETHERRACK;
+}
+
+// ---------- 末地 ----------
+const END_MAIN_R = 56;        // 主岛半径（受边境墙限制）
+const END_PILLARS = (function () {
+  const arr = [];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.3;
+    arr.push({ x: Math.cos(a) * 24, z: Math.sin(a) * 24, top: 74 + (i % 3) * 7 });
+  }
+  return arr;
+})();
+
+function endTopAt(x, z) {
+  const r = Math.hypot(x, z);
+  if (r > END_MAIN_R) return null;
+  const edge = Math.max(0, (r - 34) / (END_MAIN_R - 34));
+  let top = 60 - Math.floor(edge * edge * 20) + Math.floor(fbm(x * 0.07 + 5.1, z * 0.07 - 3.3, 3) * 5);
+  if (r < 7) top = 61;                       // 中央平台压平
+  return top;
+}
+
+function endPillarAt(x, y, z) {
+  for (let i = 0; i < END_PILLARS.length; i++) {
+    const p = END_PILLARS[i];
+    const dx = Math.abs(x - p.x), dz = Math.abs(z - p.z);
+    if (dx <= 1.7 && dz <= 1.7 && y > 60 && y <= p.top) return B.OBSIDIAN;
+    if (dx <= 1.1 && dz <= 1.1 && y === p.top + 1) return B.END_STONE;
+  }
+  return 0;
+}
+
+function endChorusAt(x, y, z) {
+  const cell = 6;
+  const gx = Math.round(x / cell) * cell, gz = Math.round(z / cell) * cell;
+  const h = hash(gx * 2.1 + 7, gz * 1.3 - 11);
+  if (h < 0.5) return 0;
+  const r = Math.hypot(gx, gz);
+  if (r < 30 || r > END_MAIN_R - 4) return 0;
+  const top = endTopAt(gx, gz);
+  if (top === null) return 0;
+  const dx = Math.abs(x - gx), dz = Math.abs(z - gz);
+  const hgt = 3 + Math.floor((h + 1) * 4);
+  if (dx <= 1 && dz <= 1 && y > top && y <= top + hgt) {
+    return (y === top + hgt) ? B.CHORUS_FLOWER : B.CHORUS_PLANT;
+  }
+  // 横向分枝
+  if (y > top + 1 && y <= top + hgt - 1) {
+    const b = endChorusBranch(gx, gz, x, y, z);
+    if (b) return b;
+  }
+  return 0;
+}
+function endChorusBranch(gx, gz, x, y, z) {
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    const bx = Math.round(gx + Math.cos(a) * 2), bz = Math.round(gz + Math.sin(a) * 2);
+    if (Math.abs(x - bx) <= 1 && Math.abs(z - bz) <= 1) return B.CHORUS_PLANT;
+  }
+  return 0;
+}
+
+function endBlockAt(x, y, z) {
+  if (y < 0 || y >= WORLD_HEIGHT) return B.AIR;
+  const top = endTopAt(x, z);
+  if (top === null) return B.AIR;            // 虚空
+  if (y > top) {
+    const p = endPillarAt(x, y, z);
+    if (p) return p;
+    const c = endChorusAt(x, y, z);
+    if (c) return c;
+    return B.AIR;
+  }
+  const r = Math.hypot(x, z);
+  // 中央返回平台：3×3 末地传送门框架 + 紫珀/末地石砖
+  if (r < 4.2) {
+    if (y === top) {
+      // 内圈 3×3 是末地传送门本体，与框架同高
+      if (Math.abs(x) <= 1 && Math.abs(z) <= 1) return B.END_PORTAL;
+      const onRing = (Math.abs(x) === 2 || Math.abs(z) === 2) ? (Math.abs(x) <= 2 && Math.abs(z) <= 2) : false;
+      if (onRing && !(Math.abs(x) === 2 && Math.abs(z) === 2)) return B.END_PORTAL_FRAME;
+      return B.PURPUR_BLOCK;
+    }
+    return B.END_STONE;
+  }
+  if (y === top) {
+    if (r < 10) return B.END_STONE_BRICKS;
+    return B.END_STONE;
+  }
+  if (y < top - 26) return B.AIR;            // 岛底悬空
+  return B.END_STONE;
+}
+
 const SEA_LEVEL = 30;
 // 找一个水面以上的陆地出生点，避免直接生成在海里
 function findSpawnPoint() {
@@ -4393,9 +4682,12 @@ function getBlock(x, y, z) {
   // 先查修改记录，再看结构方块（村庄 / 远古城市），最后才是程序化地形
   const k = key(x, y, z);
   if (modifiedBlocks.has(k)) return modifiedBlocks.get(k);
-  if (structureBlocks.has(k)) return structureBlocks.get(k);
+  if (dimension === DIMS.OVERWORLD && structureBlocks.has(k)) return structureBlocks.get(k);
   
   if (y < 0 || y >= WORLD_HEIGHT) return B.AIR;
+  // 维度分流：下界 / 末地各有自己的地形生成器
+  if (dimension === DIMS.NETHER) return netherBlockAt(x, y, z);
+  if (dimension === DIMS.END) return endBlockAt(x, y, z);
   
   const h = getHeight(x, z);
   
@@ -4430,6 +4722,172 @@ function cactusAt(x, y, z) {
   return 0;
 }
 
+// ===== 维度切换 =====
+function dimensionSpawn(name) {
+  if (name === DIMS.NETHER) {
+    // 从原点向外找一处高于岩浆海的地面
+    for (let r = 0; r <= 48; r += 3) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const x = Math.round(Math.cos(a) * r), z = Math.round(Math.sin(a) * r);
+        const y = netherSurface(x, z);
+        if (y > NETHER_LAVA_SEA + 4 && getBlock(x, y + 1, z) === B.AIR) return { x: x + 0.5, y: y + 2, z: z + 0.5 };
+      }
+    }
+    return { x: 0.5, y: netherSurface(0, 0) + 3, z: 0.5 };
+  }
+  if (name === DIMS.END) {
+    // 末地中央平台上，稍微偏离传送门框架
+    return { x: 0.5, y: 67, z: 6.5 };
+  }
+  const sp = findSpawnPoint();
+  return { x: sp.x + 0.5, y: sp.y, z: sp.z + 0.5 };
+}
+
+// 从给定高度向下找能站稳的位置（避免卡进实体方块里）
+function safeStandY(x, y, z) {
+  let yy = Math.min(Math.floor(y), WORLD_HEIGHT - 2);
+  for (let i = 0; i < 48 && yy > 1; i++, yy--) {
+    const b = getBlock(Math.floor(x), yy, Math.floor(z));
+    if (b !== B.AIR && b !== B.LAVA && b !== B.NETHER_PORTAL && b !== B.WATER) return yy + 1;
+  }
+  return y;
+}
+
+function switchDimension(target) {
+  if (!DIM_NAMES[target] || target === dimension) return false;
+  if (gameState !== 'playing' && gameState !== 'paused') return false;
+  // 保存当前维度的改动与站位
+  DIM_BLOCKS.set(dimension, modifiedBlocks);
+  DIM_POS[dimension] = { x: player.x, y: player.y, z: player.z, yaw: yaw, pitch: pitch };
+  dimension = target;
+  modifiedBlocks = dimMapOf(target);
+  const p = DIM_POS[target] || dimensionSpawn(target);
+  player.x = p.x; player.z = p.z;
+  player.y = safeStandY(p.x, p.y, p.z);
+  player.vx = player.vy = player.vz = 0;
+  if (Number.isFinite(p.yaw)) yaw = p.yaw;
+  if (Number.isFinite(p.pitch)) pitch = p.pitch;
+  // 下界 / 末地没有昼夜循环，进来就按正午亮度算
+  if (target !== DIMS.OVERWORLD) {
+    timeOfDay = 6000;
+    try { setDaylight(1); } catch (e) {}
+    for (let i = 0; i < daylightMaterials.length; i++) {
+      const m = daylightMaterials[i];
+      if (!m.userData.lit) m.color.copy(m.userData.baseColor);
+    }
+  }
+  try { if (worldGroup) rebuildWorldMesh(); } catch (e) {}
+  try { applyDimensionAtmosphere(); } catch (e) {}
+  try { updateSky(); } catch (e) {}
+  if (playerModel) { playerModel.position.set(player.x, player.y, player.z); }
+  portalCooldown = performance.now() + 1600;
+  showToast('已进入' + DIM_NAMES[target]);
+  return true;
+}
+
+// 维度氛围：下界暗红、末地紫黑，天空/雾都换掉
+const _dimFogColor = new THREE.Color();
+
+// 末地星空（贴图天空球在主世界使用，这里用点阵星星）
+let endStarField = null;
+function buildEndStarField() {
+  if (endStarField || !scene) return;
+  const N = 1500;
+  const pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const r = 210 + Math.random() * 70;
+    const th = Math.random() * Math.PI * 2;
+    const ph = Math.acos(2 * Math.random() - 1);
+    pos[i * 3]     = r * Math.sin(ph) * Math.cos(th);
+    pos[i * 3 + 1] = r * Math.cos(ph);
+    pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    color: 0xe6dbff, size: 2, sizeAttenuation: false,
+    transparent: true, opacity: 0.85, depthWrite: false, fog: false
+  });
+  endStarField = new THREE.Points(geo, mat);
+  endStarField.frustumCulled = false;
+  endStarField.visible = false;
+  scene.add(endStarField);
+}
+function applyDimensionAtmosphere() {
+  if (!scene) return;
+  const inNether = dimension === DIMS.NETHER;
+  const inEnd = dimension === DIMS.END;
+  if (!inNether && !inEnd) {
+    if (cloudGroup) cloudGroup.visible = true;
+    if (wenFx && wenFx.sky) wenFx.sky.visible = true;
+    if (borderWallGroup) borderWallGroup.visible = true;
+    if (endStarField) endStarField.visible = false;
+    return;
+  }
+  if (camera) {
+    buildEndStarField();
+    if (endStarField) {
+      endStarField.visible = inEnd;
+      endStarField.position.copy(camera.position);
+    }
+  }
+  if (cloudGroup) cloudGroup.visible = false;
+  // 下界/末地雾距离很近，64 格处的边境力场墙会变成天上的一整片条纹，直接隐藏
+  if (borderWallGroup) borderWallGroup.visible = false;
+  if (wenFx && wenFx.sky) wenFx.sky.visible = false;
+  if (wenProfile) {
+    scene.background = null;
+  } else {
+    if (!(scene.background instanceof THREE.Color)) scene.background = new THREE.Color();
+    if (inNether) scene.background.setRGB(0.16, 0.06, 0.05);
+    else scene.background.setRGB(0.06, 0.04, 0.10);
+  }
+  if (scene.fog) {
+    if (inNether) _dimFogColor.setRGB(0.18, 0.07, 0.05);
+    else _dimFogColor.setRGB(0.07, 0.05, 0.12);
+    scene.fog.color.copy(_dimFogColor);
+    scene.fog.near = inNether ? 6 : 26;
+    scene.fog.far = inNether ? 62 : 96;
+  }
+}
+
+let portalCooldown = 0;
+// 每帧检查：站在传送门方块里 / 站在末地返回平台上
+function checkDimensionPortals() {
+  if (gameState !== 'playing') return;
+  if (performance.now() < portalCooldown) return;
+  const bx = Math.floor(player.x), bz = Math.floor(player.z);
+  const feet = getBlock(bx, Math.floor(player.y + 0.1), bz);
+  if (feet === B.NETHER_PORTAL) {
+    if (dimension === DIMS.OVERWORLD) switchDimension(DIMS.NETHER);
+    else if (dimension === DIMS.NETHER) switchDimension(DIMS.OVERWORLD);
+    return;
+  }
+  if (dimension === DIMS.OVERWORLD) {
+    // 主世界搭好 3×3 末地传送门框架（12 块）→ 进入末地
+    if (countEndFrames(bx, Math.floor(player.y) - 1, bz) >= 12) switchDimension(DIMS.END);
+  } else if (dimension === DIMS.END) {
+    // 末地中央平台站上去回到主世界
+    if (Math.hypot(player.x, player.z) < 2.2 && Math.abs(player.y - 61) < 4) {
+      DIM_POS[DIMS.END] = { x: 0.5, y: 67, z: 6.5, yaw: yaw, pitch: pitch };
+      switchDimension(DIMS.OVERWORLD);
+    }
+  }
+}
+
+function countEndFrames(cx, cy, cz) {
+  let n = 0;
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      for (let dy = 0; dy <= 2; dy++) {
+        if (getBlock(cx + dx, cy + dy, cz + dz) === B.END_PORTAL_FRAME) n++;
+      }
+    }
+  }
+  return n;
+}
+
 function setBlock(x, y, z, type) {
   let prev = 0;
   try { prev = getBlock(x, y, z); } catch (e) {}
@@ -4443,6 +4901,54 @@ function setBlock(x, y, z, type) {
   if (worldGroup && gameState === 'playing' && typeof x === 'number') {
     try { queueBlockChunk(x, z); } catch (e) {}
   }
+  // 放下黑曜石后检查是否围成了 2×3 的传送门框架，是就自动点燃
+  if (type === B.OBSIDIAN && dimension === DIMS.OVERWORLD && !_lightingPortal) {
+    _lightingPortal = true;
+    try {
+      const dirs = [[0,0,1],[0,0,-1],[1,0,0],[-1,0,0],[0,1,0],[0,-1,0]];
+      for (let i = 0; i < dirs.length; i++) {
+        if (tryLightNetherPortal(x + dirs[i][0], y + dirs[i][1], z + dirs[i][2])) break;
+      }
+    } catch (e) {}
+    _lightingPortal = false;
+  }
+}
+
+// ===== 下界传送门：检测黑曜石竖直边框（内部 2×3 或 3×3）并填充传送门方块 =====
+let _lightingPortal = false;
+function tryLightNetherPortal(sx, sy, sz) {
+  if (getBlock(sx, sy, sz) !== B.AIR) return false;
+  for (let pass = 0; pass < 2; pass++) {
+    const alongX = pass === 0;
+    const get = (u, v) => alongX ? getBlock(sx + u, sy + v, sz) : getBlock(sx, sy + v, sz + u);
+    if (get(0, 0) !== B.AIR) continue;
+    let u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+    while (u0 > -3 && get(u0 - 1, 0) === B.AIR) u0--;
+    while (u1 < 3 && get(u1 + 1, 0) === B.AIR) u1++;
+    while (v0 > -3 && get(0, v0 - 1) === B.AIR) v0--;
+    while (v1 < 4 && get(0, v1 + 1) === B.AIR) v1++;
+    const w = u1 - u0 + 1, h = v1 - v0 + 1;
+    if (w < 2 || w > 3 || h !== 3) continue;
+    let ok = true;
+    for (let u = u0; u <= u1 && ok; u++) {
+      if (get(u, v1 + 1) !== B.OBSIDIAN) ok = false;
+      if (get(u, v0 - 1) !== B.OBSIDIAN) ok = false;
+    }
+    for (let v = v0; v <= v1 && ok; v++) {
+      if (get(u0 - 1, v) !== B.OBSIDIAN) ok = false;
+      if (get(u1 + 1, v) !== B.OBSIDIAN) ok = false;
+    }
+    if (!ok) continue;
+    for (let u = u0; u <= u1; u++) {
+      for (let v = v0; v <= v1; v++) {
+        if (alongX) setBlock(sx + u, sy + v, sz, B.NETHER_PORTAL);
+        else setBlock(sx, sy + v, sz + u, B.NETHER_PORTAL);
+      }
+    }
+    showToast('下界传送门已点燃，走进去即可前往下界');
+    return true;
+  }
+  return false;
 }
 
 // ===== 流动水：水源 0，横向流动 1~7（越大越浅），向下流动 8~15 =====
@@ -8833,6 +9339,8 @@ function updateClouds() {
 
 function updateSky() {
   if (!scene) return;
+  // 下界 / 末地没有昼夜天空，直接套维度氛围
+  if (dimension !== DIMS.OVERWORLD) { applyDimensionAtmosphere(); return; }
   if (!scene.background && !wenProfile) return;
   let col, light;
   const r = skyForTicks(timeOfDay);
@@ -8987,7 +9495,17 @@ const BLOCK_IDS = {
   sandstone: B.SANDSTONE, gravel: B.GRAVEL, gray_wool: B.WOOL, basalt: B.BASALT, oak_fence: B.FENCE,
   coal_ore: B.COAL_ORE, iron_ore: B.IRON_ORE, copper_ore: B.COPPER_ORE, gold_ore: B.GOLD_ORE,
   redstone_ore: B.REDSTONE_ORE, lapis_ore: B.LAPIS_ORE, diamond_ore: B.DIAMOND_ORE, emerald_ore: B.EMERALD_ORE,
-  granite: B.GRANITE, diorite: B.DIORITE, andesite: B.ANDESITE, mossy_cobblestone: B.MOSSY_COBBLE, bricks: B.BRICKS
+  granite: B.GRANITE, diorite: B.DIORITE, andesite: B.ANDESITE, mossy_cobblestone: B.MOSSY_COBBLE, bricks: B.BRICKS,
+  netherrack: B.NETHERRACK, lava: B.LAVA, soul_soil: B.SOUL_SOIL, glowstone: B.GLOWSTONE,
+  nether_quartz_ore: B.NETHER_QUARTZ_ORE, nether_gold_ore: B.NETHER_GOLD_ORE,
+  ancient_debris: B.ANCIENT_DEBRIS, nether_bricks: B.NETHER_BRICKS, red_nether_bricks: B.RED_NETHER_BRICKS,
+  crimson_nylium: B.CRIMSON_NYLIUM, warped_nylium: B.WARPED_NYLIUM, crimson_stem: B.CRIMSON_STEM,
+  warped_stem: B.WARPED_STEM, nether_wart_block: B.NETHER_WART_BLOCK, warped_wart_block: B.WARPED_WART_BLOCK,
+  shroomlight: B.SHROOMLIGHT, obsidian: B.OBSIDIAN, blackstone: B.BLACKSTONE, magma_block: B.MAGMA,
+  polished_basalt: B.POLISHED_BASALT, crying_obsidian: B.CRYING_OBSIDIAN,
+  end_stone: B.END_STONE, end_stone_bricks: B.END_STONE_BRICKS, purpur_block: B.PURPUR_BLOCK,
+  purpur_pillar: B.PURPUR_PILLAR, chorus_plant: B.CHORUS_PLANT, chorus_flower: B.CHORUS_FLOWER,
+  end_rod: B.END_ROD, end_portal_frame: B.END_PORTAL_FRAME, end_portal: B.END_PORTAL, nether_portal: B.NETHER_PORTAL
 };
 const BLOCK_CN = {
   '草方块': B.GRASS, '泥土': B.DIRT, '石头': B.STONE, '沙子': B.SAND, '原木': B.LOG,
@@ -9000,7 +9518,16 @@ const BLOCK_CN = {
   '羊毛': B.WOOL, '玄武岩': B.BASALT, '橡木栅栏': B.FENCE,
   '煤矿石': B.COAL_ORE, '铁矿石': B.IRON_ORE, '铜矿石': B.COPPER_ORE, '金矿石': B.GOLD_ORE,
   '红石矿石': B.REDSTONE_ORE, '青金石矿石': B.LAPIS_ORE, '钻石矿石': B.DIAMOND_ORE, '绿宝石矿石': B.EMERALD_ORE,
-  '花岗岩': B.GRANITE, '闪长岩': B.DIORITE, '安山岩': B.ANDESITE, '苔石圆石': B.MOSSY_COBBLE, '砖块': B.BRICKS
+  '花岗岩': B.GRANITE, '闪长岩': B.DIORITE, '安山岩': B.ANDESITE, '苔石圆石': B.MOSSY_COBBLE, '砖块': B.BRICKS,
+  '下界岩': B.NETHERRACK, '岩浆': B.LAVA, '灵魂土': B.SOUL_SOIL, '荧石': B.GLOWSTONE,
+  '下界石英矿石': B.NETHER_QUARTZ_ORE, '下界金矿石': B.NETHER_GOLD_ORE, '远古残骸': B.ANCIENT_DEBRIS,
+  '下界砖': B.NETHER_BRICKS, '红色下界砖': B.RED_NETHER_BRICKS, '绯红菌岩': B.CRIMSON_NYLIUM,
+  '诡异菌岩': B.WARPED_NYLIUM, '绯红菌柄': B.CRIMSON_STEM, '诡异菌柄': B.WARPED_STEM,
+  '下界疣块': B.NETHER_WART_BLOCK, '诡异疣块': B.WARPED_WART_BLOCK, '菌光体': B.SHROOMLIGHT,
+  '黑曜石': B.OBSIDIAN, '黑石': B.BLACKSTONE, '岩浆块': B.MAGMA, '磨制玄武岩': B.POLISHED_BASALT,
+  '哭泣的黑曜石': B.CRYING_OBSIDIAN, '末地石': B.END_STONE, '末地石砖': B.END_STONE_BRICKS,
+  '紫珀块': B.PURPUR_BLOCK, '紫珀柱': B.PURPUR_PILLAR, '紫颂植株': B.CHORUS_PLANT,
+  '紫颂花': B.CHORUS_FLOWER, '末地烛': B.END_ROD, '末地传送门框架': B.END_PORTAL_FRAME, '末地传送门': B.END_PORTAL
 };
 function blockIdByName(name) {
   if (!name) return null;
@@ -9101,6 +9628,20 @@ defCmd('gamemode', '/gamemode <survival|creative|spectator>', '切换游戏模�
   const m = modes[(args[0] || '').toLowerCase()];
   if (!m) return cmdErr('用法：/gamemode <survival|creative|spectator>');
   setGamemode(m);
+});
+
+defCmd('dim', '/dim <overworld|nether|end>', '切换维度：主世界 / 下界 / 末地', (args) => {
+  const a = String(args[0] || '').toLowerCase();
+  const map = {
+    over: DIMS.OVERWORLD, overworld: DIMS.OVERWORLD, '主世界': DIMS.OVERWORLD,
+    nether: DIMS.NETHER, 'the_nether': DIMS.NETHER, '下界': DIMS.NETHER, '地狱': DIMS.NETHER,
+    end: DIMS.END, the_end: DIMS.END, '末地': DIMS.END
+  };
+  const target = map[a];
+  if (!target) return cmdErr('用法：/dim <overworld|nether|end>');
+  if (target === dimension) return cmdErr('已经在' + DIM_NAMES[target] + '了');
+  if (!switchDimension(target)) return cmdErr('切换失败：需要先进入世界');
+  cmdOk('已传送到' + DIM_NAMES[target]);
 });
 
 defCmd('tp', '/tp <x> <y> <z>', '把玩家传送到坐标（~ 表示相对当前位置）', (args) => {
@@ -9343,6 +9884,7 @@ let chatSuggestState = null;
 
 function argCandidates(cmdName, n, prev) {
   switch (cmdName) {
+    case 'dim': return n === 0 ? ['overworld', 'nether', 'end'] : [];
     case 'gamemode': return n === 0 ? GMODES : [];
     case 'weather': return n === 0 ? WEATHERS : [];
     case 'difficulty': return n === 0 ? DIFFS : [];
@@ -9736,6 +10278,11 @@ function rebuildWorldMesh(only) {
     if (farZone(x, z) >= 2) return B.AIR;
     const mk = key(x, y, z);
     if (modifiedBlocks.has(mk)) return modifiedBlocks.get(mk);
+    if (dimension !== DIMS.OVERWORLD) {
+      // 下界 / 末地：直接走各自的生成器（结构方块只在主世界生效）
+      if (y < 0 || y >= WORLD_HEIGHT) return B.AIR;
+      return dimension === DIMS.NETHER ? netherBlockAt(x, y, z) : endBlockAt(x, y, z);
+    }
     if (structureBlocks.has(mk)) return structureBlocks.get(mk);
     if (y < 0 || y >= WORLD_HEIGHT) return B.AIR;
     const h = hOf(x, z);
@@ -9768,7 +10315,8 @@ function rebuildWorldMesh(only) {
     const def = BLOCKS[type];
     if (def && def.water) return c.water[group];
     // 玻璃、冰、黏液块这类半透明方块不能并进不透明大网格，否则会被画成实心
-    if (def && (def.trans || def.partial || !atlasAllowed())) {
+    // 下界/末地的新方块贴图不在离线烘焙的图集里，也走独立材质
+    if (def && (def.trans || def.partial || def.noAtlas || !atlasAllowed())) {
       let t = c.types[type];
       if (!t) { t = { top: { pos: [], uv: [], col: [] }, side: { pos: [], uv: [], col: [] } }; c.types[type] = t; }
       return t[group];
@@ -9782,8 +10330,16 @@ function rebuildWorldMesh(only) {
       const py = Math.floor(player.y);
       // 地表附近固定渲染一段；同时把玩家所在深度上下也覆盖进来，
       // 否则钻进地下 / 远古城市时这一段完全没有网格，会看到一片“空气”
-      const minY = Math.max(0, Math.min(h - 5, py - 20));
-      const maxY = Math.min(WORLD_HEIGHT - 1, Math.max(Math.max(h, SEA_LEVEL) + 5, py + 20));
+      let minY, maxY;
+      if (dimension === DIMS.NETHER) {
+        // 下界是整层洞窟：从岩浆海一直到顶部岩层都要建
+        minY = 0; maxY = 120;
+      } else if (dimension === DIMS.END) {
+        minY = 26; maxY = 96;
+      } else {
+        minY = Math.max(0, Math.min(h - 5, py - 20));
+        maxY = Math.min(WORLD_HEIGHT - 1, Math.max(Math.max(h, SEA_LEVEL) + 5, py + 20));
+      }
       const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
 
       for (let y = minY; y <= maxY; y++) {
@@ -9805,7 +10361,7 @@ function rebuildWorldMesh(only) {
             const v = face.verts(box);
             const sh = face.shade;
             const bdef = BLOCKS[b];
-            const useAtlas = atlasAllowed() && !bdef.water && !bdef.trans && !bdef.partial;
+            const useAtlas = atlasAllowed() && !bdef.water && !bdef.trans && !bdef.partial && !bdef.noAtlas;
             const cell = useAtlas ? atlasEnsure((face.group === 'top' && bdef.top) ? bdef.top : bdef.side, bdef.c) : null;
             // 染色：草方块顶面 / 树叶
             let tr = 1, tg = 1, tb = 1;
@@ -11300,7 +11856,7 @@ function gameLoop() {
       // 时间与天气（/time、/weather 会改写这两个状态）
       if (doDaylightCycleRule) {
         const prevT = timeOfDay;
-        timeOfDay = (timeOfDay + delta * 20) % DAY_TICKS;
+        if (dimension === DIMS.OVERWORLD) timeOfDay = (timeOfDay + delta * 20) % DAY_TICKS;
         if (timeOfDay < prevT) gameDay++;   // 跨过 0 点，天数 +1，月相推进
       }
       updateWeather(delta, now);
@@ -11348,6 +11904,9 @@ function gameLoop() {
       // 定时把单人世界存档上传云端（30 秒一次）
 
     }
+
+    // 维度传送门（下界门 / 末地门）检测
+    try { checkDimensionPortals(); } catch (e) {}
 
     // 视角（支持第一/第三人称）
     const pZone = farZone(player.x, player.z);
@@ -11545,6 +12104,9 @@ function exitToMenu() {
   // 退出即清空单人存档：方块改动、唱片机、掉落直落状态全部丢掉
   try {
     modifiedBlocks.clear();
+    DIM_BLOCKS.forEach(m => m.clear());
+    dimension = DIMS.OVERWORLD;
+    modifiedBlocks = dimMapOf(DIMS.OVERWORLD);
     jukeboxDisc.clear();
     if (typeof stopDiscMusic === 'function') stopDiscMusic();
   } catch (e) {}
