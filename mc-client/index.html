@@ -1,30 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<script id="wen-kill-platform-header">
-(function () {
-  // 托管平台（豆包/飞书 妙搭）会在页面顶部注入一条白色标题栏骨架，盖在游戏画面上。
-  // 这里把它的宿主节点直接移除/隐藏，游戏全屏显示。
-  function kill() {
-    try {
-      var el = document.getElementById('ccm-html-header-ssr');
-      if (el) { el.style.display = 'none'; el.remove(); }
-      document.querySelectorAll('[data-miaoda-overlay]').forEach(function (n) {
-        if (n && n.id !== 'ccm-html-header-ssr-bootstrap') { n.style.display = 'none'; n.style.pointerEvents = 'none'; }
-      });
-      document.querySelectorAll('[id^="ccm-html-header"]').forEach(function (n) {
-        if (n.tagName !== 'SCRIPT') { n.style.display = 'none'; n.remove(); }
-      });
-    } catch (e) {}
-  }
-  kill();
-  try {
-    new MutationObserver(kill).observe(document.documentElement, { childList: true, subtree: true });
-  } catch (e) {}
-  window.addEventListener('load', kill);
-  setInterval(kill, 800);
-})();
-</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Minecraft 1.18.2</title>
@@ -958,18 +934,9 @@ html.xbox-mode .touch-btn { display: none !important; }
 .account-entry:hover { filter: brightness(1.15); }
 .account-entry img, .account-entry canvas { width: 26px; height: 26px; image-rendering: pixelated; border: 2px solid #000; }
 .account-entry.on { box-shadow: 0 0 0 2px #55ff55 inset; }
-/* 实时帧率 */
-#fps-meter {
-  position: fixed; left: 8px; top: 8px; z-index: 60; display: none;
-  font-family: 'Minecraft AE', monospace; font-size: 13px; color: #b6ffb6;
-  background: rgba(0,0,0,0.45); padding: 2px 7px; border: 2px solid #1d1d1d;
-  letter-spacing: 1px; pointer-events: none;
-}
-#fps-meter.on { display: block; }
-
 /* DEMO 试用倒计时 */
 #demo-timer {
-  position: fixed; top: auto; bottom: 10px; right: 14px; z-index: 120; font-size: 14px; padding: 4px 10px;
+  position: fixed; top: 14px; right: 16px; z-index: 120;
   display: none; align-items: center; gap: 8px;
   padding: 8px 14px; background: rgba(0, 0, 0, 0.62);
   border: 2px solid #000;
@@ -1281,293 +1248,6 @@ html.xbox-mode .touch-btn { display: none !important; }
 body.banned { pointer-events: none; }
 body.banned #ban-overlay { pointer-events: auto; }
 body.banned button, body.banned .account-entry, body.banned .mc-button { filter: grayscale(0.6) brightness(0.75); }
-
-
-/* ===== 两个主按钮：直接用 Mccn 截图切图 ===== */
-.mccn-btn.imgbtn {
-  border: 0; background-color: transparent; background-size: 100% 100%; background-repeat: no-repeat;
-  box-shadow: 0 10px 22px rgba(0,0,0,.4); overflow: visible; padding: 0;
-}
-.mccn-btn.imgbtn::after {
-  content: ''; position: absolute; inset: 0; border-radius: 12px;
-  background-size: 100% 100%; background-repeat: no-repeat; pointer-events: none;
-  opacity: 0; transition: opacity .1s ease; mix-blend-mode: soft-light;
-}
-.mccn-btn.imgbtn.mod { top: 686px; height: 155px; background-image: url('assets/ui/mccn_btn_mod.png'); }
-.mccn-btn.imgbtn.play { top: 852px; height: 164px; background-image: url('assets/ui/mccn_btn_play.png'); }
-.mccn-btn.imgbtn:hover { filter: brightness(1.06); }
-.mccn-btn.imgbtn:hover::after { background-image: url('assets/ui/bedrock_btn_hover.png'); opacity: .35; }
-.mccn-btn.imgbtn:active { filter: brightness(.96); transform: translateY(4px); box-shadow: 0 4px 10px rgba(0,0,0,.45); }
-.mccn-btn.imgbtn:active::after { background-image: url('assets/ui/bedrock_btn_pressed.png'); opacity: .45; }
-.mccn-btn.imgbtn.disabled, .mccn-btn.imgbtn:disabled { filter: grayscale(.35) brightness(.82); }
-.mccn-btn.imgbtn.disabled::after { background-image: url('assets/ui/bedrock_btn_disabled.png'); opacity: .5; }
-
-/* ===== 左右两列贴边：按屏幕多出来的宽度整体外推 ===== */
-.mccn-left { transform: translateX(calc(10px - var(--mccn-mx, 0px))); }
-.mccn-gift, .mccn-banners, .mccn-actions { transform: translateX(calc(var(--mccn-mx, 0px) - 18px)); }
-.mccn-topitem { transform: translateX(calc(var(--mccn-mx, 0px) - 18px)); }
-
-/* ===== 左下角音乐播放器 ===== */
-.mccn-music {
-  position: absolute; left: 36px; top: 6px; width: 78px; height: 78px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; cursor: pointer;
-  background: radial-gradient(circle at 35% 30%, #ff5f5f, #c01818);
-  border: 3px solid rgba(255,255,255,.5); box-shadow: 0 6px 16px rgba(0,0,0,.55);
-  transform: translateX(calc(10px - var(--mccn-mx, 0px)));
-}
-.mccn-music img { width: 46px; height: 46px; image-rendering: auto; }
-.mccn-music .dot { position: absolute; right: 6px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: #4ee06a; border: 2px solid #123; }
-.mccn-music.on .dot { background: #ffd84a; }
-.mccn-music:hover { filter: brightness(1.1); }
-#mccn-music-panel {
-  position: absolute; left: 36px; bottom: 150px; width: 452px; z-index: 40;
-  transform: translateX(calc(10px - var(--mccn-mx, 0px)));
-  background: rgba(18,20,26,.94); border: 3px solid rgba(255,255,255,.28); border-radius: 12px;
-  box-shadow: 0 14px 34px rgba(0,0,0,.65); color: #fff; display: none; overflow: hidden;
-}
-#mccn-music-panel.open { display: block; }
-#mccn-music-panel .mp-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 14px; font-size: 24px; font-weight: 800; background: linear-gradient(#3a4152, #262b36);
-}
-#mccn-music-panel .mp-head i { cursor: pointer; font-style: normal; font-size: 28px; opacity: .8; }
-#mccn-music-panel .mp-now { padding: 8px 14px 2px; font-size: 20px; color: #ffe08a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#mccn-music-panel .mp-bar { margin: 6px 14px 4px; height: 8px; background: rgba(255,255,255,.16); border-radius: 4px; overflow: hidden; }
-#mccn-music-panel .mp-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffcf4a, #ff7a3c); }
-#mccn-music-panel .mp-ctrl { display: flex; align-items: center; gap: 10px; padding: 4px 14px 8px; }
-#mccn-music-panel .mp-btn {
-  min-width: 52px; height: 42px; border-radius: 8px; cursor: pointer; color: #fff; font-size: 18px;
-  background: linear-gradient(#4a5265, #2b3140); border: 2px solid rgba(255,255,255,.25); font-family: inherit;
-}
-#mccn-music-panel .mp-btn:hover { filter: brightness(1.15); }
-#mccn-music-panel .mp-play { min-width: 62px; background: linear-gradient(#6cc23a, #3d8f20); border-color: #c8f2a4; }
-#mccn-music-panel .mp-time { margin-left: auto; font-size: 18px; color: #b8c0cc; }
-#mccn-music-panel .mp-list { max-height: 300px; overflow-y: auto; border-top: 2px solid rgba(255,255,255,.14); }
-#mccn-music-panel .mp-row {
-  display: flex; align-items: center; gap: 10px; padding: 9px 14px; font-size: 19px; cursor: pointer;
-  border-bottom: 1px solid rgba(255,255,255,.07);
-}
-#mccn-music-panel .mp-row:hover { background: rgba(255,255,255,.08); }
-#mccn-music-panel .mp-row.playing { background: rgba(255,190,60,.16); color: #ffd970; }
-#mccn-music-panel .mp-row .no { width: 26px; color: #8b94a3; font-size: 17px; }
-#mccn-music-panel .mp-row .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#mccn-music-panel .mp-row .du { color: #8b94a3; font-size: 17px; }
-
-/* ================= 网易版（Mccn 3.10.5）手游主菜单复刻 ================= */
-#menu-screen { display: block; }
-#mccn-stage {
-  position: absolute; left: 50%; top: 50%;
-  width: 1920px; height: 1200px;
-  transform: translate(-50%, -50%) scale(var(--mccn-s, 1));
-  transform-origin: 50% 50%;
-  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  -webkit-font-smoothing: antialiased;
-  user-select: none;
-}
-#mccn-shade {
-  position: absolute; inset: 0; z-index: 0; pointer-events: none;
-  background:
-    radial-gradient(ellipse at 50% 62%, rgba(0,0,0,0) 30%, rgba(0,0,0,.42) 100%),
-    linear-gradient(to bottom, rgba(0,0,0,.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 72%, rgba(0,0,0,.45) 100%);
-}
-#mccn-avatar {
-  position: absolute; left: 460px; top: 316px; width: 1000px; height: 760px;
-  z-index: 2; pointer-events: none; filter: drop-shadow(0 26px 30px rgba(0,0,0,.45));
-}
-.mccn-txt { color: #fff; font-weight: 800; text-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 10px rgba(0,0,0,.5); }
-
-/* —— 左上玩家卡片 —— */
-#account-entry {
-  position: absolute; left: 30px; top: 22px; width: 570px; height: 160px;
-  z-index: 12; cursor: pointer; background: none; border: none; padding: 0; text-align: left;
-}
-#account-entry > canvas { display: none; }
-#account-entry .mccn-head {
-  position: absolute; left: 0; top: 0; width: 128px; height: 100px;
-  border: 4px solid #8ae04a; background: #23262b;
-  box-shadow: 0 0 0 3px rgba(0,0,0,.75), inset 0 0 16px rgba(0,0,0,.65);
-  overflow: hidden;
-}
-#mccn-head { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
-#account-entry .mccn-lv {
-  position: absolute; left: 140px; top: 0; width: 50px; height: 44px;
-  background: linear-gradient(#fbe97b, #e5bb2d); color: #4a2b06;
-  font-size: 26px; font-weight: 900; display: flex; align-items: center; justify-content: center;
-  border-radius: 4px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.18), 0 2px 4px rgba(0,0,0,.4);
-}
-#account-entry .mccn-namebar {
-  position: absolute; left: 198px; top: 0; width: 372px; height: 44px;
-  background: rgba(28,30,36,.72); border: 2px solid rgba(255,255,255,.18); border-radius: 5px;
-  display: flex; align-items: center; padding: 0 14px; overflow: hidden;
-}
-#acc-entry-label { font-size: 24px; color: #fff; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-#account-entry .mccn-xp {
-  position: absolute; left: 140px; top: 50px; width: 430px; height: 12px;
-  background: rgba(0,0,0,.6); border-radius: 6px; overflow: hidden;
-}
-#account-entry .mccn-xp i { display: block; height: 100%; background: linear-gradient(#b3ef67, #5fbf22); }
-#account-entry .mccn-wallet { position: absolute; left: 140px; top: 72px; display: flex; align-items: center; gap: 10px; }
-#account-entry .mccn-wallet .em { width: 26px; height: 26px; }
-#account-entry .mccn-wallet .cnt { font-size: 24px; color: #eaf6ff; font-weight: 800; text-shadow: 0 2px 3px rgba(0,0,0,.8); }
-#account-entry .mccn-wallet .plus {
-  width: 38px; height: 38px; margin-left: 44px; border-radius: 5px;
-  background: rgba(58,62,70,.9); border: 2px solid rgba(255,255,255,.28);
-  color: #fff; font-size: 26px; font-weight: 700; line-height: 34px; text-align: center;
-}
-#account-entry .mccn-wallet .club {
-  height: 40px; padding: 0 14px; border-radius: 5px; display: flex; align-items: center; gap: 8px;
-  background: linear-gradient(#fbe07a, #e2ae2a); border: 2px solid #a4700f;
-  color: #4a2b06; font-size: 24px; font-weight: 900;
-}
-#account-entry .mccn-wallet .club .cico { width: 22px; height: 22px; }
-
-/* —— 左侧功能 —— */
-.mccn-left { position: absolute; left: 8px; top: 192px; width: 124px; z-index: 12; }
-.mccn-quick { width: 124px; text-align: center; margin-bottom: 22px; cursor: pointer; }
-.mccn-quick .qico {
-  width: 82px; height: 82px; margin: 0 auto 2px; display: flex; align-items: center; justify-content: center;
-  filter: drop-shadow(0 0 16px rgba(255,190,60,.55)) drop-shadow(0 4px 6px rgba(0,0,0,.5));
-}
-.mccn-quick .qlabel { font-size: 26px; color: #fff; font-weight: 800; text-shadow: 0 3px 0 rgba(0,0,0,.55), 0 0 10px rgba(0,0,0,.6); }
-.mccn-quick:hover .qico { filter: drop-shadow(0 0 22px rgba(255,215,110,.9)) drop-shadow(0 4px 6px rgba(0,0,0,.5)); }
-
-/* —— 右上顶栏 —— */
-.mccn-gift {
-  position: absolute; left: 1282px; top: 16px; width: 268px; height: 66px; z-index: 12; cursor: pointer;
-  background: linear-gradient(180deg, #ffe89a, #f0c245);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 22px 100%, 0 calc(100% - 22px));
-  border: 3px solid #fff3c0; display: flex; align-items: center; gap: 8px; padding: 0 12px;
-  box-shadow: 0 4px 12px rgba(0,0,0,.45);
-}
-.mccn-gift .txt { font-size: 24px; font-weight: 900; color: #7d4708; text-shadow: 0 2px 0 rgba(255,255,255,.6); }
-.mccn-topitem { position: absolute; top: 14px; width: 108px; text-align: center; z-index: 12; cursor: pointer; }
-.mccn-topitem .tlabel { font-size: 26px; color: #fff; font-weight: 800; text-shadow: 0 3px 0 rgba(0,0,0,.6); }
-.mccn-topitem .reddot {
-  position: absolute; right: 4px; top: -6px; min-width: 30px; height: 30px; border-radius: 15px;
-  background: linear-gradient(#ff6a5c, #d92c22); color: #fff; font-size: 22px; font-weight: 900;
-  line-height: 30px; border: 2px solid #fff;
-}
-
-/* —— 活动横幅 —— */
-.mccn-banners { position: absolute; left: 1420px; top: 196px; width: 500px; z-index: 11; }
-.mccn-banner {
-  position: relative; width: 500px; height: 118px; border-radius: 10px; overflow: hidden;
-  margin-bottom: 8px; cursor: pointer; border: 2px solid rgba(255,255,255,.35);
-  box-shadow: 0 6px 16px rgba(0,0,0,.5);
-}
-.mccn-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mccn-banner .t {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
-  font-size: 46px; font-weight: 900; letter-spacing: 4px; color: #fff;
-  text-shadow: 0 0 14px rgba(120,180,255,.95), 0 3px 0 rgba(20,40,90,.85);
-}
-.mccn-banner:hover { filter: brightness(1.08); }
-
-/* —— 右侧按钮 —— */
-.mccn-actions { position: absolute; left: 1420px; top: 0; width: 500px; z-index: 12; }
-.mccn-btn {
-  position: absolute; left: 0; width: 500px;
-  display: flex; align-items: center; justify-content: center; gap: 16px;
-  border-radius: 10px; cursor: pointer; color: #fff; font-weight: 900; letter-spacing: 2px;
-  font-family: inherit;
-  background-image: var(--tex), linear-gradient(180deg, var(--c1), var(--c2));
-  background-size: 100% 100%, 100% 100%;
-  background-blend-mode: soft-light, normal;
-  border: 3px solid var(--bd);
-  box-shadow: inset 0 0 0 3px rgba(255,255,255,.18), 0 7px 0 rgba(0,0,0,.35), 0 10px 22px rgba(0,0,0,.35);
-  text-shadow: 0 3px 0 rgba(0,0,0,.32), 0 0 8px rgba(0,0,0,.3);
-  transition: filter .1s ease, transform .06s ease;
-  --tex: url('assets/ui/bedrock_btn_normal.png');
-}
-.mccn-btn:hover { --tex: url('assets/ui/bedrock_btn_hover.png'); filter: brightness(1.07); }
-.mccn-btn:active { --tex: url('assets/ui/bedrock_btn_pressed.png'); transform: translateY(4px); box-shadow: inset 0 0 0 3px rgba(255,255,255,.16), 0 3px 0 rgba(0,0,0,.35); }
-.mccn-btn.disabled, .mccn-btn:disabled { --tex: url('assets/ui/bedrock_btn_disabled.png'); filter: grayscale(.85) brightness(.82); cursor: not-allowed; }
-.mccn-btn .ico { width: 72px; height: 72px; flex: 0 0 auto; }
-.mccn-btn .corner {
-  position: absolute; right: -16px; top: -18px; padding: 0 14px; height: 46px; line-height: 46px;
-  background: linear-gradient(#ff8a4a, #e8421c); color: #fff; font-size: 28px; font-weight: 900;
-  border-radius: 8px 8px 8px 0; border: 3px solid #fff; transform: rotate(6deg);
-  text-shadow: 0 2px 0 rgba(0,0,0,.3); box-shadow: 0 4px 10px rgba(0,0,0,.45);
-}
-.mccn-btn .badge {
-  position: absolute; left: -18px; top: 50%; transform: translateY(-50%);
-  width: 56px; height: 56px; line-height: 50px; text-align: center; border-radius: 10px;
-  background: linear-gradient(#4aa8e8, #1f6fbf); border: 3px solid #cfeaff; color: #fff;
-  font-size: 30px; font-weight: 900; text-shadow: 0 2px 0 rgba(0,0,0,.35);
-}
-.mccn-btn.blue { top: 596px; height: 78px; font-size: 34px; --c1: #8fdcf7; --c2: #38b0e2; --bd: #d6f3ff; }
-.mccn-btn.gold { top: 690px; height: 142px; font-size: 54px; --c1: #f8d15a; --c2: #e0a021; --bd: #ffeeb0; }
-.mccn-btn.green { top: 848px; height: 154px; font-size: 56px; --c1: #6cc23a; --c2: #3d8f20; --bd: #c8f2a4; }
-
-/* —— 左下背景预览 —— */
-.mccn-bgpreview {
-  position: absolute; left: 8px; top: 810px; width: 404px; height: 252px; z-index: 11;
-  border-radius: 8px; border: 2px solid rgba(255,255,255,.42); overflow: hidden; cursor: pointer;
-  background: #10131a url('assets/bg/default.jpg') center/cover no-repeat;
-  box-shadow: 0 8px 22px rgba(0,0,0,.55);
-}
-.mccn-bgpreview::after {
-  content: '我的世界·光影小屋'; position: absolute; left: 10px; bottom: 8px;
-  font-size: 22px; color: #fff; font-weight: 800; text-shadow: 0 2px 6px #000;
-}
-.mccn-pill {
-  position: absolute; left: 424px; top: 1002px; height: 56px; padding: 0 24px; z-index: 12;
-  border-radius: 28px; border: 3px solid #b7f18a; cursor: pointer; color: #fff;
-  font-size: 26px; font-weight: 900; font-family: inherit; letter-spacing: 1px;
-  background-image: var(--tex), linear-gradient(#69c437, #3d8f20);
-  background-size: 100% 100%, 100% 100%;
-  background-blend-mode: soft-light, normal;
-  --tex: url('assets/ui/bedrock_btn_normal.png');
-  box-shadow: 0 5px 0 rgba(0,0,0,.35);
-  text-shadow: 0 2px 0 rgba(0,0,0,.3);
-}
-.mccn-pill:hover { --tex: url('assets/ui/bedrock_btn_hover.png'); filter: brightness(1.07); }
-.mccn-pill:active { --tex: url('assets/ui/bedrock_btn_pressed.png'); transform: translateY(3px); }
-
-/* —— 底部条 —— */
-.mccn-bottom { position: absolute; left: 0; top: 1074px; width: 1920px; height: 96px; z-index: 12; }
-.mccn-mic {
-  position: absolute; left: 36px; top: 6px; width: 78px; height: 78px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #555c66, #23262b);
-  border: 3px solid rgba(255,255,255,.35); display: flex; align-items: center; justify-content: center; cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0,0,0,.55);
-}
-.mccn-mic .dot { position: absolute; right: 6px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: #4ee06a; border: 2px solid #123; }
-.mccn-chan {
-  position: absolute; left: 126px; top: 8px; width: 100px; height: 66px; border-radius: 6px; cursor: pointer;
-  background: rgba(24,26,32,.82); border: 2px solid rgba(255,255,255,.22);
-  display: flex; align-items: center; justify-content: center; font-size: 28px; color: #e8e8e8; font-weight: 700;
-}
-.mccn-chatbox {
-  position: absolute; left: 236px; top: 8px; width: 690px; height: 66px; border-radius: 6px;
-  background: rgba(24,26,32,.8); border: 2px solid rgba(255,255,255,.22);
-  display: flex; align-items: center; padding: 0 16px; cursor: text;
-}
-.mccn-chatbox span { font-size: 26px; color: #9aa0aa; }
-.mccn-emoji {
-  position: absolute; left: 940px; top: 12px; width: 58px; height: 58px; border-radius: 8px; cursor: pointer;
-  display: flex; align-items: center; justify-content: center; background: rgba(24,26,32,.6); border: 2px solid rgba(255,255,255,.18);
-}
-.mccn-bottomitem {
-  position: absolute; top: 2px; width: 150px; text-align: center; cursor: pointer;
-}
-.mccn-bottomitem .bico { width: 54px; height: 54px; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
-.mccn-bottomitem .blabel { font-size: 26px; color: #fff; font-weight: 800; text-shadow: 0 3px 0 rgba(0,0,0,.55); }
-.mccn-bottomitem .reddot {
-  position: absolute; right: 18px; top: -6px; min-width: 32px; height: 32px; border-radius: 16px;
-  background: linear-gradient(#ff6a5c, #d92c22); border: 2px solid #fff; color: #fff;
-  font-size: 22px; font-weight: 900; line-height: 30px;
-}
-.mccn-wifi { position: absolute; left: 24px; top: 1148px; z-index: 12; opacity: .95; }
-.mccn-version {
-  position: absolute; left: 120px; top: 1162px; font-size: 18px; color: rgba(255,255,255,.55);
-  text-shadow: 0 2px 3px #000; z-index: 12;
-}
-#menu-screen .copyright-text, #menu-screen .logo-container, #menu-screen #splash-text { display: none !important; }
-
-@media (max-width: 768px) {
-  #menu-screen { display: block; }
-}
 </style>
 <style id="hide-platform-badge">
   /* 隐藏托管平台注入的“登录 | 豆包 AI 生成”左下/右下悬浮条（comment.doubao.link 覆盖层） */
@@ -1735,194 +1415,40 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 
 <div id="menu-screen">
   <div id="menu-bg"></div>
-  <div id="mccn-shade"></div>
-  <div id="mccn-stage">
-    <canvas id="mccn-avatar" width="1000" height="760"></canvas>
-
-    <!-- 左上：玩家卡片 -->
-    <div id="account-entry" onclick="openAccount()">
-      <div class="mccn-head"><canvas id="mccn-head" width="96" height="96"></canvas></div>
-      <div class="mccn-lv" id="mccn-lv">12</div>
-      <div class="mccn-namebar"><span id="acc-entry-label">登录</span></div>
-      <div class="mccn-xp"><i id="mccn-xp-fill" style="width:34%"></i></div>
-      <div class="mccn-wallet">
-        <svg class="em" viewBox="0 0 16 16" shape-rendering="crispEdges">
-          <path d="M8 1l5 3v6l-5 4-5-4V4z" fill="#2fd15a"/><path d="M8 1l5 3-5 3-5-3z" fill="#72f08d"/>
-          <path d="M8 7v7l-5-4V4z" fill="#1fa544"/><path d="M8 7v7l5-4V4z" fill="#25bb4e"/>
-        </svg>
-        <span class="cnt" id="mccn-emerald">0</span>
-        <div class="plus" onclick="event.stopPropagation();showToast('绿宝石充值（演示）')">+</div>
-        <div class="club" onclick="event.stopPropagation();showToast('俱乐部（演示）')">
-          <svg class="cico" viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M2 12h12v3H2z" fill="#8a4a10"/><path d="M3 6h2v6H3zM7 3h2v9H7zM11 6h2v6h-2z" fill="#f7d24a"/><path d="M2 4l3-2 3 3 3-3 3 2-2 4H4z" fill="#ffd85e"/></svg>
-          <span>俱乐部</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- 左侧竖排功能 -->
-    <div class="mccn-left">
-      <div class="mccn-quick" onclick="showToast('首充礼包（演示）')">
-        <div class="qico">
-          <svg viewBox="0 0 32 32" shape-rendering="crispEdges" width="82" height="82">
-            <rect x="4" y="12" width="24" height="17" fill="#f2b52c"/><rect x="4" y="12" width="24" height="4" fill="#ffd85e"/>
-            <rect x="2" y="9" width="28" height="5" fill="#ffe07a"/><rect x="14" y="9" width="4" height="20" fill="#ff5a4a"/>
-            <path d="M16 9c-4 0-7-3-5-5s6 1 5 5z" fill="#ff5a4a"/><path d="M16 9c4 0 7-3 5-5s-6 1-5 5z" fill="#ff5a4a"/>
-          </svg>
-        </div>
-        <div class="qlabel">首充</div>
-      </div>
-      <div class="mccn-quick" onclick="showToast('排行榜（演示）')">
-        <div class="qico">
-          <svg viewBox="0 0 32 32" shape-rendering="crispEdges" width="82" height="82">
-            <rect x="3" y="18" width="7" height="11" fill="#4a90d9"/><rect x="3" y="18" width="7" height="3" fill="#8cc4ff"/>
-            <rect x="12" y="7" width="8" height="22" fill="#f2b52c"/><rect x="12" y="7" width="8" height="3" fill="#ffe07a"/>
-            <rect x="22" y="13" width="7" height="16" fill="#5ac45a"/><rect x="22" y="13" width="7" height="3" fill="#a6ee9a"/>
-            <rect x="1" y="29" width="30" height="2.5" fill="#2a2a2a"/>
-          </svg>
-        </div>
-        <div class="qlabel">排行榜</div>
-      </div>
-    </div>
-
-    <!-- 右上顶栏 -->
-    <div class="mccn-gift" onclick="openMarket()">
-      <svg viewBox="0 0 16 16" width="46" height="46" shape-rendering="crispEdges">
-        <rect x="5" y="2" width="6" height="6" fill="#ffe0bd"/><rect x="4" y="1" width="8" height="3" fill="#7a4a1e"/>
-        <rect x="5" y="8" width="6" height="7" fill="#ffd6e0"/><rect x="4" y="8" width="8" height="7" fill="#f7b8cc"/>
-        <circle cx="8" cy="4" r="1" fill="#3a2a1a"/><circle cx="6" cy="4" r="1" fill="#3a2a1a"/>
-        <circle cx="8" cy="4.2" r="2.2" fill="#ffd85e" opacity=".85"/>
-      </svg>
-      <span class="txt">金秋特惠礼包</span>
-    </div>
-    <div class="mccn-topitem" style="left:1562px" onclick="openMarket()">
-      <svg viewBox="0 0 16 16" width="52" height="52" shape-rendering="crispEdges" style="filter:drop-shadow(0 0 10px rgba(255,200,80,.7))">
-        <rect x="2" y="6" width="12" height="8" fill="#c98a3c"/><rect x="2" y="6" width="12" height="2" fill="#e8b565"/>
-        <rect x="7" y="6" width="2" height="8" fill="#8a5a1e"/><rect x="6" y="3" width="4" height="3" fill="#ffd85e"/>
-      </svg>
-      <div class="tlabel">商城</div>
-      <i class="reddot">!</i>
-    </div>
-    <div class="mccn-topitem" style="left:1676px" onclick="showToast('福利（演示）')">
-      <svg viewBox="0 0 16 16" width="52" height="52" shape-rendering="crispEdges" style="filter:drop-shadow(0 0 10px rgba(255,220,120,.7))">
-        <rect x="2" y="7" width="12" height="7" fill="#e8b565"/><rect x="1" y="5" width="14" height="3" fill="#c98a3c"/>
-        <rect x="7" y="5" width="2" height="9" fill="#ffd85e"/><rect x="6" y="3" width="4" height="2" fill="#ffd85e"/>
-      </svg>
-      <div class="tlabel">福利</div>
-    </div>
-    <div class="mccn-topitem" style="left:1790px;width:130px" onclick="showToast('长矛冒险（演示）')">
-      <svg viewBox="0 0 16 16" width="62" height="62" shape-rendering="crispEdges" style="margin:0 auto;display:block;filter:drop-shadow(0 0 12px rgba(140,200,255,.7))">
-        <rect x="6" y="2" width="4" height="4" fill="#ffe0bd"/><rect x="6" y="1" width="4" height="2" fill="#ff9ad5"/>
-        <rect x="5" y="5" width="6" height="6" fill="#f2f2f2"/><rect x="5" y="11" width="6" height="3" fill="#7a8fd6"/>
-        <rect x="11" y="6" width="1.6" height="9" fill="#c8a15a"/><rect x="10.4" y="4" width="3" height="2.6" fill="#dfe8ff"/>
-      </svg>
-      <div class="tlabel">长矛冒险</div>
-      <i class="reddot">1</i>
-    </div>
-
-    <!-- 活动横幅 -->
-    <div class="mccn-banners">
-      <div class="mccn-banner" onclick="openMarket()">
-        <img src="assets/ui/mccn_banner_a.png" alt="">
-        <span class="t">晴风铃语</span>
-      </div>
-      <div class="mccn-banner" onclick="openMarket()">
-        <img src="assets/ui/mccn_banner_b.png" alt="">
-        <span class="t">凛冬望舒</span>
-      </div>
-    </div>
-
-    <!-- 右侧按钮 -->
-    <div class="mccn-actions">
-      <button class="mccn-btn blue" onclick="openAccount()"><i class="badge">绑</i><span>手机验证</span></button>
-      <button class="mccn-btn imgbtn mod" id="btn-market" onclick="openMarket()"><i class="corner">秒杀!</i></button>
-      <button class="mccn-btn imgbtn play" onclick="openWorldCreate()"></button>
-    </div>
-
-    <!-- 左下：背景预览 -->
-    <div class="mccn-bgpreview" id="mccn-bgpreview" onclick="openGraphicsMenu()"></div>
-    <button class="mccn-pill" onclick="openGraphicsMenu()">更换背景</button>
-
-    <!-- 底部条 -->
-    <div class="mccn-bottom">
-      <div class="mccn-music" id="mccn-music-btn" onclick="mccnMusicTogglePanel()">
-        <img src="assets/ui/mccn_music_icon.png" alt="">
-        <i class="dot"></i>
-      </div>
-      <div class="mccn-chan" onclick="showToast('综合频道（演示）')">综合</div>
-      <div class="mccn-chatbox" onclick="showToast('聊天（演示）')"><span>说点什么…</span></div>
-      <div class="mccn-emoji" onclick="if(typeof toggleEmoteWheel==='function')toggleEmoteWheel();">
-        <svg viewBox="0 0 16 16" width="34" height="34" shape-rendering="crispEdges">
-          <rect x="2" y="3" width="12" height="10" fill="#e8e8e8"/><rect x="4" y="6" width="2" height="2" fill="#333"/>
-          <rect x="10" y="6" width="2" height="2" fill="#333"/><rect x="5" y="9" width="6" height="2" fill="#333"/>
-        </svg>
-      </div>
-
-      <div class="mccn-bottomitem" style="left:1120px" onclick="openSkinPicker()">
-        <div class="bico">
-          <svg viewBox="0 0 16 16" width="54" height="54" shape-rendering="crispEdges">
-            <rect x="2" y="6" width="12" height="8" fill="#c98a3c"/><rect x="2" y="6" width="12" height="2" fill="#e8b565"/>
-            <rect x="7" y="8" width="2" height="3" fill="#ffd85e"/><rect x="6" y="4" width="4" height="2" fill="#e8b565"/>
-          </svg>
-        </div>
-        <div class="blabel">背包</div>
-      </div>
-      <div class="mccn-bottomitem" id="friends-entry" style="left:1276px" onclick="openFriends()">
-        <div class="bico">
-          <svg viewBox="0 0 16 16" width="54" height="54" shape-rendering="crispEdges">
-            <rect x="2" y="4" width="5" height="5" fill="#e8c8a0"/><rect x="1" y="10" width="7" height="4" fill="#7ab8ff"/>
-            <rect x="9" y="4" width="5" height="5" fill="#e8c8a0"/><rect x="8" y="10" width="7" height="4" fill="#5a9ae0"/>
-          </svg>
-        </div>
-        <div class="blabel">好友</div>
-      </div>
-      <div class="mccn-bottomitem" style="left:1432px" onclick="showToast('新鲜事（演示）')">
-        <div class="bico">
-          <svg viewBox="0 0 16 16" width="54" height="54" shape-rendering="crispEdges">
-            <rect x="2" y="2" width="12" height="12" fill="#f2f2f2"/><rect x="4" y="5" width="8" height="1.6" fill="#8a8a8a"/>
-            <rect x="4" y="8" width="6" height="1.6" fill="#8a8a8a"/><rect x="4" y="11" width="7" height="1.6" fill="#8a8a8a"/>
-            <rect x="11" y="1" width="4" height="4" fill="#ff5a4a"/>
-          </svg>
-        </div>
-        <div class="blabel">新鲜事</div>
-      </div>
-      <div class="mccn-bottomitem" style="left:1590px" onclick="openGraphicsMenu()">
-        <div class="bico">
-          <svg viewBox="0 0 16 16" width="54" height="54" shape-rendering="crispEdges">
-            <rect x="2" y="2" width="4" height="4" fill="#e8e8e8"/><rect x="9" y="2" width="4" height="4" fill="#e8e8e8"/>
-            <rect x="2" y="9" width="4" height="4" fill="#e8e8e8"/><rect x="9" y="9" width="4" height="4" fill="#e8e8e8"/>
-          </svg>
-        </div>
-        <div class="blabel">更多</div>
-        <i class="reddot">3</i>
-      </div>
-    </div>
-
-    <div id="mccn-music-panel">
-      <div class="mp-head"><span>音乐播放器</span><i onclick="mccnMusicTogglePanel(false)">×</i></div>
-      <div class="mp-now" id="mp-now">未播放</div>
-      <div class="mp-bar"><i id="mp-progress"></i></div>
-      <div class="mp-ctrl">
-        <button class="mp-btn" onclick="mccnMusicPrev()">◀◀</button>
-        <button class="mp-btn mp-play" id="mp-play" onclick="mccnMusicToggle()">▶</button>
-        <button class="mp-btn" onclick="mccnMusicNext()">▶▶</button>
-        <span class="mp-time" id="mp-time">0:00 / 0:00</span>
-      </div>
-      <div class="mp-list" id="mp-list"></div>
-    </div>
-
-    <div class="mccn-wifi">
-      <svg viewBox="0 0 16 16" width="46" height="46" shape-rendering="crispEdges">
-        <rect x="1" y="3" width="14" height="2" fill="#8adf6a"/><rect x="3" y="6" width="10" height="2" fill="#8adf6a"/>
-        <rect x="5" y="9" width="6" height="2" fill="#8adf6a"/><rect x="7" y="12" width="2" height="2" fill="#8adf6a"/>
-      </svg>
-    </div>
-    <div class="mccn-version">WEN MC 1.18.2 · build <span id="mccn-ver-num">669</span></div>
-
-    <!-- 兼容旧逻辑的隐藏占位 -->
-    <div id="splash-text" style="display:none">Splash!</div>
-    <img id="main-logo" src="assets/logo-java.png" alt="" style="display:none">
-    <button id="btn-multiplayer" style="display:none" onclick="showServerList()">多人游戏</button>
+  <div class="logo-container">
+    <img id="main-logo" src="assets/logo-java.png" alt="Minecraft">
   </div>
+  <div class="splash-text" id="splash-text"></div>
+  <div class="button-container" id="main-buttons">
+    <button class="mc-button" onclick="openWorldCreate()">单人游戏</button>
+    <button class="mc-button" id="btn-multiplayer" onclick="showServerList()">多人游戏</button>
+    <button class="mc-button" id="btn-market" onclick="openMarket()">商城</button>
+    <button class="mc-button m-only small-btn" onclick="showToast('语言设置（演示）')">语言</button>
+    <button class="mc-button m-only small-btn" id="btn-settings-m" onclick="openGraphicsMenu()">选项</button>
+  </div>
+  <div class="bottom-row" id="bottom-row">
+    <div id="menu-preview" class="m-only"><canvas id="preview-canvas"></canvas></div>
+    <div class="icon-btn hide-on-mobile" title="语言设置" onclick="showToast('语言设置（演示）')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><line x1="2" y1="12" x2="22" y2="12"/>
+      </svg>
+    </div>
+    <button class="mc-button hide-on-mobile" id="btn-settings" onclick="openGraphicsMenu()">选项...</button>
+    <button class="mc-button" onclick="confirmExit()">退出游戏</button>
+    <div class="icon-btn" id="btn-skin" title="更衣室" onclick="openSkinPicker()">
+      <svg viewBox="0 0 24 24" fill="#5a9e3a">
+        <rect x="6" y="4" width="12" height="10" fill="#c68860"/>
+        <rect x="6" y="4" width="12" height="3" fill="#3f3f3f"/>
+        <rect x="8" y="8" width="3" height="2" fill="#4a90d9"/>
+        <rect x="13" y="8" width="3" height="2" fill="#4a90d9"/>
+        <rect x="6" y="14" width="12" height="6" fill="#00aaaa"/>
+      </svg>
+    </div>
+  </div>
+  <button class="account-entry friends-entry" id="friends-entry" onclick="openFriends()"><img src="assets/ui/friends.png" alt=""><span>好友</span></button>
+  <button class="account-entry" id="account-entry" onclick="openAccount()"><span id="acc-entry-label">登录</span></button>
+  <div class="version-text">Minecraft 1.18.2</div>
+  <div class="copyright-text">Copyright Mojang AB. Do not distribute!</div>
 </div>
 
 <div class="modal-overlay" id="modal-overlay">
@@ -2281,8 +1807,6 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
   </div>
 </div>
 
-<div id="fps-meter">0 FPS</div>
-
 <!-- DEMO 试用倒计时（未登录玩家，右上角） -->
 <div id="demo-timer">
   <span class="demo-label">DEMO</span>
@@ -2303,7 +1827,8 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120673;
+// build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
+const APP_BUILD = 2026120674;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2903,7 +2428,7 @@ function accRefreshEntry() {
   const btn = document.getElementById('account-entry');
   if (!btn) return;
   const a = accCurrent();
-  btn.querySelectorAll('canvas').forEach(c => { if (c.id !== 'mccn-head') c.remove(); });
+  btn.querySelectorAll('canvas').forEach(c => c.remove());
   const label = document.getElementById('acc-entry-label');
   btn.classList.toggle('on', !!a);
   if (a) {
@@ -2915,7 +2440,6 @@ function accRefreshEntry() {
     label.textContent = '登录';
   }
   accApplyLocks();
-  try { if (typeof mccnSyncCard === 'function') mccnSyncCard(); } catch (e) {}
 }
 // —— 图形验证码 ——
 function accDrawCaptcha() {
@@ -3647,13 +3171,10 @@ function isFullCube(type) {
 // ===== 方块贴图加载与材质缓存 =====
 const textureLoader = new THREE.TextureLoader();
 const textureCache = {};
-let MAX_ANISO = 4;   // 渲染器创建后更新为设备支持的最大各向异性
 function configTex(tex) {
   tex.magFilter = THREE.NearestFilter;   // 像素风，不模糊
-  // 缩小采样走 mipmap：斜视时不会出现一圈圈摩尔纹（近处 magFilter 仍是 NEAREST，保持像素感）
-  tex.minFilter = THREE.NearestMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.anisotropy = MAX_ANISO;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.flipY = true;                      // 保持贴图默认朝向，避免上下颠倒
   return tex;
@@ -3789,9 +3310,8 @@ function ensureAtlasTexture() {
   if (atlasTex) return atlasTex;
   atlasTex = new THREE.TextureLoader().load('assets/block_atlas.png');
   atlasTex.magFilter = THREE.NearestFilter;
-  atlasTex.minFilter = THREE.NearestMipmapLinearFilter;
-  atlasTex.generateMipmaps = true;
-  atlasTex.anisotropy = MAX_ANISO;
+  atlasTex.minFilter = THREE.NearestFilter;
+  atlasTex.generateMipmaps = false;
   return atlasTex;
 }
 // 模组替换过贴图时，图集就不再适用，退回逐方块材质（保证模组纹理生效）
@@ -5406,14 +4926,12 @@ function saveGfxSettings() { try { localStorage.setItem(GFX_KEY, JSON.stringify(
 // ===================== 光影包移植：Solas Shader V3.6 / Spooklementary v2.0.4 =====================
 // 两个包都是 Java 版 1.20.1 的 Iris/OptiFine 光影包，这里把它们的
 // 色调映射、光照配色、天空模型、水色、雾、泛光、光柱参数逐项搬进 WebGL 管线。
-// 后处理管线总开关：false = 原生直出渲染（当前），true = HDR+泛光+色调映射
-const WEN_USE_POST = true;
 const WEN_PROFILES = {
   solas: {
     label: 'Solas Shader V3.6',
     exposure: 3.6,          // TONEMAP_BRIGHTNESS
     white: 12.0,            // TONEMAP_WHITE_THRESHOLD
-    bloom: 0.5,             // BLOOM_STRENGTH_OVERWORLD
+    bloom: 1.0,             // BLOOM_STRENGTH_OVERWORLD
     vl: 1.25,               // VL_STRENGTH
     shadowSize: 2048,       // shadowMapResolution
     shadowRadius: 1.6,
@@ -5440,12 +4958,6 @@ const WEN_PROFILES = {
   }
 };
 let wenProfile = null;
-// 后处理管线定稿标定（对齐 build 666/667 的观感：亮部不过曝、阴影保留、色彩不灰）
-// 数值来源：按 build 666 的基准截图（正午/日落）逐轮比对亮度、对比度、饱和度
-const WEN_POST_TUNE = {
-  solas: { lightGain: 0.42, ambGain: 0.32, sunInt: 1.00, ambInt: 1.00, exposure: 2.20, sat: 1.18 },
-  spook: { lightGain: 3.00, ambGain: 0.30, sunInt: 1.00, ambInt: 1.00, exposure: 0.70, sat: 1.20 }
-};
 const wenFx = { ready: false, w: 0, h: 0, sceneRT: null, bloomA: null, bloomB: null,
   brightMat: null, blurMat: null, compMat: null, quadScene: null, quadCam: null, quadMesh: null,
   sky: null, skyMat: null };
@@ -5591,14 +5103,6 @@ void main(){
     daySky = mix(daySky, scatteringColor * 0.85, scattering * 1.15);
     float density = clamp(1.0 - max(d.y, 0.0) * (0.65 + uNightF * 1.5), 0.0, 1.0) + uNightF * 0.2;
     col = daySky * density;
-    // 日出/日落：天顶压向紫，地平线朝太阳一侧加暖光晕（低太阳高度角时才出现）
-    float duskF = clamp(1.0 - uDayF * 2.2, 0.0, 1.0) * (1.0 - uNightF);
-    if (duskF > 0.001) {
-      float up = smoothstep(0.12, 0.95, d.y);
-      col = mix(col, vec3(0.26, 0.17, 0.30), up * duskF * 0.62);
-      float hz = pow(clamp(1.0 - d.y, 0.0, 1.0), 4.0);
-      col += vec3(0.62, 0.26, 0.06) * hz * duskF * (0.35 + 0.65 * VoS);
-    }
     col = mix(col, uLightNight * 0.5, uNightF);
     if (uNightF > 0.03) {
       vec3 p = d * 180.0;
@@ -5684,40 +5188,8 @@ function wenInitPost() {
   wenFx.quadMesh.frustumCulled = false;
   wenFx.quadScene.add(wenFx.quadMesh);
   wenFx.ready = true;
-  // 天空球（日月在着色器里绘制，会被地形正常遮挡）
-  if (!wenFx.sky && typeof scene !== 'undefined' && scene) { try { wenBuildSky(); } catch (e) { console.warn('天空球创建失败', e); } }
 }
 
-let wenQuality = 2;        // 2=高 1=中 0=低
-let wenBlurIters = 2;      // 高斯迭代次数
-let wenBloomOn = true;
-const WEN_QUALITY_STEPS = [
-  { pr: 0.70, shadow: 1024, blur: 1, bloom: false },
-  { pr: 0.90, shadow: 1024, blur: 1, bloom: true  },
-  { pr: 1.15, shadow: 1536, blur: 2, bloom: true  },
-  { pr: 1.50, shadow: 2048, blur: 2, bloom: true  }
-];
-function wenApplyQuality() {
-  const step = WEN_QUALITY_STEPS[wenQuality];
-  if (!step || !renderer) return;
-  wenBlurIters = step.blur;
-  wenBloomOn = step.bloom;
-  const canvas = renderer.domElement;
-  const base = Math.max(0.6, step.pr);
-  renderer.setPixelRatio(base);
-  const w = Math.max(2, canvas.clientWidth || innerWidth);
-  const h = Math.max(2, canvas.clientHeight || innerHeight);
-  renderer.setSize(w, h, false);
-  if (wenFx.ready) wenResizePost(Math.floor(w * base), Math.floor(h * base));
-  if (sunLight && sunLight.shadow) {
-    const sz = step.shadow;
-    if (sunLight.shadow.mapSize.x !== sz) {
-      sunLight.shadow.mapSize.set(sz, sz);
-      if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
-    }
-    sunLight.shadow.radius = wenProfile === 'solas' ? 1.6 : 3.0;
-  }
-}
 function wenResizePost(w, h) {
   wenFx.w = w; wenFx.h = h;
   wenFx.sceneRT.setSize(w, h);
@@ -5753,15 +5225,13 @@ function wenRender() {
     wenQuadPass(wenFx.rawMat, null);
     return;
   }
-  // 2) 亮部提取（低画质档直接跳过泛光）
-  if (wenBloomOn) {
-    wenFx.brightMat.uniforms.tScene.value = wenFx.sceneRT.texture;
-    wenFx.brightMat.uniforms.uThreshold.value = wenProfile === 'solas' ? 1.8 : 2.2;
-    wenQuadPass(wenFx.brightMat, wenFx.bloomA);
-  }
-  // 3) 高斯（横/竖）
+  // 2) 亮部提取
+  wenFx.brightMat.uniforms.tScene.value = wenFx.sceneRT.texture;
+  wenFx.brightMat.uniforms.uThreshold.value = wenProfile === 'solas' ? 1.0 : 1.6;
+  wenQuadPass(wenFx.brightMat, wenFx.bloomA);
+  // 3) 两次高斯（横/竖）
   const bw = wenFx.bloomA.width, bh = wenFx.bloomA.height;
-  for (let i = 0; wenBloomOn && i < wenBlurIters; i++) {
+  for (let i = 0; i < 2; i++) {
     wenFx.blurMat.uniforms.tSrc.value = wenFx.bloomA.texture;
     wenFx.blurMat.uniforms.uDir.value.set(1.0 / bw, 0);
     wenQuadPass(wenFx.blurMat, wenFx.bloomB);
@@ -5773,14 +5243,13 @@ function wenRender() {
   const u = wenFx.compMat.uniforms;
   u.tScene.value = wenFx.sceneRT.texture;
   u.tBloom.value = wenFx.bloomA.texture;
-  u.uBloom.value = wenBloomOn ? P.bloom : 0;
+  u.uBloom.value = P.bloom;
   u.uVignette.value = P.vignette;
   u.uGrain.value = P.grain;
   u.uSharpen.value = P.sharpen;
-  const _T = WEN_POST_TUNE[wenProfile] || {};
-  u.uExposure.value = (window.WEN_OV && typeof window.WEN_OV.exposure === 'number') ? window.WEN_OV.exposure : (typeof _T.exposure === 'number' ? _T.exposure : P.exposure);
+  u.uExposure.value = P.exposure;
   u.uWhite.value = P.white || 12;
-  u.uSat.value = (window.WEN_OV && typeof window.WEN_OV.sat === 'number') ? window.WEN_OV.sat : (typeof _T.sat === 'number' ? _T.sat : P.sat);
+  u.uSat.value = P.sat;
   u.uTime.value = performance.now() / 1000;
   u.uMode.value = wenProfile === 'solas' ? 0 : 1;
   wenQuadPass(wenFx.compMat, null);
@@ -5824,32 +5293,12 @@ function wenUpdateLights() {
     ambient = wenLerp3(nightA, noonA, dayF);
     ambient = wenLerp3(ambient, [0.10, 0.075, 0.075], twilightF * 0.7);
   }
-  // 光影模式下画面交给 HDR + 色调映射，光源直接用包内 HDR 配色；直出渲染时才换算到 0~1
-  let lightGain, ambGain, sunInt, ambInt;
-  if (WEN_USE_POST) {
-    const T = WEN_POST_TUNE[wenProfile] || WEN_POST_TUNE.solas;
-    lightGain = T.lightGain;
-    ambGain = T.ambGain;
-    sunInt = T.sunInt;
-    ambInt = T.ambInt;
-    // 调参钩子：window.WEN_OV = {lightGain, ambGain, sunInt, ambInt, exposure, sat}
-    const OV = window.WEN_OV;
-    if (OV) {
-      if (typeof OV.lightGain === 'number') lightGain = OV.lightGain;
-      if (typeof OV.ambGain === 'number') ambGain = OV.ambGain;
-      if (typeof OV.sunInt === 'number') sunInt = OV.sunInt;
-      if (typeof OV.ambInt === 'number') ambInt = OV.ambInt;
-    }
-  } else {
-    lightGain = wenProfile === 'solas' ? 1.35 : 3.00;
-    ambGain = wenProfile === 'solas' ? 1.00 : 1.15;
-    sunInt = 0.42;
-    ambInt = 0.80;
-  }
-  sunLight.color.setRGB(light[0] * lightGain, light[1] * lightGain, light[2] * lightGain);
-  sunLight.intensity = sunInt;
-  ambientLight.color.setRGB(ambient[0] * ambGain, ambient[1] * ambGain, ambient[2] * ambGain);
-  ambientLight.intensity = ambInt;
+  // 前向渲染里 albedo 直接乘光色，需要把包内 HDR 光强换算到「曝光前」的量级
+  const gain = wenProfile === 'solas' ? 0.17 : 0.42;
+  sunLight.color.setRGB(light[0] * gain, light[1] * gain, light[2] * gain);
+  sunLight.intensity = 1.0;
+  ambientLight.color.setRGB(ambient[0] * gain, ambient[1] * gain, ambient[2] * gain);
+  ambientLight.intensity = 1.0;
   if (hemiLight) hemiLight.intensity = 0;
   // 太阳方位（Solas 的 SUN_ANGLE_OVERWORLD = -40°）
   const elev = dy, az = dx;
@@ -5904,26 +5353,26 @@ function wenApplyProfile() {
     return;
   }
   renderer.toneMapping = THREE.NoToneMapping;
-  renderer.outputEncoding = THREE.sRGBEncoding;   // 与直出渲染一致，避免整体偏色
+  renderer.outputEncoding = THREE.LinearEncoding;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   if (sunLight) {
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(P.shadowSize, P.shadowSize);
     sunLight.shadow.radius = P.shadowRadius;
-    sunLight.shadow.bias = -0.0025;
-    sunLight.shadow.normalBias = 0.30;   // 抬高法线偏移，消除大平面上成圈的阴影自遮挡波纹
+    sunLight.shadow.bias = -0.0008;
+    sunLight.shadow.normalBias = 0.05;
   }
   if (scene && scene.fog) {
     scene.fog.near = P.fogNear;
     scene.fog.far = P.fogFar;
   }
-  if (wenFx.sky) wenFx.sky.visible = WEN_USE_POST;   // 后处理模式：天空球负责天空与日月
-  if (changed) {
-    rebuildBlockMaterials();
-    if (gameState === 'playing') markAllChunksDirty();
-    try { rebuildAllAvatars(); } catch (e) {}
-  }
+  if (scene) scene.background = null;
+  if (typeof cloudGroup !== 'undefined' && cloudGroup) cloudGroup.visible = !wenProfile;
+  if (!wenFx.sky) wenBuildSky();
+  wenFx.sky.visible = true;
+  wenFx.skyMat.uniforms.uMode.value = wenProfile === 'solas' ? 0 : 1;
+  if (changed) { rebuildBlockMaterials(); if (gameState === 'playing') markAllChunksDirty(); }
 }
 
 function wenBuildSky() {
@@ -5952,13 +5401,13 @@ function applyGraphicsSettings() {
   const canvas = document.getElementById('game-canvas');
   if (canvas) canvas.classList.toggle('fx-vibrant', gfxDV);
   const vig = document.getElementById('fx-vignette');
-  if (vig) vig.classList.toggle('on', gfxDV && gameState === 'playing');
-  if (sunGlowSprite) sunGlowSprite.visible = gfxDV;
+  if (vig) vig.classList.toggle('on', !wenProfile && gfxDV && gameState === 'playing');
+  if (sunGlowSprite) sunGlowSprite.visible = !wenActiveProfile() && gfxDV;
   if (skyGlowMesh) skyGlowMesh.visible = gfxDV;
-  if (godRayGroup) godRayGroup.visible = gfxDV || gfxRT;
+  if (godRayGroup) godRayGroup.visible = !wenActiveProfile() && (gfxDV || gfxRT);
   if (!renderer) return;
   // 两个光影包都用后处理管线，超采样交给合成阶段，不额外拉高像素比（手机端尤其吃不住）
-  renderer.setPixelRatio(1);   // 直出渲染：像素比固定 1，和改造前一致
+  renderer.setPixelRatio(gfxRT ? 1.25 : (gfxDV ? 1.15 : 1));
   const _vw = Math.max(2, canvas ? (canvas.clientWidth || innerWidth) : innerWidth);
   const _vh = Math.max(2, canvas ? (canvas.clientHeight || innerHeight) : innerHeight);
   renderer.setSize(_vw, _vh, false);
@@ -6182,12 +5631,9 @@ function initGame() {
   
   camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 500);
   
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
   renderer.setSize(innerWidth, innerHeight);
   renderer.setPixelRatio(1); // 性能优化：不使用高DPI渲染
-  try { MAX_ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1); } catch (e) { MAX_ANISO = 1; }
-  // 关闭软件摆烂：保持 rAF 无节流（真正上限由屏幕刷新率决定）
-  if (renderer.info && renderer.info.autoReset !== undefined) renderer.info.autoReset = true;
   
   ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
   scene.add(ambientLight);
@@ -6198,11 +5644,10 @@ function initGame() {
   sunLight.position.set(50, 100, 30);
   sunLight.castShadow = false;
   sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.bias = -0.0025;
-  sunLight.shadow.normalBias = 0.30;
+  sunLight.shadow.bias = -0.0008;
+  sunLight.shadow.normalBias = 0.05;
   const sc = sunLight.shadow.camera;
-  // 收紧阴影覆盖范围：同样贴图尺寸下每像素覆盖更小，边缘更利落、也不容易自遮挡出条纹
-  sc.left = -64; sc.right = 64; sc.top = 64; sc.bottom = -64; sc.near = 1; sc.far = 300;
+  sc.left = -90; sc.right = 90; sc.top = 90; sc.bottom = -90; sc.near = 1; sc.far = 340;
   sc.updateProjectionMatrix();
   scene.add(sunLight);
   scene.add(sunLight.target);
@@ -6624,14 +6069,9 @@ function buildAvatarModel(name, skinId, capeId) {
   const skinTex = sk.tex || new THREE.CanvasTexture(paintSkinCanvas(sk));
   skinTex.magFilter = THREE.NearestFilter;
   skinTex.minFilter = THREE.NearestFilter;
-  // 光影模式下玩家必须跟场景一起被光照到（否则比环境亮/暗不一致，也不吃阴影）
-  const _avatarLit = (typeof gfxLit === 'function') && gfxLit();
-  const matSkin = _avatarLit
-    ? new THREE.MeshLambertMaterial({ map: skinTex })
-    : new THREE.MeshBasicMaterial({ map: skinTex });
+  const matSkin = new THREE.MeshBasicMaterial({ map: skinTex });
   // 第二层：带 alpha 的叠加壳，透气位置直接透出底子
-  const _ovOpts = { map: skinTex, transparent: true, alphaTest: 0.08, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
-  const matOverlay = _avatarLit ? new THREE.MeshLambertMaterial(_ovOpts) : new THREE.MeshBasicMaterial(_ovOpts);
+  const matOverlay = new THREE.MeshBasicMaterial({ map: skinTex, transparent: true, alphaTest: 0.08, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const mkPart = (geo, reg) => { applyBoxUVs(geo, reg); return new THREE.Mesh(geo, matSkin); };
   const mkOv = (geo, reg) => { applyBoxUVs(geo, reg); return new THREE.Mesh(geo, matOverlay); };
   const slim = !!sk.slim;
@@ -6692,13 +6132,7 @@ function buildAvatarModel(name, skinId, capeId) {
   // 披风（有就挂，没有留空）
   if (capeId) setCapeOnModel(group, capeId);
 
-  // 光影模式：所有部件参与阴影投射，且跟随光照（与方块亮度一致）
-  if (_avatarLit) {
-    group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    if (typeof setCapeCastShadow === 'function') { try { setCapeCastShadow(group); } catch (e) {} }
-  }
   // 记录肢体引用，供走路摆动动画使用
-  group.userData.avatarKey = { name: name, skin: skinId, cape: capeId };
   group.userData.limbs = { leftArm, rightArm, leftLeg, rightLeg };
   group.userData.walkPhase = 0;
   group.userData.walkAmp = 0;
@@ -6732,105 +6166,6 @@ function createPlayerModel() {
   nameLabel = playerModel.children[playerModel.children.length - 1];
   scene.add(playerModel);
   if (hitboxDebug) attachHitbox(playerModel, 0.6, 1.8, 0.6);
-}
-
-// 光影开关切换后重建场景中所有角色（本地 + 远程 + AI），换材质并重新挂阴影
-function rebuildAllAvatars() {
-  if (!scene) return;
-  const list = [];
-  scene.children.forEach(o => { if (o && o.userData && o.userData.avatarKey) list.push(o); });
-  list.forEach(old => {
-    const k = old.userData.avatarKey;
-    const fresh = buildAvatarModel(k.name, k.skin, k.cape || '');
-    fresh.position.copy(old.position);
-    fresh.rotation.copy(old.rotation);
-    fresh.scale.copy(old.scale);
-    scene.remove(old);
-    scene.add(fresh);
-    if (playerModel === old) { playerModel = fresh; nameLabel = fresh.children[fresh.children.length - 1]; }
-  });
-}
-
-
-// ===== 主菜单音乐播放器 =====
-const MCCN_TRACKS = [
-  { n: 'Creatures in Heaven', a: 'Glass Animals', s: 'assets/sound/music/track01.mp3' },
-  { n: 'Sunshine Girl', a: 'moumoon', s: 'assets/sound/music/track02.mp3' },
-  { n: 'Rose', a: 'The Swingrowers', s: 'assets/sound/music/track03.mp3' },
-  { n: '曲目 01', a: '本地音乐', s: 'assets/sound/music/track04.mp3' },
-  { n: '曲目 02', a: '本地音乐', s: 'assets/sound/music/track05.mp3' },
-  { n: '曲目 03', a: '本地音乐', s: 'assets/sound/music/track06.mp3' },
-  { n: '曲目 04', a: '本地音乐', s: 'assets/sound/music/track07.mp3' },
-  { n: '曲目 05', a: '本地音乐', s: 'assets/sound/music/track08.mp3' }
-];
-let mccnTrack = 0;
-let mccnAudioEl = null;
-function mccnFmt(sec) {
-  if (!isFinite(sec) || sec < 0) sec = 0;
-  const m = Math.floor(sec / 60), s2 = Math.floor(sec % 60);
-  return m + ':' + (s2 < 10 ? '0' : '') + s2;
-}
-function mccnAudio() {
-  if (mccnAudioEl) return mccnAudioEl;
-  const a = new Audio();
-  a.preload = 'metadata';
-  a.volume = 0.65;
-  a.addEventListener('ended', () => mccnMusicNext());
-  a.addEventListener('timeupdate', () => {
-    const pr = document.querySelector('#mp-progress'), tm = document.querySelector('#mp-time');
-    if (pr) pr.style.width = (a.duration ? (a.currentTime / a.duration * 100) : 0) + '%';
-    if (tm) tm.textContent = mccnFmt(a.currentTime) + ' / ' + mccnFmt(a.duration);
-  });
-  a.addEventListener('play', () => {
-    const b = document.getElementById('mp-play');
-    if (b) b.textContent = '❚❚';
-    const m = document.getElementById('mccn-music-btn');
-    if (m) m.classList.add('on');
-    mccnMusicRender();
-  });
-  a.addEventListener('pause', () => {
-    const b = document.getElementById('mp-play');
-    if (b) b.textContent = '▶';
-    const m = document.getElementById('mccn-music-btn');
-    if (m) m.classList.remove('on');
-  });
-  mccnAudioEl = a;
-  return a;
-}
-function mccnMusicRender() {
-  const list = document.getElementById('mp-list');
-  if (!list) return;
-  list.innerHTML = MCCN_TRACKS.map((t, i) =>
-    '<div class="mp-row' + (i === mccnTrack ? ' playing' : '') + '" onclick="mccnMusicPlay(' + i + ')">' +
-    '<span class="no">' + (i + 1) + '</span><span class="nm">' + t.n + ' <em style="opacity:.6;font-style:normal">· ' + t.a + '</em></span>' +
-    '</div>').join('');
-  const now = document.getElementById('mp-now');
-  if (now) now.textContent = (mccnAudioEl && !mccnAudioEl.paused ? '正在播放：' : '当前：') + MCCN_TRACKS[mccnTrack].n;
-}
-function mccnMusicPlay(i) {
-  mccnTrack = (i + MCCN_TRACKS.length) % MCCN_TRACKS.length;
-  const a = mccnAudio();
-  a.src = MCCN_TRACKS[mccnTrack].s;
-  a.play().catch(() => showToast('音乐加载失败，请检查资源'));
-  mccnMusicRender();
-}
-function mccnMusicToggle() {
-  const a = mccnAudio();
-  if (!a.src) { mccnMusicPlay(mccnTrack); return; }
-  if (a.paused) a.play().catch(() => {}); else a.pause();
-}
-function mccnMusicNext() { mccnMusicPlay(mccnTrack + 1); }
-function mccnMusicPrev() {
-  const a = mccnAudio();
-  if (a.currentTime > 3 && a.src) { a.currentTime = 0; return; }
-  mccnMusicPlay(mccnTrack - 1);
-}
-function mccnMusicTogglePanel(force) {
-  const p = document.getElementById('mccn-music-panel');
-  if (!p) return;
-  const open = typeof force === 'boolean' ? force : !p.classList.contains('open');
-  p.classList.toggle('open', open);
-  if (open) mccnMusicRender();
 }
 
 // ===== 主菜单 3D 角色预览（仅手机端窄屏） =====
@@ -6893,178 +6228,6 @@ function startPreviewLoop() {
 function refreshMenuPreview() {
   if (previewInited && previewScene) buildPreviewModel();
 }
-
-// ================= 网易版（Mccn 3.10.5）手游主菜单 =================
-const MCCN_DESIGN = { w: 1920, h: 1200 };
-let mccnAvatarOn = false;
-let mccnRenderer = null, mccnScene = null, mccnCamera = null, mccnModel = null, mccnFox = null, mccnRAF = 0;
-
-function mccnStageScale() {
-  const stage = document.getElementById('mccn-stage');
-  if (!stage) return;
-  const s = Math.min(window.innerWidth / MCCN_DESIGN.w, window.innerHeight / MCCN_DESIGN.h);
-  stage.style.setProperty('--mccn-s', s.toFixed(4));
-  // 屏幕比设计稿更宽时，左右两列按多出来的宽度整体外推，始终贴着屏幕边缘
-  const mx = Math.max(0, (window.innerWidth - MCCN_DESIGN.w * s) / (2 * s));
-  stage.style.setProperty('--mccn-mx', mx.toFixed(1) + 'px');
-}
-
-// 8×8 像素头像：直接用皮肤配色画，和 3D 模型同一套配色
-const MCCN_FACE = {
-  steve: ['HHHHHHHH', 'HHHHHHHH', 'HSSSSSSH', 'SWWPPWWS', 'SSSSSSSS', 'SSBBBBSS', 'SSBBBBSS', 'SSSSSSSS'],
-  alex:  ['HHHHHHHH', 'HHHHHHHH', 'HSSSSSSH', 'SWWPPWWS', 'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS'],
-  azhi:  ['HHHHHHHH', 'HHHHHHHH', 'HSSSSSSH', 'SWWPPWWS', 'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS', 'SSSSSSSS']
-};
-function mccnDrawHead() {
-  const cv = document.getElementById('mccn-head');
-  if (!cv) return;
-  const S = 96;
-  cv.width = S; cv.height = S;
-  const ctx = cv.getContext('2d');
-  if (!ctx) return;
-  const skinId = (typeof currentSkin !== 'undefined' && SKINS && SKINS[currentSkin]) ? currentSkin : 'steve';
-  const sk = SKINS[skinId];
-  const rows = MCCN_FACE[skinId] || MCCN_FACE.steve;
-  const pal = {
-    H: sk.hair,
-    S: sk.skin,
-    W: '#ffffff',
-    P: '#3b2f8a',
-    B: skinId === 'steve' ? '#6b3f1e' : sk.skin
-  };
-  const cell = S / 8;
-  ctx.fillStyle = '#1b1b1f';
-  ctx.fillRect(0, 0, S, S);
-  for (let y = 0; y < 8; y++) {
-    for (let x = 0; x < 8; x++) {
-      ctx.fillStyle = pal[rows[y][x]] || sk.skin;
-      ctx.fillRect(x * cell, y * cell, cell, cell);
-    }
-  }
-  // 侧面压暗一点，做出立体感
-  const g = ctx.createLinearGradient(0, 0, S, 0);
-  g.addColorStop(0, 'rgba(0,0,0,0.18)');
-  g.addColorStop(0.25, 'rgba(0,0,0,0)');
-  g.addColorStop(0.75, 'rgba(0,0,0,0)');
-  g.addColorStop(1, 'rgba(0,0,0,0.22)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, S, S);
-}
-
-function mccnSyncBgPreview() {
-  const el = document.getElementById('mccn-bgpreview');
-  if (!el) return;
-  try { el.style.backgroundImage = 'url("' + menuBgById(menuBgCurrent()).img + '")'; } catch (e) {}
-}
-
-function mccnSyncCard() {
-  mccnDrawHead();
-  const a = (typeof accCurrent === 'function') ? accCurrent() : null;
-  const lv = document.getElementById('mccn-lv');
-  if (lv) lv.textContent = '12';
-  const em = document.getElementById('mccn-emerald');
-  if (em) {
-    let v = 0;
-    try { v = (MARKET_WALLET && MARKET_WALLET.emerald) || 0; } catch (e) {}
-    em.textContent = String(v);
-  }
-}
-
-// —— 主菜单里的狐狸（装饰，和截图一致）——
-function buildMccnFox() {
-  // 朝向 -x（画面里朝左），侧面朝镜头，和官方主菜单一致
-  const g = new THREE.Group();
-  const mk = (w, h, d, color, x, y, z) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
-    m.position.set(x, y, z);
-    g.add(m);
-    return m;
-  };
-  const ORANGE = 0xe07f2c, ORANGE2 = 0xc96a20, WHITE = 0xf6f2ea, DARK = 0x2a2220, BLACK = 0x161210;
-  mk(0.66, 0.30, 0.30, ORANGE, 0.02, 0.42, 0);            // 身体
-  mk(0.44, 0.11, 0.26, WHITE, -0.08, 0.32, 0);            // 肚皮
-  mk(0.30, 0.28, 0.30, ORANGE, -0.42, 0.56, 0);           // 头
-  mk(0.12, 0.11, 0.20, WHITE, -0.60, 0.49, 0);            // 嘴
-  mk(0.05, 0.05, 0.06, BLACK, -0.665, 0.495, 0);          // 鼻
-  mk(0.02, 0.09, 0.07, BLACK, -0.50, 0.61, 0.155);        // 眼
-  mk(0.02, 0.09, 0.07, BLACK, -0.50, 0.61, -0.155);
-  mk(0.06, 0.14, 0.09, ORANGE2, -0.40, 0.76, 0.11);       // 耳
-  mk(0.06, 0.14, 0.09, ORANGE2, -0.40, 0.76, -0.11);
-  mk(0.09, 0.10, 0.09, DARK, -0.20, 0.16, 0.10);          // 腿
-  mk(0.09, 0.10, 0.09, DARK, -0.20, 0.16, -0.10);
-  mk(0.09, 0.10, 0.09, DARK, 0.24, 0.16, 0.10);
-  mk(0.09, 0.10, 0.09, DARK, 0.24, 0.16, -0.10);
-  mk(0.34, 0.14, 0.16, ORANGE, 0.46, 0.50, 0);            // 尾巴
-  mk(0.15, 0.15, 0.17, WHITE, 0.66, 0.53, 0);             // 尾巴尖
-  return g;
-}
-
-function mccnBuildModel() {
-  if (!mccnScene) return;
-  if (mccnModel) { mccnScene.remove(mccnModel); mccnModel = null; }
-  try {
-    mccnModel = buildAvatarModel(playerName || '玩家', currentSkin, (accCurrent() && accCurrent().cape) || '');
-    const label = mccnModel.children[mccnModel.children.length - 1];
-    if (label && label.isSprite) mccnModel.remove(label);
-    mccnModel.position.set(0, 0, 0);
-    mccnScene.add(mccnModel);
-  } catch (e) { console.warn('主菜单角色建模失败：', e); }
-}
-
-function mccnInitMenu() {
-  mccnStageScale();
-  mccnSyncCard();
-  mccnSyncBgPreview();
-  const num = document.getElementById('mccn-ver-num');
-  if (num && typeof APP_BUILD !== 'undefined') num.textContent = String(APP_BUILD).slice(-3);
-  if (mccnAvatarOn) { mccnBuildModel(); return; }
-  const cv = document.getElementById('mccn-avatar');
-  if (!cv) return;
-  try {
-    mccnRenderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
-    mccnRenderer.setPixelRatio(1);
-    mccnRenderer.setSize(1000, 760, false);
-    mccnScene = new THREE.Scene();
-    mccnCamera = new THREE.PerspectiveCamera(32, 1000 / 760, 0.1, 30);
-    mccnCamera.position.set(0, 1.36, 5.05);
-    mccnCamera.lookAt(0, 0.98, 0);
-    mccnScene.add(new THREE.AmbientLight(0xffffff, 0.88));
-    const dl = new THREE.DirectionalLight(0xffffff, 0.72);
-    dl.position.set(2.4, 5, 3.6);
-    mccnScene.add(dl);
-    const dl2 = new THREE.DirectionalLight(0xbfd8ff, 0.22);
-    dl2.position.set(-3, 2.5, -2);
-    mccnScene.add(dl2);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.30);
-    fill.position.set(0.5, -2, 2.5);
-    mccnScene.add(fill);
-    mccnFox = buildMccnFox();
-    mccnFox.position.set(-1.12, 0, 0.28);
-    mccnFox.rotation.y = 0.10;
-    mccnFox.scale.set(0.78, 0.78, 0.78);
-    mccnScene.add(mccnFox);
-    mccnAvatarOn = true;
-    mccnBuildModel();
-    cancelAnimationFrame(mccnRAF);
-    let last = 0;
-    const loop = (now) => {
-      mccnRAF = requestAnimationFrame(loop);
-      if (document.hidden) return;
-      now = now || performance.now();
-      if (now - last < 33) return;
-      last = now;
-      if (typeof gameState !== 'undefined' && gameState !== 'menu') return;
-      if (mccnFox) mccnFox.position.y = Math.sin(now / 900) * 0.012;
-      mccnRenderer.render(mccnScene, mccnCamera);
-    };
-    loop(performance.now());
-  } catch (e) {
-    console.warn('主菜单 3D 角色初始化失败：', e);
-  }
-}
-
-window.addEventListener('resize', mccnStageScale);
-window.addEventListener('orientationchange', () => setTimeout(mccnStageScale, 120));
 
 // ===== 判定箱：Java 版 F3+B 式实体/方块边界白色线框 =====
 function makeHitboxMesh(w, h, d, color) {
@@ -7162,7 +6325,6 @@ function applySkin(id) {
   currentSkin = id;
   if (gameState === 'playing') createPlayerModel();
   refreshMenuPreview();
-  try { if (typeof mccnDrawHead === 'function') mccnDrawHead(); if (typeof mccnBuildModel === 'function') mccnBuildModel(); } catch (e) {}
   showToast('已切换皮肤：' + SKINS[id].name);
 }
 
@@ -9397,12 +8559,11 @@ function updateCelestials() {
   moonSprite.position.set(camera.position.x - dx * R, camera.position.y - dy * R, camera.position.z);
   const sunAbove = dy > -0.05;
   const moonAbove = dy < 0.05;
-  const celestialSprites = !(WEN_USE_POST && wenProfile);
-  sunSprite.visible = celestialSprites && sunAbove && !isUnderground();
-  moonSprite.visible = celestialSprites && moonAbove && !isUnderground();
+  sunSprite.visible = sunAbove && !isUnderground() && !wenProfile;
+  moonSprite.visible = moonAbove && !isUnderground() && !wenProfile;
   if (sunGlowSprite) {
     sunGlowSprite.position.copy(sunSprite.position);
-    sunGlowSprite.visible = celestialSprites && gfxDV && sunSprite.visible;
+    sunGlowSprite.visible = !wenProfile && gfxDV && sunSprite.visible;
   }
   if (skyGlowMesh) {
     skyGlowMesh.position.set(camera.position.x, camera.position.y, camera.position.z);
@@ -9414,8 +8575,7 @@ function updateCelestials() {
     // 光柱改由后处理负责；旧的精灵光柱在光影包模式下会露出条纹，直接关掉
     godRayGroup.visible = !wenProfile && (gfxDV || gfxRT) && strength > 0.02 && !isUnderground();
     godRayGroup.children.forEach((sp, i) => {
-      // 直出渲染不做 HDR 压缩，光柱透明度必须压得更低，否则整屏发白
-      sp.material.opacity = (gfxRT ? 0.10 : 0.075) * strength * (1 - i * 0.22);
+      sp.material.opacity = (gfxRT ? 0.26 : 0.19) * strength * (1 - i * 0.22);
       sp.material.rotation = (timeOfDay / DAY_TICKS) * Math.PI * 2 * 0.15;
     });
   }
@@ -9433,8 +8593,7 @@ function updateCelestials() {
 function updateClouds() {
   if (!cloudGroup) return;
   // Solas 包内 clouds=off（shaders.properties），云层整层关掉
-  // 直出渲染恢复了原生天空，云层继续由原来的云网格绘制（post 管线已停用）
-  if (wenProfile && typeof WEN_USE_POST !== 'undefined' && WEN_USE_POST) { cloudGroup.visible = false; return; }
+  if (wenProfile) { cloudGroup.visible = false; return; }
   cloudGroup.visible = true;
   cloudGroup.visible = !isUnderground();
   if (player) {
@@ -9468,11 +8627,13 @@ function updateSky() {
       scene.fog.far = 18;
     }
   } else if (wenProfile) {
-    // 光影模式：天空由天空球着色器绘制（日月也在球上，会被地形遮挡），底色压黑避免漏边
+    // 光影包模式：天空交给包内的天空模型，雾色取地平线色
     const P = WEN_PROFILES[wenProfile];
-    if (wenFx.sky) wenFx.sky.visible = WEN_USE_POST;
-    if (!scene.background || !scene.background.isColor) scene.background = new THREE.Color();
-    scene.background.setRGB(0, 0, 0);
+    scene.background = null;
+    if (wenFx.sky) {
+      wenFx.sky.visible = !isUnderground();
+      wenFx.sky.position.set(camera.position.x, camera.position.y, camera.position.z);
+    }
     if (scene.fog) {
       const hz = wenProfile === 'solas'
         ? [col[0] / 255 * 0.85, col[1] / 255 * 0.9, col[2] / 255 * 1.0]
@@ -11892,24 +11053,6 @@ defCmd('drm', '/drm', '反盗版校验（测试用，强制唤起光盘校验）
   drmTries = 0; drmShowVerify();
 }, true);
 
-// ===== 帧率统计与自适应画质（光影开启时按实测帧率升降档） =====
-let _fpsFrames = 0, _fpsT0 = performance.now(), _fpsLow = 0, _fpsHigh = 0, _fpsVal = 0;
-function wenPerfTick() {
-  _fpsFrames++;
-  const now = performance.now();
-  if (now - _fpsT0 < 600) return;
-  _fpsVal = Math.round(_fpsFrames * 1000 / (now - _fpsT0));
-  _fpsFrames = 0; _fpsT0 = now;
-  const el = document.getElementById('fps-meter');
-  if (el) { el.classList.add('on'); el.textContent = _fpsVal + ' FPS'; }
-  return;   // 直出渲染下不再自动调分辨率，帧率只用于显示
-  if (_fpsVal < 48) { _fpsLow++; _fpsHigh = 0; }
-  else if (_fpsVal > 57) { _fpsHigh++; _fpsLow = 0; }
-  else { _fpsLow = _fpsHigh = 0; }
-  if (_fpsLow >= 2 && wenQuality > 0) { wenQuality--; _fpsLow = 0; try { wenApplyQuality(); } catch (e) {} }
-  else if (_fpsHigh >= 4 && wenQuality < WEN_QUALITY_STEPS.length - 1) { wenQuality++; _fpsHigh = 0; try { wenApplyQuality(); } catch (e) {} }
-}
-
 let lastTime = performance.now();
 let lastMeshTime = 0;
 let lastPosSync = 0;
@@ -11917,7 +11060,6 @@ let lastSandTime = 0;
 let lastCloudSave = 0;
 function gameLoop() {
   requestAnimationFrame(gameLoop);
-  try { wenPerfTick(); } catch (e) {}
 
   const now = performance.now();
   const delta = Math.min((now - lastTime) / 1000, 0.1);
@@ -12068,8 +11210,7 @@ function gameLoop() {
     lastTime = performance.now();
     return;
   }
-  if (WEN_USE_POST && wenProfile && typeof wenRender === 'function') wenRender();
-  else renderer.render(scene, camera);
+  if (wenProfile) wenRender(); else renderer.render(scene, camera);
 
   // 水面反射（CubeCamera）已关闭：它会每 45 帧把整个场景重渲 6 遍，帧率直接腰斩
   if (gfxLit()) {
@@ -12188,7 +11329,6 @@ function exitToMenu() {
   document.getElementById('splash-text').textContent =
     splashTexts[Math.floor(Math.random() * splashTexts.length)];
   initMenuPreview();
-  try { if (typeof mccnInitMenu === 'function') mccnInitMenu(); } catch (e) {}
 }
 
 // ===== 开屏标志：仅冷启动播放一次；游戏内返回菜单(exitToMenu)不触发 =====
@@ -12214,7 +11354,6 @@ accInit();
 initGame();
 gameLoop();
 initMenuPreview();
-try { if (typeof mccnInitMenu === 'function') mccnInitMenu(); } catch (e) {}
 </script>
 
 
@@ -12399,18 +11538,6 @@ function renderMenuBgGrid() {
   }).join('');
 }
 applyMenuBg();
-
-// ===== 迟到同步：skins_data.js / MENU_BGS 在主脚本之后加载，启动时取不到，加载完补一次 =====
-(function wenLateSync() {
-  function once() {
-    try { if (typeof applyMenuBg === 'function') applyMenuBg(); } catch (e) {}
-    try { if (typeof mccnSyncBgPreview === 'function') mccnSyncBgPreview(); } catch (e) {}
-    try { if (typeof mccnSyncCard === 'function') mccnSyncCard(); } catch (e) {}
-    try { if (typeof mccnBuildModel === 'function' && document.getElementById('mccn-avatar')) mccnBuildModel(); } catch (e) {}
-  }
-  window.addEventListener('load', function () { setTimeout(once, 60); setTimeout(once, 900); });
-  setTimeout(once, 1200);
-})();
 </script>
 
 </body>
