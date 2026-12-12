@@ -1655,7 +1655,12 @@ const httpServer = http.createServer(async (req, res) => {
       if (!full.startsWith(path.resolve(DATA_DIR))) return json(res, 400, { ok: false, error: 'bad path' });
       if (!fsx.existsSync(full)) return json(res, 404, { ok: false, error: 'not found' });
       const buf = fsx.readFileSync(full);
-      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': buf.length, 'x-file-name': safe });
+      const isJson = /\.json$/i.test(safe);
+      res.writeHead(200, {
+        'content-type': isJson ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8',
+        'content-length': buf.length,
+        'x-file-name': encodeURIComponent(safe)
+      });
       return res.end(buf);
     }
     const files = [];
