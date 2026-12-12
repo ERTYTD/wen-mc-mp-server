@@ -393,6 +393,126 @@ const ADMIN_KEY = process.env.ADMIN_KEY || 'TNT123098';
 const ACC_PEPPER = process.env.ACC_PEPPER || 'wen-mc-2026';
 const ACC_INDEX = 'acc:index';
 
+// ===== 注册邮箱验证码（零依赖 SMTP 客户端，465 隐式 TLS）=====
+const SMTP_HOST = process.env.SMTP_HOST || '';
+const SMTP_PORT = parseInt(process.env.SMTP_PORT || '465', 10);
+const SMTP_SECURE = String(process.env.SMTP_SECURE || (SMTP_PORT === 465 ? '1' : '0')) === '1';
+const SMTP_USER = process.env.SMTP_USER || '';
+const SMTP_PASS = process.env.SMTP_PASS || '';
+const MAIL_FROM = process.env.MAIL_FROM || SMTP_USER;
+const MAIL_NAME = process.env.MAIL_NAME || 'WEN MC';
+const CODE_TTL_MS = 10 * 60 * 1000;   // 验证码有效期 10 分钟
+const CODE_RESEND_MS = 60 * 1000;     // 同一邮箱 60 秒内不可重发
+const CODE_ECHO = String(process.env.ACC_CODE_ECHO || '1') === '1';
+
+function mailConfigured() { return !!(SMTP_HOST && SMTP_USER && SMTP_PASS); }
+function codeKeyOf(email) { return 'acc:code:' + String(email || '').trim().toLowerCase(); }
+async function readCodeRec(email) {
+  const raw = await Store.get(codeKeyOf(email));
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (e) { return null; }
+}
+
+// 简易 IP 限流：10 分钟内最多 10 次发码
+const _codeHits = new Map();
+function ipAllowCode(ip) {
+  const now = Date.now();
+  const rec = _codeHits.get(ip) || { n: 0, t: now };
+  if (now - rec.t > 10 * 60 * 1000) { rec.n = 0; rec.t = now; }
+  rec.n++;
+  _codeHits.set(ip, rec);
+  if (_codeHits.size > 5000) {
+    for (const [k, v] of _codeHits) if (now - v.t > 10 * 60 * 1000) _codeHits.delete(k);
+  }
+  return rec.n <= 10;
+}
+
+function smtpReader(sock) {
+  let buf = '';
+  let pending = null;
+  sock.on('data', d => { buf += d.toString('binary'); pump(); });
+  function pump() {
+    if (!pending) return;
+    const m = /^(\d{3}) [^\r\n]*\r\n/m.exec(buf);
+    if (!m) return;
+    const end = m.index + m[0].length;
+    const resp = buf.slice(0, end);
+    buf = buf.slice(end);
+    const p = pending;
+    pending = null;
+    p(resp);
+  }
+  return {
+    read() { return new Promise(res => { pending = res; pump(); }); },
+    write(line) { sock.write(line + '\r\n', 'binary'); },
+    raw(data) { sock.write(data, 'binary'); }
+  };
+}
+
+function b64lines(str) {
+  const b = Buffer.from(str, 'utf8').toString('base64');
+  return b.replace(/(.{76})/g, '$1\r\n');
+}
+
+function buildMailMessage(to, subject, text) {
+  const fromName = '=?UTF-8?B?' + Buffer.from(MAIL_NAME, 'utf8').toString('base64') + '?=';
+  const subj = '=?UTF-8?B?' + Buffer.from(subject, 'utf8').toString('base64') + '?=';
+  return [
+    'Date: ' + new Date().toUTCString(),
+    'From: ' + fromName + ' <' + MAIL_FROM + '>',
+    'To: <' + to + '>',
+    'Subject: ' + subj,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    b64lines(text)
+  ].join('\r\n');
+}
+
+async function sendMail(to, subject, text) {
+  const netmod = require('net');
+  const tlsmod = require('tls');
+  const sock = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('连接 SMTP 服务器超时')), 15000);
+    const opts = { host: SMTP_HOST, port: SMTP_PORT };
+    const s = SMTP_SECURE
+      ? tlsmod.connect(Object.assign({ servername: SMTP_HOST }, opts), onOk)
+      : netmod.connect(opts, onOk);
+    function onOk() { clearTimeout(timer); resolve(s); }
+    s.once('error', e => { clearTimeout(timer); reject(e); });
+  });
+  try {
+    sock.setTimeout(20000);
+    const r = smtpReader(sock);
+    const expect = async (first) => {
+      const resp = await r.read();
+      if (String(resp || '')[0] !== first) throw new Error('SMTP 返回：' + String(resp || '').trim().split('\r\n').pop());
+      return resp;
+    };
+    await expect('2');
+    r.write('EHLO wen-mc-server');
+    await expect('2');
+    r.write('AUTH LOGIN');
+    await expect('3');
+    r.write(Buffer.from(SMTP_USER, 'utf8').toString('base64'));
+    await expect('3');
+    r.write(Buffer.from(SMTP_PASS, 'utf8').toString('base64'));
+    await expect('2');
+    r.write('MAIL FROM:<' + MAIL_FROM + '>');
+    await expect('2');
+    r.write('RCPT TO:<' + to + '>');
+    await expect('2');
+    r.write('DATA');
+    await expect('3');
+    r.raw(buildMailMessage(to, subject, text) + '\r\n.\r\n');
+    await expect('2');
+    r.write('QUIT');
+  } finally {
+    try { sock.end(); } catch (e) {}
+  }
+}
+
 function accKeyOf(email) { return 'acc:' + String(email || '').trim().toLowerCase(); }
 function hashPassword(pw) {
   return crypto.createHash('sha256').update(ACC_PEPPER + '|' + String(pw)).digest('hex');
@@ -1598,7 +1718,46 @@ const httpServer = http.createServer(async (req, res) => {
     return json(res, 405, { ok: false, error: 'method not allowed' });
   }
 
-  // 注册：POST /api/acc/register { email, password, username }
+  // ===== 注册邮箱验证码 =====
+  // POST /api/acc/send-code { email } → 发 6 位验证码（10 分钟有效，60 秒内不可重发）
+  if (accPath === '/api/acc/send-code' && req.method === 'POST') {
+    const body = await readBody(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { ok: false, error: '邮箱格式不正确' });
+    if (await readAccount(email)) return json(res, 409, { ok: false, error: '该邮箱已注册，请直接登录' });
+    const now = Date.now();
+    const prev = await readCodeRec(email);
+    if (prev && now - (prev.sentAt || 0) < CODE_RESEND_MS) {
+      return json(res, 429, { ok: false, error: '发送太频繁，请 ' + Math.ceil((CODE_RESEND_MS - (now - prev.sentAt)) / 1000) + ' 秒后再试' });
+    }
+    const ip = (req.socket && req.socket.remoteAddress) || '';
+    if (!ipAllowCode(ip)) return json(res, 429, { ok: false, error: '请求过于频繁，请稍后再试' });
+
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const dev = !mailConfigured();
+    let mailed = false;
+    if (!dev) {
+      try {
+        await sendMail(email, 'WEN MC 注册验证码',
+          '你的 WEN MC 注册验证码是：' + code + '\n\n10 分钟内有效，请勿转发给他人。\n如果不是你本人操作，忽略这封邮件即可。');
+        mailed = true;
+      } catch (e) {
+        console.error('[验证码] 发送失败：' + (e && e.message));
+        return json(res, 502, { ok: false, error: '验证码邮件发送失败，请稍后重试' });
+      }
+    } else {
+      console.log('[验证码] 邮件服务未配置，' + email + ' 的验证码是 ' + code);
+    }
+    await Store.put(codeKeyOf(email), JSON.stringify({ code, exp: now + CODE_TTL_MS, sentAt: now, tries: 0 }));
+    const out = { ok: true, mailed, ttl: Math.round(CODE_TTL_MS / 60000) };
+    if (!mailed) {
+      out.hint = '邮件服务未配置（缺少 SMTP_HOST / SMTP_USER / SMTP_PASS 环境变量）';
+      if (CODE_ECHO) out.devCode = code;
+    }
+    return json(res, 200, out);
+  }
+
+  // 注册：POST /api/acc/register { email, password, username, code }
   if (accPath === '/api/acc/register' && req.method === 'POST') {
     const body = await readBody(req);
     const email = String(body.email || '').trim().toLowerCase();
@@ -1607,7 +1766,18 @@ const httpServer = http.createServer(async (req, res) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { ok: false, error: '邮箱格式不正确' });
     if (password.length < 6) return json(res, 400, { ok: false, error: '密码至少 6 位' });
     if (username.length < 2 || username.length > 16) return json(res, 400, { ok: false, error: '用户名需要 2-16 个字符' });
+    const code = String(body.code || '').trim();
+    const rec = await readCodeRec(email);
+    if (!rec) return json(res, 400, { ok: false, error: '请先获取邮箱验证码' });
+    if (Date.now() > (rec.exp || 0)) return json(res, 400, { ok: false, error: '验证码已过期，请重新获取' });
+    if ((rec.tries || 0) >= 6) return json(res, 400, { ok: false, error: '验证码错误次数过多，请重新获取' });
+    if (rec.code !== code) {
+      rec.tries = (rec.tries || 0) + 1;
+      await Store.put(codeKeyOf(email), JSON.stringify(rec));
+      return json(res, 400, { ok: false, error: '邮箱验证码不正确' });
+    }
     if (await readAccount(email)) return json(res, 409, { ok: false, error: '该邮箱已注册' });
+    await Store.del(codeKeyOf(email));
     const acc = {
       email, username,
       password: hashPassword(password),

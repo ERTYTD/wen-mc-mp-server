@@ -1225,6 +1225,9 @@ html.xbox-mode .touch-btn { display: none !important; }
 .acc-captcha-row { display: flex; gap: 10px; align-items: center; }
 .acc-captcha-row canvas { width: 132px; height: 48px; border: 2px solid #8b8b8b; image-rendering: pixelated; cursor: pointer; }
 .acc-captcha-row .acc-input { flex: 1 1 auto; }
+.acc-sendcode { flex: 0 0 auto; min-width: 132px; height: 48px; font-size: 15px; color: #e8e8e8; background: #3a3a3a; border: 2px solid #000; font-family: inherit; cursor: pointer; }
+.acc-sendcode:hover { background: #555; }
+.acc-sendcode[disabled] { opacity: .55; cursor: default; }
 .acc-hold {
   position: relative; height: 44px; background: #000; border: 2px solid #8b8b8b; cursor: pointer;
   display: flex; align-items: center; justify-content: center; overflow: hidden; user-select: none;
@@ -1296,9 +1299,60 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
     width: 0 !important;
     height: 0 !important;
   }
+  /* 平台顶栏的白底遮罩：展开时会变成一条纯白横带压在画面上（俗称“白矿”），这里彻底按死 */
+  [data-ccm-header-backdrop],
+  [data-miaoda-overlay][data-ccm-header-backdrop]{
+    display: none !important;
+    height: 0 !important;
+    max-height: 0 !important;
+    background: transparent !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+  }
+  #ccm-html-header-ssr,
+  #ccm-html-footer-ssr{
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    height: 0 !important;
+  }
 </style>
 </head>
 <body>
+
+<script>
+// 平台顶栏 / 底栏注入的白底遮罩会突然变成一条纯白横带盖住游戏画面（“白矿”）。
+// 它由平台脚本动态插入并带 !important 行内样式，所以除了 CSS 还要持续把它按回 0 高度。
+(function () {
+  var KILL_SEL = '[data-ccm-header-backdrop],[data-ccm-footer-backdrop],#ccm-html-header-ssr,#ccm-html-footer-ssr';
+  function sweep() {
+    var list = document.querySelectorAll(KILL_SEL);
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      el.style.setProperty('display', 'none', 'important');
+      el.style.setProperty('height', '0px', 'important');
+      el.style.setProperty('background', 'transparent', 'important');
+      el.style.setProperty('opacity', '0', 'important');
+      el.style.setProperty('pointer-events', 'none', 'important');
+    }
+  }
+  function sweepThrottled() {
+    var t = Date.now();
+    if (t - sweepThrottled._last < 300) return;
+    sweepThrottled._last = t;
+    sweep();
+  }
+  sweepThrottled._last = 0;
+  sweep();
+  document.addEventListener('DOMContentLoaded', sweep);
+  window.addEventListener('load', sweep);
+  setInterval(sweep, 500);
+  try {
+    new MutationObserver(sweepThrottled).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+})();
+</script>
 
 <div id="splash-overlay" aria-hidden="true">
   <div id="splash-logo-wrap" style="display:none;"><img id="splash-logo-img" alt=""></div>
@@ -1865,7 +1919,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120682;
+const APP_BUILD = 2026120686;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2582,6 +2636,9 @@ function accCardHTML() {
     '<div class="acc-field"><label>图形验证</label><div class="acc-captcha-row">' +
       '<canvas id="acc-captcha" onclick="accDrawCaptcha()" title="点击换一张"></canvas>' +
       '<input class="acc-input" id="acc-captcha-input" maxlength="4" placeholder="4 位字符" autocomplete="off"></div></div>' +
+    '<div class="acc-field"><label>邮箱验证码</label><div class="acc-captcha-row">' +
+      '<button class="mini acc-sendcode" id="acc-sendcode" onclick="accSendCode()">发送验证码</button>' +
+      '<input class="acc-input" id="acc-mailcode" maxlength="6" inputmode="numeric" placeholder="6 位数字" autocomplete="one-time-code"></div></div>' +
     '<div class="acc-error" id="acc-error"></div>' +
     '<div class="acc-actions"><button class="mc-button" onclick="accRegister()">注册</button></div>' +
     '<div class="acc-hint">注册后只需设置一次用户名，之后每次进入游戏都沿用该名称。</div>';
@@ -2649,19 +2706,47 @@ async function accLogin() {
   showToast('已登录：' + d.account.username);
   accRender();
 }
+let accCodeTimer = 0;
+async function accSendCode() {
+  const email = ((document.getElementById('acc-email') || {}).value || '').trim().toLowerCase();
+  if (!accValidEmail(email)) { accErr('请先填写有效邮箱'); return; }
+  const btn = document.getElementById('acc-sendcode');
+  if (btn && btn.disabled) return;
+  accErr('正在发送验证码...');
+  const d = await accPost('/api/acc/send-code', { email: email });
+  if (!d.ok) { accErr(d.error || '验证码发送失败'); return; }
+  const inp = document.getElementById('acc-mailcode');
+  if (d.devCode && inp) { inp.value = d.devCode; try { inp.focus(); } catch (e) {} }
+  accErr(d.mailed
+    ? ('验证码已发送到 ' + email + '，10 分钟内有效（注意查收垃圾箱）')
+    : '服务器未配置邮件服务，已自动填入测试验证码');
+  if (btn) {
+    let left = 60;
+    btn.disabled = true;
+    btn.textContent = left + 's 后重发';
+    clearInterval(accCodeTimer);
+    accCodeTimer = setInterval(function () {
+      left--;
+      if (left <= 0) { clearInterval(accCodeTimer); btn.disabled = false; btn.textContent = '发送验证码'; return; }
+      btn.textContent = left + 's 后重发';
+    }, 1000);
+  }
+}
 async function accRegister() {
   const email = ((document.getElementById('acc-email') || {}).value || '').trim().toLowerCase();
   const pass = (document.getElementById('acc-pass') || {}).value || '';
   const code = ((document.getElementById('acc-captcha-input') || {}).value || '').trim().toUpperCase();
+  const mailCode = ((document.getElementById('acc-mailcode') || {}).value || '').trim();
   accErr('');
   if (!accValidEmail(email)) { accErr('请输入有效的邮箱'); return; }
   if (pass.length < 6) { accErr('密码至少 6 位'); return; }
   if (!accHumanOk) { accErr('请先完成人机验证'); return; }
   if (code !== accCaptchaCode) { accErr('图形验证码不正确'); accDrawCaptcha(); return; }
+  if (!/^\d{6}$/.test(mailCode)) { accErr('请先点“发送验证码”并填入 6 位邮箱验证码'); return; }
   // 先问服务器这个邮箱是否已注册，避免白填
   const chk = await accFetchJSON('/api/acc/get?email=' + encodeURIComponent(email));
   if (chk.ok) { accErr('该邮箱已注册，请直接登录'); return; }
-  accPending = { email: email, password: pass };
+  accPending = { email: email, password: pass, code: mailCode };
   accRender();
 }
 async function accFinishName() {
@@ -2669,7 +2754,7 @@ async function accFinishName() {
   if (!accPending) return;
   if (name.length < 2 || name.length > 16) { accErr('用户名需要 2-16 个字符'); return; }
   accErr('提交中...');
-  const d = await accPost('/api/acc/register', { email: accPending.email, password: accPending.password, username: name });
+  const d = await accPost('/api/acc/register', { email: accPending.email, password: accPending.password, username: name, code: accPending.code || '' });
   if (!d.ok) { accErr(d.error || '注册失败'); return; }
   accPending = null;
   accCacheSet(d.account);
@@ -3186,32 +3271,32 @@ const BLOCKS = {
   [B.JUKEBOX]:       { name:'唱片机', c:'#6a4a2a', side:'jukebox_side', top:'jukebox_top', snd:'wood' },
   [B.CRAFTING_TABLE]:{ name:'工作台', c:'#b98b52', side:'crafting_table_side', top:'crafting_table_top', icon:'crafting_table_front', snd:'wood' },
   // ===== 下界（Java 1.21.11）=====
-  [B.NETHERRACK]:   { name:'下界岩', c:'#6b2b2b', side:'netherrack', snd:'netherrack', noAtlas:true },
-  [B.LAVA]:         { name:'岩浆',   c:'#ff5a12', side:'lava_still', snd:'lava', noAtlas:true, lava:true, glow:true },
-  [B.SOUL_SOIL]:    { name:'灵魂土', c:'#4a3a2c', side:'soul_soil', snd:'soul_sand', noAtlas:true },
+  [B.NETHERRACK]:   { name:'下界岩', c:'#6b2b2b', side:'netherrack', snd:'netherrack' },
+  [B.LAVA]:         { name:'岩浆',   c:'#ff5a12', side:'lava_still', snd:'lava', noAtlas:true, lava:true, liquid:true, glow:true },
+  [B.SOUL_SOIL]:    { name:'灵魂土', c:'#4a3a2c', side:'soul_soil', snd:'soul_sand' },
   [B.GLOWSTONE]:    { name:'荧石',   c:'#ffd98a', side:'glowstone', snd:'glass', noAtlas:true, glow:true },
   [B.NETHER_QUARTZ_ORE]: { name:'下界石英矿石', c:'#7a5f52', side:'nether_quartz_ore', snd:'stone', noAtlas:true },
   [B.NETHER_GOLD_ORE]:   { name:'下界金矿石',   c:'#7a5230', side:'nether_gold_ore', snd:'stone', noAtlas:true },
   [B.ANCIENT_DEBRIS]:    { name:'远古残骸', c:'#5a4438', side:'ancient_debris_side', top:'ancient_debris_top', snd:'stone', noAtlas:true },
-  [B.NETHER_BRICKS]:     { name:'下界砖',   c:'#3b2020', side:'nether_bricks', snd:'stone', noAtlas:true },
+  [B.NETHER_BRICKS]:     { name:'下界砖',   c:'#3b2020', side:'nether_bricks', snd:'stone' },
   [B.RED_NETHER_BRICKS]: { name:'红色下界砖', c:'#4a1616', side:'red_nether_bricks', snd:'stone', noAtlas:true },
-  [B.CRIMSON_NYLIUM]:    { name:'绯红菌岩', c:'#8a2f2f', side:'crimson_nylium_side', top:'crimson_nylium', snd:'grass', noAtlas:true },
-  [B.WARPED_NYLIUM]:     { name:'诡异菌岩', c:'#2f6a6a', side:'warped_nylium_side', top:'warped_nylium', snd:'grass', noAtlas:true },
+  [B.CRIMSON_NYLIUM]:    { name:'绯红菌岩', c:'#8a2f2f', side:'crimson_nylium_side', top:'crimson_nylium', snd:'grass' },
+  [B.WARPED_NYLIUM]:     { name:'诡异菌岩', c:'#2f6a6a', side:'warped_nylium_side', top:'warped_nylium', snd:'grass' },
   [B.CRIMSON_STEM]:      { name:'绯红菌柄', c:'#6b2f3a', side:'crimson_stem', top:'crimson_stem_top', snd:'wood', noAtlas:true },
   [B.WARPED_STEM]:       { name:'诡异菌柄', c:'#2f5a5a', side:'warped_stem', top:'warped_stem_top', snd:'wood', noAtlas:true },
   [B.NETHER_WART_BLOCK]: { name:'下界疣块', c:'#7a1414', side:'nether_wart_block', snd:'grass', noAtlas:true },
   [B.WARPED_WART_BLOCK]: { name:'诡异疣块', c:'#1a5a5a', side:'warped_wart_block', snd:'grass', noAtlas:true },
   [B.SHROOMLIGHT]:       { name:'菌光体',   c:'#e08a3a', side:'shroomlight', snd:'grass', noAtlas:true, glow:true },
   [B.OBSIDIAN]:          { name:'黑曜石',   c:'#241a3a', side:'obsidian', snd:'stone', noAtlas:true },
-  [B.BLACKSTONE]:        { name:'黑石',     c:'#2c2430', side:'blackstone', top:'blackstone_top', snd:'stone', noAtlas:true },
+  [B.BLACKSTONE]:        { name:'黑石',     c:'#2c2430', side:'blackstone', top:'blackstone', snd:'stone' },
   [B.NETHER_PORTAL]:     { name:'下界传送门', c:'#8a2be2', side:'nether_portal', snd:'glass', noAtlas:true, trans:true, portal:true, boxes:[] },
   [B.MAGMA]:             { name:'岩浆块',   c:'#8f3a12', side:'magma', snd:'stone', noAtlas:true, glow:true },
-  [B.POLISHED_BASALT]:   { name:'磨制玄武岩', c:'#4a4a4e', side:'polished_basalt_side', top:'polished_basalt_top', snd:'stone', noAtlas:true },
+  [B.POLISHED_BASALT]:   { name:'磨制玄武岩', c:'#4a4a4e', side:'polished_basalt_side', top:'basalt_top', snd:'stone' },
   [B.CRYING_OBSIDIAN]:   { name:'哭泣的黑曜石', c:'#2a1a4a', side:'crying_obsidian', snd:'stone', noAtlas:true },
   // ===== 末地（Java 1.21.9）=====
-  [B.END_STONE]:         { name:'末地石',   c:'#dbd6a0', side:'end_stone', snd:'stone', noAtlas:true },
-  [B.END_STONE_BRICKS]:  { name:'末地石砖', c:'#d0cb94', side:'end_stone_bricks', snd:'stone', noAtlas:true },
-  [B.PURPUR_BLOCK]:      { name:'紫珀块',   c:'#a97aa9', side:'purpur_block', snd:'stone', noAtlas:true },
+  [B.END_STONE]:         { name:'末地石',   c:'#dbd6a0', side:'end_stone', snd:'stone' },
+  [B.END_STONE_BRICKS]:  { name:'末地石砖', c:'#d0cb94', side:'end_stone_bricks', snd:'stone' },
+  [B.PURPUR_BLOCK]:      { name:'紫珀块',   c:'#a97aa9', side:'purpur_block', snd:'stone' },
   [B.PURPUR_PILLAR]:     { name:'紫珀柱',   c:'#a97aa9', side:'purpur_pillar', top:'purpur_pillar_top', snd:'stone', noAtlas:true },
   [B.CHORUS_PLANT]:      { name:'紫颂植株', c:'#8a5a8a', side:'chorus_plant', snd:'wood', noAtlas:true, trans:true, boxes:[[0.25,0,0.25,0.75,1,0.75]] },
   [B.CHORUS_FLOWER]:     { name:'紫颂花',   c:'#b48ab4', side:'chorus_flower', snd:'wood', noAtlas:true, trans:true, boxes:[[0.25,0,0.25,0.75,1,0.75]] },
@@ -3364,7 +3449,22 @@ const ATLAS_MAP = {
   soul_sand: 45,
   stone: 46,
   stone_bricks: 47,
-  water_still: 48
+  water_still: 48,
+  // 下界 / 末地大面积方块也进图集：这样整区块能合成一个不透明网格，省掉上百次 draw call
+  netherrack: 49,
+  blackstone: 50,
+  basalt_top: 51,
+  basalt_side: 52,
+  end_stone: 53,
+  purpur_block: 54,
+  nether_bricks: 55,
+  crimson_nylium: 56,
+  warped_nylium: 57,
+  soul_soil: 58,
+  end_stone_bricks: 59,
+  polished_basalt_side: 60,
+  crimson_nylium_side: 61,
+  warped_nylium_side: 62
 };
 let atlasTex = null;
 const _atlasCellCache = new Map();
@@ -3636,7 +3736,7 @@ const HARDNESS = {
   [B.GRANITE]:1.5, [B.DIORITE]:1.5, [B.ANDESITE]:1.5, [B.MOSSY_COBBLE]:2.0, [B.BRICKS]:1.5,
   [B.JUKEBOX]:2.0,
   [B.CRAFTING_TABLE]:2.0,
-  [B.NETHERRACK]:0.4, [B.LAVA]:100, [B.SOUL_SOIL]:0.5, [B.GLOWSTONE]:0.3,
+  [B.NETHERRACK]:0.4, [B.LAVA]:-1, [B.SOUL_SOIL]:0.5, [B.GLOWSTONE]:0.3,
   [B.NETHER_QUARTZ_ORE]:3.0, [B.NETHER_GOLD_ORE]:3.0, [B.ANCIENT_DEBRIS]:30,
   [B.NETHER_BRICKS]:2.0, [B.RED_NETHER_BRICKS]:2.0, [B.CRIMSON_NYLIUM]:0.4, [B.WARPED_NYLIUM]:0.4,
   [B.CRIMSON_STEM]:2.0, [B.WARPED_STEM]:2.0, [B.NETHER_WART_BLOCK]:1.0, [B.WARPED_WART_BLOCK]:1.0,
@@ -4463,9 +4563,21 @@ function netherBiomeAt(x, z) {
 const NETHER_LAVA_SEA = 31;   // 岩浆海顶面
 const NETHER_CEIL = 116;      // 下界顶部岩层
 
-function netherSurface(x, z) {
+// 每列的地形高度只算一次：网格构建会对同一列查上百次，重算是下界卡顿的主因
+const _ncol = new Map();
+function netherColumn(x, z) {
+  const k = ((x + 2048) << 13) | (z + 2048);
+  let c = _ncol.get(k);
+  if (c) return c;
+  const biome = netherBiomeAt(x, z);
+  c = { biome, surf: netherSurface(x, z, biome), ceil: netherCeilAt(x, z) };
+  _ncol.set(k, c);
+  return c;
+}
+
+function netherSurface(x, z, biomeArg) {
   let h = 39 + fbm(x * 0.024 + 11.3, z * 0.024 - 7.9, 3) * 19 + fbm(x * 0.075 - 3.1, z * 0.075 + 6.4, 2) * 5;
-  const b = netherBiomeAt(x, z);
+  const b = biomeArg || netherBiomeAt(x, z);
   if (b === 'soul') h -= 8;
   if (b === 'basalt') h += 6;
   return Math.floor(h);
@@ -4496,7 +4608,7 @@ function netherOreAt(x, y, z, d) {
 
 // 悬挂在洞顶下方的荧石簇
 function netherGlowAt(x, y, z) {
-  const cy = netherCeilAt(x, z);
+  const cy = netherColumn(x, z).ceil;
   if (y < cy - 4 || y > cy - 1) return 0;
   const cell = 13;
   const gx = Math.round(x / cell) * cell, gz = Math.round(z / cell) * cell;
@@ -4512,9 +4624,10 @@ function netherFungusAt(x, y, z) {
   const gx = Math.round(x / cell) * cell, gz = Math.round(z / cell) * cell;
   const h = hash(gx * 1.7 + 13, gz * 2.3 - 5);
   if (h < 0.42) return 0;
-  const b = netherBiomeAt(gx, gz);
+  const col = netherColumn(gx, gz);
+  const b = col.biome;
   if (b !== 'crimson' && b !== 'warped') return 0;
-  const surf = netherSurface(gx, gz);
+  const surf = col.surf;
   const stemH = 4 + Math.floor((h + 1) * 5);
   const dx = Math.abs(x - gx), dz = Math.abs(z - gz);
   const inStem = dx <= 1 && dz <= 1 && y > surf && y <= surf + stemH;
@@ -4547,9 +4660,10 @@ function netherBlockAt(x, y, z) {
   if (y <= NETHER_LAVA_SEA) return B.LAVA;          // 岩浆海
   const fort = netherFortressAt(x, y, z);
   if (fort) return fort;
-  const surf = netherSurface(x, z);
+  const col = netherColumn(x, z);
+  const surf = col.surf;
   if (y > surf) {
-    if (y >= netherCeilAt(x, z)) return B.NETHERRACK;   // 洞顶岩层（天花板）
+    if (y >= col.ceil) return B.NETHERRACK;   // 洞顶岩层（天花板）
     const g = netherGlowAt(x, y, z);
     if (g) return g;
     const f = netherFungusAt(x, y, z);
@@ -4561,7 +4675,7 @@ function netherBlockAt(x, y, z) {
   const ore = netherOreAt(x, y, z, d);
   if (ore) return ore;
   if (d === 0) {
-    const b = netherBiomeAt(x, z);
+    const b = col.biome;
     if (b === 'crimson') return B.CRIMSON_NYLIUM;
     if (b === 'warped') return B.WARPED_NYLIUM;
     if (b === 'soul') return (((x + z) & 1) === 0) ? B.SOUL_SAND : B.SOUL_SOIL;
@@ -4582,7 +4696,16 @@ const END_PILLARS = (function () {
   return arr;
 })();
 
+const _ecol = new Map();
 function endTopAt(x, z) {
+  const k = ((x + 2048) << 13) | (z + 2048);
+  const hit = _ecol.get(k);
+  if (hit !== undefined) return hit === -999999 ? null : hit;
+  const v = endTopAtRaw(x, z);
+  _ecol.set(k, v === null ? -999999 : v);
+  return v;
+}
+function endTopAtRaw(x, z) {
   const r = Math.hypot(x, z);
   if (r > END_MAIN_R) return null;
   const edge = Math.max(0, (r - 34) / (END_MAIN_R - 34));
@@ -4824,17 +4947,42 @@ function switchDimension(target) {
       if (!m.userData.lit) m.color.copy(m.userData.baseColor);
     }
   }
-  try { if (worldGroup) rebuildWorldMesh(); } catch (e) {}
-  try { applyDimensionAtmosphere(); } catch (e) {}
-  try { updateSky(); } catch (e) {}
-  if (playerModel) { playerModel.position.set(player.x, player.y, player.z); }
-  portalCooldown = performance.now() + 1600;
+  const finishSwitch = () => {
+    try { if (worldGroup) rebuildWorldMesh(); } catch (e) {}
+    try { applyDimensionAtmosphere(); } catch (e) {}
+    try { updateSky(); } catch (e) {}
+    if (playerModel) { playerModel.position.set(player.x, player.y, player.z); }
+    hideDimLoading();
+  };
+  // 先让"正在进入…"画出来，再做会卡住主线程的网格重建
+  showDimLoading(DIM_NAMES[target]);
+  requestAnimationFrame(() => requestAnimationFrame(finishSwitch));
+  portalCooldown = performance.now() + 3200;
   showToast('已进入' + DIM_NAMES[target]);
   return true;
 }
 
+// 切换维度时的加载遮罩（重建网格会阻塞一两秒，先让提示画出来）
+function showDimLoading(name) {
+  let el = document.getElementById('dim-loading');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'dim-loading';
+    el.style.cssText = 'position:fixed;inset:0;background:#0b0b10;display:none;align-items:center;' +
+      'justify-content:center;color:#e8e8f0;font-size:17px;letter-spacing:2px;z-index:99998;';
+    document.body.appendChild(el);
+  }
+  el.textContent = '正在进入' + name + '…';
+  el.style.display = 'flex';
+}
+function hideDimLoading() {
+  const el = document.getElementById('dim-loading');
+  if (el) el.style.display = 'none';
+}
+
 // 维度氛围：下界暗红、末地紫黑，天空/雾都换掉
 const _dimFogColor = new THREE.Color();
+let _shadowBeforeDim = null;
 
 // 末地星空（贴图天空球在主世界使用，这里用点阵星星）
 let endStarField = null;
@@ -4870,7 +5018,14 @@ function applyDimensionAtmosphere() {
     if (wenFx && wenFx.sky) wenFx.sky.visible = true;
     if (borderWallGroup) borderWallGroup.visible = true;
     if (endStarField) endStarField.visible = false;
+    // 回主世界恢复阴影渲染
+    if (renderer && _shadowBeforeDim !== null) { renderer.shadowMap.enabled = _shadowBeforeDim; _shadowBeforeDim = null; }
     return;
+  }
+  // 下界/末地没有太阳，阴影贴图纯属白算一遍整个场景，直接关掉（这一步最吃性能）
+  if (renderer && renderer.shadowMap && _shadowBeforeDim === null) {
+    _shadowBeforeDim = renderer.shadowMap.enabled;
+    renderer.shadowMap.enabled = false;
   }
   if (camera) {
     buildEndStarField();
@@ -4894,8 +5049,8 @@ function applyDimensionAtmosphere() {
     if (inNether) _dimFogColor.setRGB(0.18, 0.07, 0.05);
     else _dimFogColor.setRGB(0.07, 0.05, 0.12);
     scene.fog.color.copy(_dimFogColor);
-    scene.fog.near = inNether ? 6 : 26;
-    scene.fog.far = inNether ? 62 : 96;
+    scene.fog.near = inNether ? 6 : 24;
+    scene.fog.far = inNether ? 50 : 78;
   }
 }
 
@@ -5992,6 +6147,7 @@ function wenBuildSky() {
 
 function applyGraphicsSettings() {
   renderGfxToggles();
+  try { applyAvatarShadows(); } catch (e) {}
   const canvas = document.getElementById('game-canvas');
   if (canvas) canvas.classList.toggle('fx-vibrant', gfxDV);
   const vig = document.getElementById('fx-vignette');
@@ -6714,6 +6870,7 @@ function buildAvatarModel(name, skinId, capeId) {
   const _ovOpts = { map: skinTex, transparent: true, alphaTest: 0.08, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
   const matOverlay = _avatarLit ? new THREE.MeshLambertMaterial(_ovOpts) : new THREE.MeshBasicMaterial(_ovOpts);
   const mkPart = (geo, reg) => { applyBoxUVs(geo, reg); return new THREE.Mesh(geo, matSkin); };
+  matOverlay.userData.isOverlay = true;
   const mkOv = (geo, reg) => { applyBoxUVs(geo, reg); return new THREE.Mesh(geo, matOverlay); };
   const slim = !!sk.slim;
 
@@ -6815,15 +6972,28 @@ function buildAvatarModel(name, skinId, capeId) {
   return group;
 }
 
+// 光影开关会改变模型该不该投影；模型是开局建的，那时可能还没开光影，
+// 所以每次切换光影都要重新刷一遍 castShadow，否则第三人称脚下没有影子。
+function applyAvatarShadows() {
+  if (!playerModel) return;
+  const lit = gfxLit();
+  playerModel.traverse(function (o) {
+    if (!o.isMesh) return;
+    // 皮肤贴图挂在外层壳上，壳和内层几乎重合，都投影才不会出现“只有半个人影”
+    o.castShadow = lit;
+    o.receiveShadow = lit;
+  });
+}
+
 // 创建本地玩家模型
-// 第一人称：摘掉头（包住摄像机）与躯干（低头会糊满屏），手臂/腿/披风保留，
-// 躯干只关颜色写入不关投影，所以影子仍然是完整的人形
+// 第一人称：整具身体都关颜色写入，肉眼看不见但影子照样投
 function setAvatarFirstPerson(model, fp) {
   if (!model) return;
+  // 第一人称：整个身体（头/躯干/四肢/披风）都不画颜色、不写深度，肉眼完全看不见；
+  // 但网格本身仍然 visible，阴影 pass 照样把它当成遮挡体，所以地上的影子还在。
   model.traverse(function (o) {
     if (o.isSprite) { o.visible = !fp; return; }
-    if (o.userData.isHead) { o.visible = !fp; return; }
-    if (o.userData.isTorso && o.material) {
+    if (o.isMesh && o.material) {
       if (typeof o.userData._cwSave === 'undefined') o.userData._cwSave = o.material.colorWrite;
       if (typeof o.userData._dwSave === 'undefined') o.userData._dwSave = o.material.depthWrite;
       o.material.colorWrite = fp ? false : o.userData._cwSave;
@@ -6990,7 +7160,21 @@ function buildBorderWall() {
   mk(Math.PI, 0, -BORDER_WALL);
   mk(Math.PI / 2, BORDER_WALL, 0);
   mk(-Math.PI / 2, -BORDER_WALL, 0);
+  borderWallGroup.userData.mat = mat;
   scene.add(borderWallGroup);
+}
+
+// 站在地图中间抬头时，64 格外的力场墙会整片铺满天空（一片白色斜纹，看着像“白矿”）。
+// 改成按距离淡出：远处完全隐藏，走近边界才逐渐显形。
+function updateBorderWallFade() {
+  if (!borderWallGroup) return;
+  if (dimension !== DIMS.OVERWORLD) return;
+  const mat = borderWallGroup.userData && borderWallGroup.userData.mat;
+  if (!mat) return;
+  const d = BORDER_WALL - Math.max(Math.abs(player.x), Math.abs(player.z));
+  const a = Math.max(0, Math.min(1, (46 - d) / 22));
+  mat.opacity = 0.55 * a;
+  borderWallGroup.visible = a > 0.012;
 }
 
 function applySkin(id) {
@@ -10382,9 +10566,11 @@ function rebuildWorldMesh(only) {
       // 否则钻进地下 / 远古城市时这一段完全没有网格，会看到一片“空气”
       let minY, maxY;
       if (dimension === DIMS.NETHER) {
-        // 下界是整层洞窟：从岩浆海一直到顶部岩层都要建
-        minY = 0; maxY = 120;
+        // 下界：岩浆海顶面附近到底部洞顶足够了，不必从 y=0 扫到 120
+        minY = 26; maxY = 102;
       } else if (dimension === DIMS.END) {
+        // 末地主岛外全是虚空，跳过外圈省一大半网格
+        if (Math.abs(x) > 60 || Math.abs(z) > 60) continue;
         minY = 26; maxY = 96;
       } else {
         minY = Math.max(0, Math.min(h - 5, py - 20));
@@ -10442,6 +10628,7 @@ function rebuildWorldMesh(only) {
   // 每个区块独立成组，组内每种方块/每个面组一个Mesh
   chunkBuckets.forEach(c => {
     const g = new THREE.Group();
+    g.userData.cx = c.cx; g.userData.cz = c.cz;
     const ckey = chunkKeyOf(c.cx, c.cz);
     // 单区块重建：先移除同坐标旧网格
     if (only) {
@@ -10496,6 +10683,51 @@ function rebuildWorldMesh(only) {
     // 新网格加入后按当前光照重新配置阴影/水面属性
     try { applyWorldShadows(g); } catch (e) {}
     dirtyChunks.delete(chunkKeyOf(only.cx, only.cz));
+  }
+}
+
+// 下界/末地雾很近，雾外的区块画出来也看不见：按距离整块隐藏，省下大量绘制
+let _chunkVisTick = 0;
+// ===== 性能自适应：按实测帧率自动升降渲染分辨率与维度剔除距离 =====
+// 手机上 CPU/GPU 差异极大，固定画质要么卡要么糊，这里让它跟着设备跑。
+const PERF = { scale: 1, far: 1, fps: 60, acc: 0, frames: 0, applied: 0 };
+function perfTick(delta) {
+  if (!(delta > 0)) return;
+  PERF.acc += delta;
+  PERF.frames++;
+  if (PERF.acc < 1.2) return;
+  const fps = PERF.frames / PERF.acc;
+  PERF.fps = fps;
+  PERF.acc = 0;
+  PERF.frames = 0;
+  let s = PERF.scale;
+  if (fps < 24) s = Math.max(0.55, s - 0.12);
+  else if (fps < 34) s = Math.max(0.6, s - 0.06);
+  else if (fps > 54) s = Math.min(1, s + 0.05);
+  if (Math.abs(s - PERF.scale) > 0.004) {
+    PERF.scale = s;
+    try {
+      renderer.setPixelRatio(Math.max(0.55, Math.min(1, s)));
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      PERF.applied = s;
+    } catch (e) {}
+  }
+  // 远处的区块少画一点，省的是顶点与 draw call
+  PERF.far = PERF.scale < 0.7 ? 0.72 : (PERF.scale < 0.92 ? 0.86 : 1);
+}
+
+function updateChunkVisibility() {
+  const far = (typeof PERF !== 'undefined' && PERF.far) || 1;
+  const lim = dimension === DIMS.NETHER ? 56 * far : (dimension === DIMS.END ? 84 * far : 0);
+  if (!lim) return;
+  if ((_chunkVisTick++ % 6) !== 0) return;
+  for (let i = 0; i < meshChunkGroups.length; i++) {
+    const g = meshChunkGroups[i];
+    const u = g.userData;
+    if (!u) continue;
+    const dx = (u.cx + 0.5) * CHUNK_SIZE - camera.position.x;
+    const dz = (u.cz + 0.5) * CHUNK_SIZE - camera.position.z;
+    g.visible = (dx * dx + dz * dz) < lim * lim;
   }
 }
 
@@ -10787,6 +11019,7 @@ function attackEntity() {
 // 每帧推进挖掘进度，按硬度累计裂纹阶段
 function updateMining(delta) {
   if (!mining.active) return;
+  if (!(breakSeconds(mining.type) > 0)) { stopMining(); return; }
   const hit = { x: mining.x, y: mining.y, z: mining.z };
   const blockType = getBlock(hit.x, hit.y, hit.z);
   if (blockType === B.AIR || blockType === B.WATER) { stopMining(); return; }
@@ -11383,10 +11616,10 @@ function updateAI(delta) {
   animateAvatarWalk(e.model, e.walking ? 1 : 0, delta);
 }
 
-function updatePlayer(delta) {
+function updatePlayerStep(delta) {
   const speed = 5;
   const gravity = 25;
-  const jumpForce = 8;
+  const jumpForce = 8.4;   // 8 时跳跃高度只有 1.28 格，卡顿时吃帧就上不了 1 格台阶，留点余量
   const swimUpSpeed = 4;
   const waterGravity = 5;
   
@@ -11528,6 +11761,18 @@ function updatePlayer(delta) {
     const h = getHeight(Math.floor(player.x), Math.floor(player.z));
     player.y = h + 5;
     player.vy = 0;
+  }
+}
+
+// 卡顿时 delta 会变很大，一次性积分会让重力多扣一截，跳跃高度直接不够（跳不上方块）。
+// 统一按 1/60 秒的固定步长迭代，物理表现与帧率彻底解耦。
+function updatePlayer(delta) {
+  let remain = Math.min(delta, 0.1);
+  let guard = 0;
+  while (remain > 1e-4 && guard++ < 8) {
+    const step = remain > 1 / 60 ? 1 / 60 : remain;
+    updatePlayerStep(step);
+    remain -= step;
   }
 }
 
@@ -11913,6 +12158,9 @@ function gameLoop() {
       updateWeather(delta, now);
       updateUnderwaterFX();
       updateSky();
+      try { perfTick(delta); } catch (e) {}
+      try { updateBorderWallFade(); } catch (e) {}
+      try { updateChunkVisibility(); } catch (e) {}
       if (!pbMesh) initParticles();
       pbAmbientTick(delta);
       waterFlowTick(delta);
