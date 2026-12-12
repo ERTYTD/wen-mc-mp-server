@@ -1865,7 +1865,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120681;
+const APP_BUILD = 2026120682;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -4754,6 +4754,33 @@ function safeStandY(x, y, z) {
   return y;
 }
 
+// 下界这边的对应门：第一次进下界时在落点旁边搭一座黑曜石门，否则玩家回不去
+function ensureNetherGate(x, z) {
+  const bx = Math.floor(x) + 4;
+  const bz = Math.floor(z);
+  let surf = netherSurface(bx, bz);
+  if (!Number.isFinite(surf) || surf < NETHER_LAVA_SEA + 2) surf = NETHER_LAVA_SEA + 3;
+  const by = surf + 1;                       // 门内空最下面一格
+  for (let dx = -3; dx <= 4; dx++) {
+    for (let dz = -3; dz <= 4; dz++) {
+      for (let dy = 0; dy <= 6; dy++) setBlock(bx + dx, by + dy, bz + dz, B.AIR);
+      setBlock(bx + dx, by - 1, bz + dz, B.NETHERRACK);
+    }
+  }
+  for (let dx = -1; dx <= 2; dx++) {
+    setBlock(bx + dx, by - 1, bz, B.OBSIDIAN);
+    setBlock(bx + dx, by + 3, bz, B.OBSIDIAN);
+  }
+  for (let dy = 0; dy < 3; dy++) {
+    setBlock(bx - 1, by + dy, bz, B.OBSIDIAN);
+    setBlock(bx + 2, by + dy, bz, B.OBSIDIAN);
+  }
+  for (let dy = 0; dy < 3; dy++) {
+    for (let dx = 0; dx < 2; dx++) setBlock(bx + dx, by + dy, bz, B.NETHER_PORTAL);
+  }
+  return { x: bx + 0.5, y: by, z: bz + 3.6 };
+}
+
 function switchDimension(target) {
   if (!DIM_NAMES[target] || target === dimension) return false;
   if (gameState !== 'playing' && gameState !== 'paused') return false;
@@ -4766,6 +4793,26 @@ function switchDimension(target) {
   player.x = p.x; player.z = p.z;
   player.y = safeStandY(p.x, p.y, p.z);
   player.vx = player.vy = player.vz = 0;
+  // 第一次进下界：落点旁边现搭一座回程门
+  if (target === DIMS.NETHER && !DIM_POS.__netherGateDone) {
+    DIM_POS.__netherGateDone = true;
+    try {
+      const g = ensureNetherGate(player.x, player.z);
+      player.x = g.x; player.z = g.z;
+      player.y = safeStandY(g.x, g.y + 1, g.z);
+    } catch (e) {}
+  }
+  // 回主世界时如果落点正压在传送门上，往 +z 挪开，否则会被立刻又传回去
+  if (target === DIMS.OVERWORLD) {
+    for (let i = 0; i < 4; i++) {
+      const fx = Math.floor(player.x), fz = Math.floor(player.z);
+      const b0 = getBlock(fx, Math.floor(player.y), fz);
+      const b1 = getBlock(fx, Math.floor(player.y) - 1, fz);
+      if (b0 !== B.END_PORTAL && b1 !== B.END_PORTAL && b0 !== B.NETHER_PORTAL && b1 !== B.NETHER_PORTAL) break;
+      player.z += 2.5;
+    }
+    player.y = safeStandY(player.x, player.y, player.z);
+  }
   if (Number.isFinite(p.yaw)) yaw = p.yaw;
   if (Number.isFinite(p.pitch)) pitch = p.pitch;
   // 下界 / 末地没有昼夜循环，进来就按正午亮度算
@@ -4865,8 +4912,10 @@ function checkDimensionPortals() {
     return;
   }
   if (dimension === DIMS.OVERWORLD) {
-    // 主世界搭好 3×3 末地传送门框架（12 块）→ 进入末地
-    if (countEndFrames(bx, Math.floor(player.y) - 1, bz) >= 12) switchDimension(DIMS.END);
+    // 踩上末地传送门方块，或站在 12 块框架围成的门里 → 进入末地
+    const underFeet = getBlock(bx, Math.floor(player.y - 0.2), bz);
+    if (underFeet === B.END_PORTAL) switchDimension(DIMS.END);
+    else if (countEndFrames(bx, Math.floor(player.y) - 1, bz) >= 12) switchDimension(DIMS.END);
   } else if (dimension === DIMS.END) {
     // 末地中央平台站上去回到主世界
     if (Math.hypot(player.x, player.z) < 2.2 && Math.abs(player.y - 61) < 4) {
@@ -6925,9 +6974,10 @@ function buildBorderWall() {
   const tex = configTex(textureLoader.load('assets/block/forcefield.png'));
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set((BORDER_WALL * 2) / 16, WORLD_HEIGHT / 16);
+  // 雾要作用到力场墙：否则站在地图中间也能看到 64 格处的一整片斜纹铺满天空
   const mat = new THREE.MeshBasicMaterial({
     map: tex, transparent: true, opacity: 0.55,
-    side: THREE.DoubleSide, depthWrite: false, fog: false
+    side: THREE.DoubleSide, depthWrite: false, fog: true
   });
   const L = BORDER_WALL * 2;
   const mk = (rotY, x, z) => {
@@ -10350,7 +10400,8 @@ function rebuildWorldMesh(only) {
         // 水按等级变薄：水源满格，流动水越远越浅
         const rboxes = BLOCKS[b].water
           ? [[0, 0, 0, 1, waterHeightAt(x, y, z), 1]]
-          : ((!BLOCKS[b].boxes) ? FULL_BOX : BLOCKS[b].boxes);
+          // 传送门方块没有碰撞箱（能走进去），但必须渲染成一整格紫色光幕
+          : (BLOCKS[b].portal ? FULL_BOX : ((!BLOCKS[b].boxes) ? FULL_BOX : BLOCKS[b].boxes));
 
         rboxes.forEach(box => {
           FACE_DEFS.forEach(face => {
@@ -12016,6 +12067,95 @@ function gameLoop() {
 }
 
 // ===== 游戏流程 =====
+// ===== 主世界预置的"废弃传送门"：下界门 + 末地门，玩家出生就能进去 =====
+function buildStarterPortals(sp) {
+  if (dimension !== DIMS.OVERWORLD) return null;
+  const clampV = v => Math.max(-54, Math.min(54, Math.round(v)));
+  const flatAt = (x, z) => {
+    if (Math.abs(x) > 54 || Math.abs(z) > 54) return null;
+    const h = getHeight(x, z);
+    if (h <= SEA_LEVEL + 1) return null;
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        if (Math.abs(getHeight(x + dx, z + dz) - h) > 1) return null;
+      }
+    }
+    return h;
+  };
+  // 出生点周围扫一圈平地，按和出生点的高差排序，取最平的几处
+  const candidates = [];
+  const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+  for (let i = 0; i < DIRS.length; i++) {
+    for (let d = 8; d <= 18; d++) {
+      const x = clampV(sp.x + DIRS[i][0] * d), z = clampV(sp.z + DIRS[i][1] * d);
+      const h = flatAt(x, z);
+      if (h === null) continue;
+      candidates.push({ x, z, y: h + 1, ground: h, diff: Math.abs(h - sp.y) });
+    }
+  }
+  candidates.sort((a, b) => a.diff - b.diff);
+  const pick = (minDistFrom) => {
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (minDistFrom && Math.hypot(c.x - minDistFrom.x, c.z - minDistFrom.z) < 12) continue;
+      candidates.splice(i, 1);
+      return c;
+    }
+    return null;
+  };
+  // 把门要占的空间挖空（顺便清掉树和草），不然传送门会被树盖住、埋进山体
+  const clearBox = (x0, x1, y0, y1, z0, z1) => {
+    for (let x = x0; x <= x1; x++) {
+      for (let z = z0; z <= z1; z++) {
+        for (let y = y0; y <= y1; y++) {
+          if (getBlock(x, y, z) !== B.AIR) setBlock(x, y, z, B.AIR);
+        }
+      }
+    }
+  };
+  const out = { nether: null, end: null };
+
+  // 1) 下界传送门：4 宽 5 高的黑曜石框，内空 2×3，放完自动点燃
+  const nb = pick(null);
+  if (nb) {
+    const bx = nb.x, by = nb.y, bz = nb.z;
+    clearBox(bx - 3, bx + 4, by, by + 6, bz - 2, bz + 2);
+    for (let dy = 0; dy < 3; dy++) {
+      for (let dx = 0; dx < 2; dx++) setBlock(bx + dx, by + dy, bz, B.AIR);
+    }
+    for (let dx = -1; dx <= 2; dx++) {
+      setBlock(bx + dx, by - 1, bz, B.OBSIDIAN);
+      setBlock(bx + dx, by + 3, bz, B.OBSIDIAN);
+    }
+    for (let dy = 0; dy < 3; dy++) {
+      setBlock(bx - 1, by + dy, bz, B.OBSIDIAN);
+      setBlock(bx + 2, by + dy, bz, B.OBSIDIAN);
+    }
+    setBlock(bx - 2, by - 1, bz + 1, B.OBSIDIAN);
+    setBlock(bx + 3, by - 1, bz - 1, B.OBSIDIAN);
+    try { tryLightNetherPortal(bx, by, bz); } catch (e) {}
+    out.nether = { x: bx + 0.5, y: by, z: bz + 0.5 };
+  }
+
+  // 2) 末地传送门：地面 3×3 环 12 块框架 + 中央传送门
+  const eb = pick(nb);
+  if (eb) {
+    const ex = eb.x, ey = eb.y - 1, ez = eb.z;
+    clearBox(ex - 4, ex + 4, ey + 1, ey + 5, ez - 4, ez + 4);
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        const ax = Math.abs(dx), az = Math.abs(dz);
+        if (ax <= 1 && az <= 1) setBlock(ex + dx, ey, ez + dz, B.END_PORTAL);
+        else if ((ax === 2 || az === 2) && !(ax === 2 && az === 2)) setBlock(ex + dx, ey, ez + dz, B.END_PORTAL_FRAME);
+        else setBlock(ex + dx, ey, ez + dz, B.PURPUR_BLOCK);
+      }
+    }
+    setBlock(ex, ey + 1, ez + 3, B.END_ROD);
+    out.end = { x: ex + 0.5, y: ey + 1, z: ez + 0.5 };
+  }
+  return out;
+}
+
 function startSinglePlayer() {
   const acc = (typeof accCurrent === 'function') ? accCurrent() : null;
   playerName = (acc && acc.username) ? acc.username : 'Test_Name';
@@ -12058,6 +12198,10 @@ async function confirmPlayerName() {
     }
     refreshHotbar();
 
+    // 出生点附近预置废弃传送门（下界门 + 末地门），不用自己攒材料也能试维度
+    let starter = null;
+    try { starter = buildStarterPortals(sp); } catch (e) {}
+
     bsLoadingProgress(60);
 
     setTimeout(() => {
@@ -12079,6 +12223,11 @@ async function confirmPlayerName() {
         gameState = 'playing';
         if (typeof syncMusicWithState === 'function') syncMusicWithState();
         if (typeof applyGraphicsSettings === 'function') applyGraphicsSettings();
+        if (starter && starter.nether) {
+          setTimeout(() => {
+            try { showToast('附近有废弃传送门：黑曜石门进下界，紫黑台面传末地'); } catch (e) {}
+          }, 2600);
+        }
       }, 300);
     }, 100);
   }, 100);
