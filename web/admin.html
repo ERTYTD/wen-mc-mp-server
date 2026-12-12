@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WEN MC 账号管理台</title>
+<link rel="icon" type="image/png" sizes="32x32" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%233f7a1e'/><rect x='22' y='22' width='56' height='56' fill='%238a5a3a'/></svg>">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #171717; color: #e8e8e8;
+    font-family: "Minecraft", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 15px;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 20px; background: #2b2b2b; border-bottom: 2px solid #000;
+    position: sticky; top: 0; z-index: 5;
+  }
+  header h1 { margin: 0; font-size: 22px; font-weight: normal; letter-spacing: 1px; }
+  header .sub { color: #9a9a9a; font-size: 13px; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 16px 60px; }
+  .card { background: #232323; border: 2px solid #000; box-shadow: inset 0 0 0 2px #3a3a3a; padding: 16px; }
+  .gate { max-width: 420px; margin: 12vh auto 0; display: flex; flex-direction: column; gap: 12px; }
+  .gate h2 { margin: 0 0 4px; font-size: 20px; font-weight: normal; }
+  input[type=text], input[type=password] {
+    width: 100%; background: #000; border: 2px solid #8b8b8b; color: #fff;
+    font-family: inherit; font-size: 15px; padding: 10px 12px; outline: none;
+  }
+  input:focus { border-color: #fff; }
+  button {
+    font-family: inherit; font-size: 15px; cursor: pointer; color: #fff;
+    background: #4a4a4a; border: 2px solid #000; padding: 9px 16px;
+    box-shadow: inset 0 0 0 2px #6a6a6a;
+  }
+  button:hover { filter: brightness(1.15); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.danger { background: #7a1e1e; box-shadow: inset 0 0 0 2px #a83a3a; }
+  button.ok { background: #2f6a1e; box-shadow: inset 0 0 0 2px #4c9a2e; }
+  .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .stat { flex: 1 1 160px; background: #232323; border: 2px solid #000; padding: 12px 14px; }
+  .stat b { display: block; font-size: 26px; font-weight: normal; color: #55ff55; }
+  .stat span { color: #9a9a9a; font-size: 13px; }
+  .stat.banned b { color: #ff5555; }
+  .stat.online b { color: #55ffff; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .toolbar input[type=text] { flex: 1 1 260px; }
+  .hint { color: #8a8a8a; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #343434; vertical-align: middle; }
+  th { color: #9a9a9a; font-weight: normal; font-size: 13px; white-space: nowrap; }
+  td.mono { font-family: Consolas, "Courier New", monospace; font-size: 12px; color: #bdbdbd; word-break: break-all; }
+  .tag { display: inline-block; padding: 2px 8px; border: 2px solid #000; font-size: 12px; }
+  .tag.on { background: #1e4a1e; color: #7dff7d; box-shadow: inset 0 0 0 2px #2f6a1e; }
+  .tag.off { background: #3a3a3a; color: #bdbdbd; }
+  .tag.ban { background: #4a1e1e; color: #ff8a8a; box-shadow: inset 0 0 0 2px #7a1e1e; }
+  .empty { text-align: center; color: #8a8a8a; padding: 40px 0; }
+  .err { color: #ff5555; min-height: 18px; font-size: 13px; }
+  .row-actions { display: flex; gap: 6px; }
+  .row-actions button { padding: 6px 10px; font-size: 13px; }
+  dialog {
+    border: 2px solid #000; box-shadow: inset 0 0 0 2px #3a3a3a; background: #232323; color: #e8e8e8;
+    padding: 18px; max-width: 420px; width: 92vw;
+  }
+  dialog::backdrop { background: rgba(0,0,0,.72); }
+  dialog h3 { margin: 0 0 10px; font-weight: normal; font-size: 18px; }
+  dialog .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
+  @media (max-width: 820px) {
+    table, thead, tbody, th, td, tr { display: block; }
+    thead { display: none; }
+    tr { border-bottom: 2px solid #000; padding: 10px 0; }
+    td { border: none; padding: 4px 0; }
+    td::before { content: attr(data-label); color: #8a8a8a; display: inline-block; width: 76px; }
+  }
+
+  /* ===== 直播控制 ===== */
+  .live-grid { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: 16px; align-items: start; }
+  .live-stage {
+    position: relative; width: 100%; aspect-ratio: 16/9; background: #000;
+    border: 2px solid #000; box-shadow: inset 0 0 0 2px #3a3a3a; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .live-stage video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .live-empty { position: absolute; color: #7a7a7a; font-size: 14px; }
+  .live-tag {
+    position: absolute; left: 10px; top: 10px; padding: 3px 9px; font-size: 12px;
+    background: rgba(0,0,0,.6); color: #ddd; border: 1px solid #000;
+  }
+  .live-tag.on { background: #b3261e; color: #fff; }
+  .live-ctl { display: flex; flex-direction: column; gap: 8px; }
+  .live-ctl label { font-size: 13px; color: #9a9a9a; margin-top: 4px; }
+  .live-ctl select {
+    width: 100%; background: #000; color: #eee; border: 2px solid #8b8b8b;
+    font-family: inherit; font-size: 14px; padding: 8px 10px;
+  }
+  .live-meter { height: 10px; background: #000; border: 2px solid #8b8b8b; overflow: hidden; }
+  .live-meter > i { display: block; height: 100%; width: 0%; background: #4c9a2e; transition: width .08s linear; }
+  .live-btns { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+  .live-btns button { flex: 1; min-width: 120px; }
+  .live-live-on { background: #b3261e !important; box-shadow: inset 0 0 0 2px #e0524a !important; }
+  @media (max-width: 760px) { .live-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>WEN MC 账号管理台</h1>
+    <div class="sub">记录所有玩家账号 · 封禁即时踢出（≤2 秒）</div>
+  </div>
+  <div id="head-actions"></div>
+</header>
+
+<div class="wrap">
+  <div id="gate" class="card gate" style="display:none">
+    <h2>输入管理密钥</h2>
+    <input type="password" id="admin-key" placeholder="管理密钥" autocomplete="off">
+    <div class="err" id="gate-err"></div>
+    <button id="gate-btn" onclick="loginAdmin()">进入管理台</button>
+    <div class="hint">密钥由后端环境变量 ADMIN_KEY 决定，默认 TNT123098。</div>
+  </div>
+
+  <div id="panel" style="display:none">
+    <div class="stats">
+      <div class="stat"><b id="st-total">0</b><span>账号总数</span></div>
+      <div class="stat online"><b id="st-online">0</b><span>当前在线</span></div>
+      <div class="stat banned"><b id="st-banned">0</b><span>封禁中</span></div>
+    </div>
+    <div class="toolbar">
+      <input type="text" id="search" placeholder="搜索用户名 / 邮箱 / UUID" oninput="renderTable()">
+      <button onclick="loadAccounts(true)">刷新</button>
+      <span class="hint" id="auto-hint">每 3 秒自动刷新</span>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 6px">直播控制 · Minecraft LIVE 嘉年华 2026</h3>
+      <div class="hint" style="margin-bottom:12px">
+        在这里选摄像头 / 麦克风 / 屏幕共享，点「开始直播」后，玩家在游戏主菜单点击「Minecraft LIVE嘉年华2026」就能看到画面。
+      </div>
+      <div class="live-grid">
+        <div class="live-stage">
+          <video id="live-pv" autoplay muted playsinline></video>
+          <div class="live-empty" id="live-empty">还没有画面 · 先在右侧选择来源</div>
+          <div class="live-tag" id="live-tag">预览</div>
+        </div>
+        <div class="live-ctl">
+          <label>画面来源</label>
+          <select id="live-mode" onchange="liveModeChange()">
+            <option value="camera">摄像头</option>
+            <option value="screen">屏幕共享</option>
+          </select>
+
+          <label>摄像头</label>
+          <select id="live-cam" onchange="liveRestart()"></select>
+
+          <label>麦克风</label>
+          <select id="live-mic" onchange="liveRestart()"></select>
+          <div class="live-meter"><i id="live-meter"></i></div>
+
+          <label>画质</label>
+          <select id="live-quality">
+            <option value="480">480×270 · 省流量</option>
+            <option value="640" selected>640×360 · 流畅</option>
+            <option value="960">960×540 · 清晰</option>
+            <option value="1280">1280×720 · 高清</option>
+          </select>
+
+          <div class="live-btns">
+            <button onclick="liveRefreshDevices()">刷新设备</button>
+            <button onclick="livePickScreen()">选择屏幕 / 窗口</button>
+          </div>
+          <div class="live-btns">
+            <button class="ok" id="live-go" onclick="liveToggleBroadcast()">开始直播</button>
+            <button onclick="liveStopAll()">停止并关闭设备</button>
+          </div>
+          <div class="hint" id="live-status">未开播</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 6px">存储分区</h3>
+      <div class="hint" style="margin-bottom:10px">单人游戏分区 <b>sp/</b>：按账号 UUID 存取，只有登录玩家能读写；多人游戏分区 <b>mp/</b>：每个服务器一个凭证，文件名里带同一凭证的存档才允许该服务器读取。</div>
+      <table>
+        <thead>
+          <tr><th>服务器</th><th>凭证（存档文件名前缀）</th><th>所属分区</th></tr>
+        </thead>
+        <tbody id="srv-rows"></tbody>
+      </table>
+      <div class="hint" id="mp-files" style="margin-top:8px">—</div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 6px">Bug 反馈</h3>
+      <div class="hint" style="margin-bottom:10px">来自 Bug 汇报站（bugs 站）的玩家反馈，在这里改状态，玩家页立刻生效。</div>
+      <div class="toolbar" style="margin:8px 0 12px">
+        <button onclick="loadBugs()">刷新问题</button>
+        <span class="hint" id="bug-count">—</span>
+      </div>
+      <table>
+        <thead>
+          <tr><th>编号</th><th>标题</th><th>模块</th><th>严重度</th><th>投票</th><th>报告人</th><th>提交时间</th><th>状态</th><th>操作</th></tr>
+        </thead>
+        <tbody id="bug-rows"></tbody>
+      </table>
+      <div class="empty" id="bug-empty" style="display:none">暂无反馈</div>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>玩家</th><th>邮箱</th><th>UUID</th><th>注册时间</th><th>最近登录</th><th>状态</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty" style="display:none">暂无账号</div>
+    </div>
+  </div>
+</div>
+
+<dialog id="cape-dialog">
+  <h3>玩家披风</h3>
+  <div class="hint" id="cape-target" style="margin-bottom:10px"></div>
+  <select id="cape-select" style="width:100%;padding:8px">
+    <option value="">（无披风）</option>
+  </select>
+  <div class="hint" style="margin-top:8px">保存后立即推送给在线玩家，游戏内立刻换披风</div>
+  <div class="actions">
+    <button onclick="closeCapeDialog()">取消</button>
+    <button class="ok" onclick="confirmCape()">保存披风</button>
+  </div>
+</dialog>
+
+<dialog id="ban-dialog">
+  <h3>封禁账号</h3>
+  <div class="hint" id="ban-target" style="margin-bottom:10px"></div>
+  <input type="text" id="ban-reason" maxlength="80" placeholder="封禁原因（例如：外挂、违规言论）">
+  <div class="actions">
+    <button onclick="closeBanDialog()">取消</button>
+    <button class="danger" onclick="confirmBan()">确认封禁</button>
+  </dialog>
+
+<script>
+
+// ===== 直播控制 =====
+let liveStream = null;
+let liveTimer = null;
+let liveAudioCtx = null;
+let liveMeterRAF = null;
+let liveOn = false;
+let liveFrames = 0;
+let liveBytes = 0;
+let liveStartedAt = 0;
+
+function liveEl(id) { return document.getElementById(id); }
+function liveStatusText(t) { const e = liveEl('live-status'); if (e) e.textContent = t; }
+
+async function liveRefreshDevices() {
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const cams = devs.filter(d => d.kind === 'videoinput');
+    const mics = devs.filter(d => d.kind === 'audioinput');
+    fillSel('live-cam', cams, '摄像头');
+    fillSel('live-mic', mics, '麦克风');
+  } catch (e) {
+    liveStatusText('读取设备失败：' + e.message);
+  }
+}
+function fillSel(id, list, label) {
+  const sel = liveEl(id);
+  if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = list.map((d, i) => '<option value="' + d.deviceId + '">' +
+    (d.label || (label + ' ' + (i + 1))) + '</option>').join('') || '<option value="">（未找到设备）</option>';
+  if (cur && Array.from(sel.options).some(o => o.value === cur)) sel.value = cur;
+}
+function liveModeChange() {
+  if (liveEl('live-mode').value === 'screen') { livePickScreen(); }
+  else { liveRestart(); }
+}
+function liveAttach(stream, tagText) {
+  const pv = liveEl('live-pv');
+  pv.srcObject = stream;
+  pv.play().catch(() => {});
+  liveEl('live-empty').style.display = 'none';
+  liveEl('live-tag').textContent = tagText || '预览';
+  liveSetupMeter(stream);
+}
+function liveTeardown() {
+  if (liveMeterRAF) { cancelAnimationFrame(liveMeterRAF); liveMeterRAF = null; }
+  if (liveAudioCtx) { try { liveAudioCtx.close(); } catch (e) {} liveAudioCtx = null; }
+  const m = liveEl('live-meter'); if (m) m.style.width = '0%';
+  if (liveStream) { liveStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); liveStream = null; }
+  const pv = liveEl('live-pv'); if (pv) pv.srcObject = null;
+  const em = liveEl('live-empty'); if (em) em.style.display = '';
+}
+function liveSetupMeter(stream) {
+  const aud = stream.getAudioTracks();
+  if (!aud.length) { const m = liveEl('live-meter'); if (m) m.style.width = '0%'; return; }
+  try {
+    liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = liveAudioCtx.createMediaStreamSource(stream);
+    const an = liveAudioCtx.createAnalyser();
+    an.fftSize = 512;
+    src.connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const tick = () => {
+      an.getByteTimeDomainData(buf);
+      let peak = 0;
+      for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
+      const pct = Math.min(100, Math.round(peak / 128 * 100 * 2.2));
+      const m = liveEl('live-meter');
+      if (m) { m.style.width = pct + '%'; m.style.background = pct > 80 ? '#b3261e' : (pct > 55 ? '#c9a227' : '#4c9a2e'); }
+      liveMeterRAF = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (e) {}
+}
+async function liveRestart() {
+  if (liveEl('live-mode').value === 'screen') return;
+  await liveStartCamera();
+}
+async function liveStartCamera() {
+  const wasOn = liveOn;
+  if (wasOn) liveStopBroadcast();
+  liveTeardown();
+  const camId = liveEl('live-cam').value;
+  const micId = liveEl('live-mic').value;
+  const v = camId ? { deviceId: { exact: camId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 1280 }, height: { ideal: 720 } };
+  const a = micId ? { deviceId: { exact: micId } } : true;
+  try {
+    liveStream = await navigator.mediaDevices.getUserMedia({ video: v, audio: a });
+    liveAttach(liveStream, '摄像头预览');
+    await liveRefreshDevices();
+    liveStatusText('摄像头已就绪，点「开始直播」推给玩家');
+  } catch (e) {
+    liveStatusText('打开摄像头失败：' + (e.name === 'NotAllowedError' ? '被浏览器拒绝，请允许摄像头权限' : e.message));
+  }
+}
+async function livePickScreen() {
+  const wasOn = liveOn;
+  if (wasOn) liveStopBroadcast();
+  liveTeardown();
+  try {
+    const ds = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: false });
+    liveEl('live-mode').value = 'screen';
+    const micId = liveEl('live-mic').value;
+    try {
+      const mic = await navigator.mediaDevices.getUserMedia({ audio: micId ? { deviceId: { exact: micId } } : true });
+      mic.getAudioTracks().forEach(t => ds.addTrack(t));
+    } catch (e) {}
+    liveStream = ds;
+    liveAttach(ds, '屏幕共享预览');
+    ds.getVideoTracks()[0].addEventListener('ended', () => { liveStopAll(); });
+    liveStatusText('屏幕共享已就绪，点「开始直播」推给玩家');
+  } catch (e) {
+    if (e.name !== 'NotAllowedError') liveStatusText('屏幕共享失败：' + e.message);
+    liveEl('live-mode').value = 'camera';
+  }
+}
+function liveToggleBroadcast() {
+  if (liveOn) { liveStopBroadcast(); return; }
+  if (!liveStream) { liveStatusText('先选择摄像头或屏幕共享'); return; }
+  const w = parseInt(liveEl('live-quality').value, 10) || 640;
+  const h = Math.round(w * 9 / 16);
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d');
+  const pv = liveEl('live-pv');
+  liveFrames = 0; liveBytes = 0; liveStartedAt = Date.now();
+  liveOn = true;
+  liveEl('live-go').textContent = '停止直播';
+  liveEl('live-go').classList.add('live-live-on');
+  liveEl('live-tag').textContent = '🔴 LIVE';
+  liveEl('live-tag').classList.add('on');
+  liveStatusText('正在直播… 0 帧');
+  let busy = false;
+  liveTimer = setInterval(async () => {
+    if (busy || !pv.videoWidth) return;
+    busy = true;
+    try {
+      cx.drawImage(pv, 0, 0, w, h);
+      const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.6));
+      if (blob) {
+        const r = await fetch(API + '/api/live/frame?key=' + encodeURIComponent(adminKey), {
+          method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob
+        });
+        if (r.ok) {
+          liveFrames++; liveBytes += blob.size;
+          const sec = Math.max(1, Math.round((Date.now() - liveStartedAt) / 1000));
+          liveStatusText('正在直播 · ' + liveFrames + ' 帧 · ' + (liveBytes / 1024 / 1024).toFixed(1) + ' MB · 已播 ' + sec + ' 秒');
+        } else {
+          liveStatusText('推流被拒绝（HTTP ' + r.status + '），检查管理密钥');
+        }
+      }
+    } catch (e) {
+      liveStatusText('推流中断：' + e.message);
+    } finally { busy = false; }
+  }, 180);
+}
+function liveStopBroadcast() {
+  if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+  liveOn = false;
+  const btn = liveEl('live-go');
+  if (btn) { btn.textContent = '开始直播'; btn.classList.remove('live-live-on'); }
+  const tag = liveEl('live-tag');
+  if (tag) { tag.textContent = '预览'; tag.classList.remove('on'); }
+  liveStatusText('已停止直播');
+}
+function liveStopAll() {
+  liveStopBroadcast();
+  liveTeardown();
+  liveStatusText('设备已关闭');
+}
+
+const DEFAULT_API = 'https://wen-mc-mp-server-production.up.railway.app';
+const API = new URLSearchParams(location.search).get('api') || DEFAULT_API;
+let adminKey = '';
+let accounts = [];
+let banTargetEmail = '';
+let refreshTimer = null;
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function fmtTime(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+async function apiJSON(path, opts) {
+  const res = await fetch(API + path, Object.assign({ mode: 'cors' }, opts || {}));
+  let data = null;
+  try { data = await res.json(); } catch (e) {}
+  return Object.assign({ httpStatus: res.status }, data || { ok: false, error: '服务器无响应' });
+}
+
+function loginAdmin() {
+  const key = document.getElementById('admin-key').value.trim();
+  if (!key) { document.getElementById('gate-err').textContent = '请输入管理密钥'; return; }
+  adminKey = key;
+  loadAccounts(true);
+}
+
+function showPanel() {
+  document.getElementById('gate').style.display = 'none';
+  document.getElementById('panel').style.display = 'block';
+  document.getElementById('head-actions').innerHTML =
+    '<button onclick="logoutAdmin()">退出管理</button>';
+  loadBugs();
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => loadAccounts(false), 3000);
+  if (window._bugTimer) clearInterval(window._bugTimer);
+  window._bugTimer = setInterval(() => loadBugs(), 15000);
+}
+
+function logoutAdmin() {
+  adminKey = '';
+  accounts = [];
+  if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+  if (window._bugTimer) { clearInterval(window._bugTimer); window._bugTimer = null; }
+  document.getElementById('panel').style.display = 'none';
+  document.getElementById('gate').style.display = 'flex';
+  document.getElementById('head-actions').innerHTML = '';
+  document.getElementById('gate-err').textContent = '';
+}
+
+const BUG_STATUS = [['open','待处理'],['triage','分析中'],['confirmed','已确认'],['fixed','已修复'],['wontfix','不修'],['duplicate','重复']];
+const BUG_SITE = 'https://4m1eq3tsq7864.doubao.link/app/app_17kecpkxsbt';
+const SEV_CN = { crash:'崩溃', major:'严重', minor:'一般', trivial:'轻微' };
+let bugs = [];
+
+async function loadBugs() {
+  if (!adminKey) return;
+  const d = await apiJSON('/api/admin/bugs?key=' + encodeURIComponent(adminKey));
+  if (!d.ok) { document.getElementById('bug-count').textContent = d.error || '读取失败'; return; }
+  bugs = d.bugs || [];
+  const c = d.counts || {};
+  const open = (c.open || 0) + (c.triage || 0) + (c.confirmed || 0);
+  document.getElementById('bug-count').textContent = '共 ' + (d.total || 0) + ' 条 · 待处理 ' + open + ' 条';
+  renderBugRows();
+}
+
+function renderBugRows() {
+  const tb = document.getElementById('bug-rows');
+  document.getElementById('bug-empty').style.display = bugs.length ? 'none' : 'block';
+  tb.innerHTML = bugs.map(b => {
+    const sel = '<select onchange="setBugStatus(\'' + b.id + '\', this.value)" style="font-family:inherit;font-size:13px;background:#000;color:#fff;border:2px solid #8b8b8b;padding:3px 6px">'
+      + BUG_STATUS.map(x => '<option value="' + x[0] + '"' + (b.status === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>';
+    return '<tr>'
+      + '<td>' + esc(b.id) + '</td>'
+      + '<td style="max-width:320px">' + esc(b.title) + '</td>'
+      + '<td>' + esc(b.module || '—') + '</td>'
+      + '<td>' + esc(SEV_CN[b.severity] || b.severity) + '</td>'
+      + '<td>' + (b.votes || 0) + '</td>'
+      + '<td>' + esc(b.reporter || '匿名') + '</td>'
+      + '<td>' + fmtTime(b.createdAt) + '</td>'
+      + '<td>' + sel + '</td>'
+      + '<td><a href="' + BUG_SITE + '/#/issue/' + b.id + '" target="_blank" rel="noopener" style="color:#7dd3fc">查看</a></td>'
+      + '</tr>';
+  }).join('');
+}
+
+async function setBugStatus(id, status) {
+  const d = await apiJSON('/api/bugs/' + id + '/status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: adminKey, status: status })
+  });
+  if (!d.ok) { alert('改状态失败：' + (d.error || '未知')); }
+  loadBugs();
+}
+
+async function loadAccounts(fromLogin) {
+  if (!adminKey) return;
+  const d = await apiJSON('/api/acc/list?key=' + encodeURIComponent(adminKey));
+  if (!d.ok) {
+    if (fromLogin) document.getElementById('gate-err').textContent = d.error || '读取失败';
+    return;
+  }
+  accounts = d.accounts || [];
+  if (fromLogin) showPanel();
+  renderStats();
+  renderTable();
+  loadServers();
+}
+
+async function loadServers() {
+  if (!adminKey) return;
+  const d = await apiJSON('/api/mp/servers?key=' + encodeURIComponent(adminKey));
+  const rows = document.getElementById('srv-rows');
+  const note = document.getElementById('mp-files');
+  if (!d.ok) { note.textContent = '分区读取失败：' + (d.error || ''); return; }
+  const servers = d.servers || [];
+  rows.innerHTML = servers.map(s =>
+    '<tr><td>' + esc(s.name) + ' <span class="hint">' + esc(s.code) + '</span></td>' +
+    '<td><code>' + esc(s.token) + '</code></td><td>' + esc(s.partition || 'mp/') + '</td></tr>'
+  ).join('') || '<tr><td colspan="3">暂无服务器</td></tr>';
+  note.textContent = '多人分区文件命名规则：<凭证>_<文件名>.json，例如 ' +
+    (servers[0] ? servers[0].token + '_world.json' : '凭证_world.json');
+}
+
+function renderStats() {
+  const total = accounts.length;
+  const online = accounts.filter(a => a.online).length;
+  const banned = accounts.filter(a => a.banned).length;
+  document.getElementById('st-total').textContent = total;
+  document.getElementById('st-online').textContent = online;
+  document.getElementById('st-banned').textContent = banned;
+}
+
+function renderTable() {
+  const q = (document.getElementById('search').value || '').trim().toLowerCase();
+  const list = accounts.filter(a => {
+    if (!q) return true;
+    return (a.username || '').toLowerCase().includes(q)
+      || (a.email || '').toLowerCase().includes(q)
+      || (a.uuid || '').toLowerCase().includes(q);
+  });
+  const rows = document.getElementById('rows');
+  const empty = document.getElementById('empty');
+  if (!list.length) {
+    rows.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  rows.innerHTML = list.map(a => {
+    const status = a.banned
+      ? '<span class="tag ban">已封禁</span>'
+      : (a.online ? '<span class="tag on">在线</span>' : '<span class="tag off">离线</span>');
+    const action = a.banned
+      ? '<button class="ok" onclick="unban(\'' + esc(a.email) + '\')">解封</button>'
+      : '<button class="danger" onclick="openBanDialog(\'' + esc(a.email) + '\')">封禁</button>';
+    return '<tr>' +
+      '<td data-label="玩家">' + esc(a.username) + '</td>' +
+      '<td data-label="邮箱">' + esc(a.email) + '</td>' +
+      '<td data-label="UUID" class="mono">' + esc((a.uuid || '').slice(0, 13)) + '…</td>' +
+      '<td data-label="注册时间">' + fmtTime(a.created) + '</td>' +
+      '<td data-label="最近登录">' + fmtTime(a.lastLogin) + '</td>' +
+      '<td data-label="状态">' + status + (a.banned && a.bannedReason ? '<div class="hint">' + esc(a.bannedReason) + '</div>' : '') + '</td>' +
+      '<td data-label="操作"><div class="row-actions">' +
+        '<button class="ok" title="发放/收回披风" onclick="openCapeDialog(\'' + esc(a.email) + '\')">披风' + (a.cape ? '·' + esc(CAPE_LABEL[a.cape] || a.cape) : '') + '</button>' +
+        action + '</div></td>' +
+    '</tr>';
+  }).join('');
+}
+
+const CAPES_META = [{"id": "pancake", "name": "薄煎饼披风", "short": "薄煎饼", "cat": "线上活动"}, {"id": "migrator", "name": "迁移者披风 [仅JE]", "short": "迁移者", "cat": "线上活动"}, {"id": "vanilla", "name": "原版披风", "short": "原版", "cat": "线上活动"}, {"id": "common", "name": "普通披风", "short": "普通", "cat": "线上活动"}, {"id": "founder", "name": "创始人披风", "short": "创始人", "cat": "线上活动"}, {"id": "pride", "name": "进步骄傲披风 [仅BE]", "short": "进步骄傲", "cat": "线上活动"}, {"id": "cherry", "name": "樱花披风", "short": "樱花", "cat": "线上活动"}, {"id": "follower", "name": "追随者披风", "short": "追随者", "cat": "线上活动"}, {"id": "purple", "name": "紫色心形披风", "short": "紫色心形", "cat": "线上活动"}, {"id": "anniversary", "name": "15 周年纪念披风", "short": "15 周年", "cat": "线上活动"}, {"id": "mcc15", "name": "MCC 15 周年披风", "short": "MCC 15 周年", "cat": "线上活动"}, {"id": "office", "name": "Mojang 办公室披风", "short": "Mojang 办公室", "cat": "线上活动"}, {"id": "home", "name": "家园披风", "short": "家园", "cat": "线上活动"}, {"id": "menace", "name": "入侵披风", "short": "入侵", "cat": "线上活动"}, {"id": "yearn", "name": "渴望披风", "short": "渴望", "cat": "线上活动"}, {"id": "copper", "name": "铜披风", "short": "铜", "cat": "线上活动"}, {"id": "zombie", "name": "僵尸马披风", "short": "僵尸马", "cat": "线上活动"}, {"id": "builder", "name": "建造者披风", "short": "建造者", "cat": "线上活动"}, {"id": "twisted", "name": "扭曲披风", "short": "扭曲", "cat": "线上活动"}, {"id": "hero", "name": "英雄披风", "short": "英雄", "cat": "线上活动"}, {"id": "aurora", "name": "极光披风", "short": "极光", "cat": "线上活动"}, {"id": "snowgolem", "name": "雪傀儡披风", "short": "雪傀儡", "cat": "线上活动"}, {"id": "experience", "name": "Minecraft Experience 披风", "short": "MC Experience", "cat": "线下活动"}, {"id": "moonlight", "name": "Moonlight Trail 披风", "short": "Moonlight Trail", "cat": "线下活动"}, {"id": "crafter", "name": "工匠披风", "short": "工匠", "cat": "线下活动"}, {"id": "minecon2011", "name": "MINECON 2011 参与者披风", "short": "MINECON 2011", "cat": "MINECON 披风"}, {"id": "minecon2012", "name": "MINECON 2012 参与者披风", "short": "MINECON 2012", "cat": "MINECON 披风"}, {"id": "minecon2013", "name": "MINECON 2013 参与者披风", "short": "MINECON 2013", "cat": "MINECON 披风"}, {"id": "minecon2015", "name": "MINECON 2015 参与者披风", "short": "MINECON 2015", "cat": "MINECON 披风"}, {"id": "minecon2016", "name": "MINECON 2016 参与者披风", "short": "MINECON 2016", "cat": "MINECON 披风"}, {"id": "scrolls", "name": "Scrolls 披风", "short": "Scrolls", "cat": "社区贡献披风"}, {"id": "cobalt", "name": "Cobalt 披风", "short": "Cobalt", "cat": "社区贡献披风"}, {"id": "translator", "name": "Crowdin 翻译者披风", "short": "Crowdin 译者", "cat": "社区贡献披风"}, {"id": "translator-cn", "name": "Crowdin 中文翻译者披风", "short": "Crowdin 中文译者", "cat": "社区贡献披风"}, {"id": "mojira", "name": "Mojira 管理者披风", "short": "Mojira 管理者", "cat": "社区贡献披风"}, {"id": "realms", "name": "Realms 地图制作者披风", "short": "Realms 制图者", "cat": "社区贡献披风"}, {"id": "mojang-classic", "name": "旧版 Mojang 披风 [仅JE]", "short": "旧版 Mojang", "cat": "职员披风"}, {"id": "xbox", "name": "微软 Xbox 披风 [仅XB360]", "short": "微软 Xbox", "cat": "职员披风"}, {"id": "4j", "name": "4J Studios 披风 [仅XB360]", "short": "4J Studios", "cat": "职员披风"}, {"id": "mojang", "name": "Mojang 披风 [仅JE]", "short": "Mojang", "cat": "职员披风"}, {"id": "mojang-studios", "name": "Mojang Studios 披风", "short": "Mojang Studios", "cat": "职员披风"}, {"id": "bacon", "name": "培根披风", "short": "培根", "cat": "个人披风"}, {"id": "millionth", "name": "一百万披风", "short": "一百万", "cat": "个人披风"}, {"id": "db", "name": "dB 披风", "short": "dB", "cat": "个人披风"}, {"id": "snowman", "name": "雪人披风", "short": "雪人", "cat": "个人披风"}, {"id": "cheapsk0t", "name": "cheapsk0t 的披风", "short": "cheapsk0t", "cat": "个人披风"}, {"id": "spade", "name": "黑桃披风", "short": "黑桃", "cat": "个人披风"}, {"id": "prismarine", "name": "海晶石披风", "short": "海晶石", "cat": "个人披风"}, {"id": "turtle", "name": "海龟披风", "short": "海龟", "cat": "个人披风"}, {"id": "birthday", "name": "生日披风", "short": "生日", "cat": "个人披风"}, {"id": "valentine", "name": "情人节披风", "short": "情人节", "cat": "个人披风"}, {"id": "oxeye", "name": "Oxeye 披风", "short": "Oxeye", "cat": "个人披风"}, {"id": "blueprint", "name": "蓝图披风", "short": "蓝图", "cat": "个人披风"}, {"id": "xmas2010", "name": "2010 圣诞节披风 [仅JE]", "short": "2010 圣诞", "cat": "临时披风"}, {"id": "newyear", "name": "新年披风 [仅JE]", "short": "新年", "cat": "临时披风"}, {"id": "xbox1", "name": "Xbox 1 周岁披风 [仅XB360]", "short": "Xbox 1 周岁", "cat": "临时披风"}, {"id": "caep-awesom", "name": "Awesom caep", "short": "Awesom caep", "cat": "Java 版 23w13a_or_b 披风"}, {"id": "caep-blonk", "name": "Blonk caep", "short": "Blonk caep", "cat": "Java 版 23w13a_or_b 披风"}, {"id": "caep-nocircle", "name": "No-Circle caep", "short": "No-Circle caep", "cat": "Java 版 23w13a_or_b 披风"}, {"id": "caep-nyan", "name": "Nyan caep", "short": "Nyan caep", "cat": "Java 版 23w13a_or_b 披风"}, {"id": "caep-squid", "name": "Squid caep", "short": "Squid caep", "cat": "Java 版 23w13a_or_b 披风"}, {"id": "caep-vet", "name": "Veterinarian caep", "short": "Veterinarian caep", "cat": "Java 版 23w13a_or_b 披风"}, {"id": "sp-minecon2011", "name": "MINECON 2011 皮肤包披风", "short": "MINECON 2011", "cat": "皮肤包披风"}, {"id": "sp-minecon2012", "name": "MINECON 2012 皮肤包披风", "short": "MINECON 2012", "cat": "皮肤包披风"}, {"id": "sp-minecon2013", "name": "MINECON 2013 皮肤包披风", "short": "MINECON 2013", "cat": "皮肤包披风"}, {"id": "sp-minecon2015", "name": "MINECON 2015 皮肤包披风", "short": "MINECON 2015", "cat": "皮肤包披风"}, {"id": "sp-minecon2016", "name": "MINECON 2016 皮肤包披风", "short": "MINECON 2016", "cat": "皮肤包披风"}];
+const CAPE_LABEL = {};
+CAPES_META.forEach(c => { CAPE_LABEL[c.id] = c.short; });
+function buildCapeSelect() {
+  const sel = document.getElementById('cape-select');
+  if (!sel || sel.dataset.built) return;
+  const cats = [];
+  CAPES_META.forEach(c => { if (cats.indexOf(c.cat) < 0) cats.push(c.cat); });
+  cats.forEach(cat => {
+    const g = document.createElement('optgroup');
+    g.label = cat;
+    CAPES_META.filter(c => c.cat === cat).forEach(c => {
+      const o = document.createElement('option');
+      o.value = c.id; o.textContent = c.name; g.appendChild(o);
+    });
+    sel.appendChild(g);
+  });
+  sel.dataset.built = '1';
+}
+buildCapeSelect();
+let capeTargetEmail = '';
+function openCapeDialog(email) {
+  capeTargetEmail = email;
+  const acc = accounts.find(a => a.email === email);
+  document.getElementById('cape-target').textContent = acc ? (acc.username + ' · ' + acc.email) : email;
+  document.getElementById('cape-select').value = (acc && acc.cape) || '';
+  document.getElementById('cape-dialog').showModal();
+}
+function closeCapeDialog() { document.getElementById('cape-dialog').close(); }
+async function confirmCape() {
+  const cape = document.getElementById('cape-select').value;
+  const d = await apiJSON('/api/acc/cape', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: adminKey, email: capeTargetEmail, cape: cape })
+  });
+  closeCapeDialog();
+  if (!d.ok) { alert(d.error || '设置披风失败'); return; }
+  await loadAccounts(false);
+}
+
+function openBanDialog(email) {
+  banTargetEmail = email;
+  const acc = accounts.find(a => a.email === email);
+  document.getElementById('ban-target').textContent = acc ? (acc.username + ' · ' + acc.email) : email;
+  document.getElementById('ban-reason').value = '违反服务器规则';
+  document.getElementById('ban-dialog').showModal();
+}
+function closeBanDialog() {
+  document.getElementById('ban-dialog').close();
+}
+async function confirmBan() {
+  const reason = document.getElementById('ban-reason').value.trim() || '违反服务器规则';
+  const d = await apiJSON('/api/acc/ban', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: adminKey, email: banTargetEmail, banned: true, reason: reason })
+  });
+  closeBanDialog();
+  if (!d.ok) { alert(d.error || '封禁失败'); return; }
+  await loadAccounts(false);
+}
+async function unban(email) {
+  const d = await apiJSON('/api/acc/ban', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: adminKey, email: email, banned: false })
+  });
+  if (!d.ok) { alert(d.error || '解封失败'); return; }
+  await loadAccounts(false);
+}
+
+(function init() {
+  document.getElementById('gate').style.display = 'flex';
+  document.getElementById('admin-key').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') loginAdmin();
+  });
+})();
+</script>
+</body>
+</html>

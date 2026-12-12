@@ -1681,6 +1681,32 @@ const httpServer = http.createServer(async (req, res) => {
       });
     }
 
+    // 直播推流：管理台每帧 POST 原始 JPEG，观众 GET 最新一帧
+    if (accPath === '/api/live/frame') {
+      if (req.method === 'POST') {
+        const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
+        if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+        const buf = await new Promise((resolve) => {
+          const chunks = []; let n = 0;
+          req.on('data', (c) => { n += c.length; if (n > 2 * 1024 * 1024) { req.destroy(); } else chunks.push(c); });
+          req.on('end', () => resolve(Buffer.concat(chunks)));
+          req.on('error', () => resolve(Buffer.alloc(0)));
+        });
+        if (!buf.length) return json(res, 400, { ok: false, error: '空帧' });
+        global.__liveFrame = { buf, at: Date.now() };
+        if (typeof global.__liveFrameLog !== 'object' || !global.__liveFrameLog) global.__liveFrameLog = { count: 0, since: Date.now() };
+        global.__liveFrameLog.count += 1;
+        return json(res, 200, { ok: true, bytes: buf.length });
+      }
+      const f = global.__liveFrame;
+      if (!f || Date.now() - f.at > 20000) return json(res, 404, { ok: false, live: false });
+      res.writeHead(200, {
+        'content-type': 'image/jpeg', 'content-length': f.buf.length,
+        'cache-control': 'no-store, no-cache, must-revalidate', 'access-control-allow-origin': '*'
+      });
+      return res.end(f.buf);
+    }
+
     if (accPath === '/api/live/comment' && req.method === 'POST') {
       const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
       global.__liveSeen = global.__liveSeen || {};

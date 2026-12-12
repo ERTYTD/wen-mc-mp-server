@@ -756,6 +756,130 @@ html.xbox-mode .touch-btn { display: none !important; }
   pointer-events: auto; overflow: hidden;
 }
 #market-screen.active { display: flex; }
+
+/* ===== Minecraft LIVE 嘉年华 2026 直播页 ===== */
+#live-screen {
+  position: fixed; inset: 0; z-index: 160; display: none;
+  background: #0e0f12;
+  background-image: radial-gradient(circle at 50% 0%, #23262e 0%, #0b0c0f 70%);
+  pointer-events: auto; overflow: hidden;
+  font-family: inherit;
+}
+#live-screen.active { display: block; }
+.live-head {
+  position: absolute; top: 0; left: 0; right: 0; height: 56px; z-index: 6;
+  display: flex; align-items: center; gap: 14px;
+  padding: 8px 14px; background: #17181c; border-bottom: 2px solid #000;
+  box-shadow: inset 0 -2px 0 rgba(255,255,255,0.05);
+}
+.live-back {
+  background: #3a3d45; color: #fff; border: 2px solid #000; padding: 7px 12px;
+  font-family: inherit; font-size: 13px; cursor: pointer;
+  box-shadow: inset 2px 2px 0 rgba(255,255,255,0.15), inset -2px -2px 0 rgba(0,0,0,0.35);
+}
+.live-back:hover { filter: brightness(1.15); }
+.live-logo { height: 38px; width: auto; image-rendering: pixelated; }
+.live-badge {
+  margin-left: auto; display: flex; align-items: center; gap: 6px;
+  background: #c62828; color: #fff; font-size: 13px; padding: 5px 12px;
+  border: 2px solid #000; letter-spacing: 1px;
+  box-shadow: inset 2px 2px 0 rgba(255,255,255,0.22), inset -2px -2px 0 rgba(0,0,0,0.35);
+}
+.live-dot { width: 9px; height: 9px; background: #fff; border-radius: 50%; animation: livePulse 1.4s infinite; }
+@keyframes livePulse { 0%,100% { opacity: 1 } 50% { opacity: .25 } }
+.live-body { position: absolute; top: 56px; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; padding: 12px; min-height: 0; }
+.live-main { flex: 1 1 auto; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.live-stage {
+  position: relative; flex: 1 1 auto; min-height: 0; background: #000;
+  border: 2px solid #000; box-shadow: inset 0 0 0 2px #2a2d34;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.live-stage iframe, .live-stage video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.live-placeholder { text-align: center; color: #e8e8e8; padding: 20px; }
+.lp-title { font-size: 26px; text-shadow: 2px 2px 0 #000; letter-spacing: 2px; }
+.lp-sub { margin-top: 10px; font-size: 15px; color: #9fb3c8; }
+.lp-hint { margin-top: 16px; font-size: 13px; color: #7d8794; }
+.live-viewers {
+  position: absolute; left: 10px; top: 10px; z-index: 3;
+  background: rgba(0,0,0,.62); color: #fff; font-size: 12px; padding: 4px 9px; border: 1px solid #000;
+}
+.live-gear {
+  position: absolute; right: 10px; top: 10px; z-index: 3;
+  width: 30px; height: 30px; background: rgba(0,0,0,.62); color: #cfd6df;
+  border: 1px solid #000; cursor: pointer; font-size: 14px; line-height: 1;
+}
+.live-gear:hover { color: #fff; filter: brightness(1.2); }
+.live-actions {
+  flex: 0 0 auto; display: flex; gap: 10px; padding: 10px;
+  background: #17181c; border: 2px solid #000;
+  box-shadow: inset 2px 2px 0 rgba(255,255,255,0.05);
+}
+.live-act {
+  flex: 1; background: #3a3d45; color: #fff; border: 2px solid #000;
+  padding: 10px 12px; font-family: inherit; font-size: 14px; cursor: pointer;
+  box-shadow: inset 2px 2px 0 rgba(255,255,255,0.15), inset -2px -2px 0 rgba(0,0,0,0.35);
+  transition: filter .1s;
+}
+.live-act:hover { filter: brightness(1.15); }
+.live-act:active { transform: translateY(1px); }
+.live-act.on { background: #4f8b2f; }
+.live-chat {
+  flex: 0 0 330px; display: flex; flex-direction: column; min-height: 0;
+  background: #17181c; border: 2px solid #000;
+  box-shadow: inset 2px 2px 0 rgba(255,255,255,0.05);
+}
+.live-chat-title {
+  flex: 0 0 auto; padding: 10px 12px; font-size: 15px; color: #fff;
+  border-bottom: 2px solid #000; background: #22252b; letter-spacing: 1px;
+}
+.live-chat-title span { color: #9fb3c8; font-size: 13px; margin-left: 6px; }
+.live-chat-list { flex: 1 1 auto; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; }
+.live-chat-list::-webkit-scrollbar { width: 8px; }
+.live-chat-list::-webkit-scrollbar-thumb { background: #3f444d; }
+.lc-item { font-size: 13px; line-height: 1.5; color: #e6e6e6; word-break: break-word; }
+.lc-name { color: #7fd36b; margin-right: 6px; }
+.lc-name.mine { color: #ffd75e; }
+.lc-time { color: #6b7280; font-size: 11px; margin-left: 6px; }
+.lc-empty { color: #6b7280; font-size: 13px; text-align: center; margin-top: 20px; }
+.live-chat-send {
+  flex: 0 0 auto; display: flex; gap: 8px; padding: 10px; border-top: 2px solid #000; background: #1d1f24;
+}
+.live-chat-send input {
+  flex: 1 1 auto; min-width: 0; background: #0b0c0f; color: #fff; border: 2px solid #000;
+  padding: 9px 10px; font-family: inherit; font-size: 13px; outline: none;
+  box-shadow: inset 2px 2px 0 rgba(0,0,0,0.6);
+}
+.live-chat-send input:focus { box-shadow: inset 2px 2px 0 rgba(0,0,0,0.6), 0 0 0 2px #4f8b2f; }
+.live-chat-send button {
+  flex: 0 0 auto; background: #4f8b2f; color: #fff; border: 2px solid #000; padding: 9px 14px;
+  font-family: inherit; font-size: 13px; cursor: pointer;
+  box-shadow: inset 2px 2px 0 rgba(255,255,255,0.2), inset -2px -2px 0 rgba(0,0,0,0.35);
+}
+.live-chat-send button:hover { filter: brightness(1.15); }
+@media (max-width: 900px) {
+  .live-body { flex-direction: column; }
+  .live-main { flex: 0 0 auto; }
+  .live-stage { flex: 0 0 auto; height: 150px; }
+  .live-chat { flex: 1 1 auto; min-height: 0; }
+  .live-logo { height: 30px; }
+  .live-actions { padding: 8px; }
+  .live-act { padding: 8px 10px; font-size: 13px; }
+}
+@media (max-height: 520px) {
+  .live-head { padding: 5px 10px; }
+  .live-logo { height: 28px; }
+  .live-body { padding: 8px; gap: 8px; }
+  .lp-title { font-size: 19px; }
+  .live-act { padding: 7px 8px; font-size: 12px; }
+  .live-stage { height: 132px; flex: 0 0 auto; }
+  .live-chat { flex: 1 1 auto; min-height: 0; }
+  .live-chat-title { padding: 6px 10px; font-size: 13px; }
+  .live-chat-send { padding: 7px 8px; gap: 6px; }
+  .live-chat-send input, .live-chat-send button { padding: 7px 9px; font-size: 12px; }
+  .live-chat-list { padding: 7px 9px; gap: 6px; }
+  .lc-item { font-size: 12px; }
+}
+
 .market-nav {
   display: flex; align-items: center; justify-content: space-between;
   padding: 10px 14px; background: #2e2e2e;
@@ -1524,7 +1648,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
   <div class="button-container" id="main-buttons">
     <button class="mc-button" onclick="openWorldCreate()">单人游戏</button>
     <button class="mc-button" id="btn-multiplayer" onclick="showServerList()">多人游戏</button>
-    <button class="mc-button" id="btn-market" onclick="openMarket()">Minecraft LIVE嘉年华2026</button>
+    <button class="mc-button" id="btn-market" onclick="openLive()">Minecraft LIVE嘉年华2026</button>
     <button class="mc-button m-only small-btn" onclick="showToast('语言设置（演示）')">语言</button>
     <button class="mc-button m-only small-btn" id="btn-settings-m" onclick="openGraphicsMenu()">选项</button>
   </div>
@@ -1828,6 +1952,44 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
     </div>
   </div>
 </div>
+
+<!-- Minecraft LIVE 嘉年华 2026 直播页 -->
+<div id="live-screen">
+  <div class="live-head">
+    <button class="live-back" onclick="closeLive()">◀ 返回</button>
+    <img class="live-logo" src="assets/logo-java.png" alt="Minecraft LIVE">
+    <div class="live-badge"><span class="live-dot"></span>LIVE 2026</div>
+  </div>
+  <div class="live-body">
+    <div class="live-main">
+      <div class="live-stage" id="live-stage">
+        <div class="live-placeholder" id="live-placeholder">
+          <div class="lp-title">直播尚未开始</div>
+          <div class="lp-sub">Minecraft LIVE 嘉年华 2026</div>
+          <div class="lp-hint">开播后这里会显示直播画面</div>
+        </div>
+        <iframe id="live-iframe" style="display:none" allowfullscreen allow="autoplay; fullscreen"></iframe>
+        <video id="live-video" style="display:none" controls playsinline></video>
+        <div class="live-viewers" id="live-viewers">👁 0 人在看</div>
+        <button class="live-gear" onclick="openLiveSource()" title="设置直播源">⚙</button>
+      </div>
+      <div class="live-actions">
+        <button class="live-act" id="live-like-btn" onclick="liveLike()">👍 点赞 <b id="live-like-count">0</b></button>
+        <button class="live-act" id="live-fav-btn" onclick="liveFav()">⭐ 收藏</button>
+        <button class="live-act" onclick="liveShare()">↗ 转发</button>
+      </div>
+    </div>
+    <div class="live-chat">
+      <div class="live-chat-title">评论<span id="live-chat-count">0</span></div>
+      <div class="live-chat-list" id="live-chat-list"><div class="lc-empty">还没有评论，来抢沙发</div></div>
+      <div class="live-chat-send">
+        <input id="live-chat-input" maxlength="120" placeholder="说点什么…" onkeydown="if(event.key==='Enter')liveSend()">
+        <button onclick="liveSend()">发送评论</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- 模组详情 -->
 <div id="mod-detail-screen">
   <div class="md-nav">
@@ -1932,7 +2094,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120690;
+const APP_BUILD = 2026120691;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2198,6 +2360,159 @@ function buyMarketMod(id) {
   renderMarketMods();
   showToast('已购买《' + m.name + '》，花费 ' + m.price + ' ' + CUR_NAME[m.cur]);
 }
+
+// ===== Minecraft LIVE 嘉年华 2026 直播页 =====
+let liveTimer = null;
+let liveLikes = 0;
+let liveLiked = false;
+let liveComments = [];
+let liveSending = false;
+
+function liveApiBase() {
+  try { if (typeof WS_BASE === 'string' && WS_BASE) return WS_BASE.replace(/^ws/, 'http').replace(/\/$/, ''); } catch (e) {}
+  return '';
+}
+function liveName() {
+  try {
+    if (typeof accLoggedIn === 'function' && accLoggedIn()) {
+      const a = (typeof accCurrent === 'function') ? accCurrent() : null;
+      if (a && (a.name || a.nick)) return a.name || a.nick;
+    }
+  } catch (e) {}
+  let g = localStorage.getItem('wen_live_guest');
+  if (!g) { g = '游客' + Math.floor(1000 + Math.random() * 9000); localStorage.setItem('wen_live_guest', g); }
+  return g;
+}
+function liveTimeStr(ts) {
+  const d = new Date(ts);
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function liveRenderComments() {
+  const box = document.getElementById('live-chat-list');
+  if (!box) return;
+  document.getElementById('live-chat-count').textContent = liveComments.length;
+  if (!liveComments.length) { box.innerHTML = '<div class="lc-empty">还没有评论，来抢沙发</div>'; return; }
+  const me = liveName();
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  box.innerHTML = liveComments.map(c => {
+    const mine = c.name === me ? ' mine' : '';
+    const t = c.text.replace(/[<>&]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));
+    return '<div class="lc-item"><span class="lc-name' + mine + '">' + c.name.replace(/[<>&]/g, '') + '：</span>' + t + '<span class="lc-time">' + liveTimeStr(c.ts) + '</span></div>';
+  }).join('');
+  if (nearBottom) box.scrollTop = box.scrollHeight;
+}
+function liveSetSource(src) {
+  const ph = document.getElementById('live-placeholder');
+  const fr = document.getElementById('live-iframe');
+  const vd = document.getElementById('live-video');
+  if (!src) {
+    ph.style.display = ''; fr.style.display = 'none'; vd.style.display = 'none';
+    fr.src = ''; vd.removeAttribute('src'); try { vd.load(); } catch (e) {}
+    return;
+  }
+  ph.style.display = 'none';
+  if (/\.(m3u8|mp4|webm)(\?|$)/i.test(src)) {
+    fr.style.display = 'none'; vd.style.display = ''; vd.src = src; vd.play().catch(() => {});
+  } else {
+    vd.style.display = 'none'; fr.style.display = ''; fr.src = src;
+  }
+}
+function openLiveSource() {
+  const cur = localStorage.getItem('wen_live_src') || '';
+  const v = prompt('输入直播源地址：\n· B站/YouTube 用「嵌入」链接（bilibili.com/blackboard/html5player.html?bvid=...）\n· 也可以是 .m3u8 / .mp4 直链\n\n留空保存 = 显示「直播尚未开始」', cur);
+  if (v === null) return;
+  const src = v.trim();
+  localStorage.setItem('wen_live_src', src);
+  liveSetSource(src);
+  showToast(src ? '直播源已更新' : '已恢复为「直播尚未开始」');
+}
+async function liveFetchState() {
+  try {
+    const r = await fetch(liveApiBase() + '/api/live/state', { cache: 'no-store' });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (!d || !d.ok) return;
+    liveComments = Array.isArray(d.comments) ? d.comments.slice(-100) : [];
+    if (typeof d.likes === 'number' && !liveLiked) { liveLikes = d.likes; }
+    if (typeof d.online === 'number') {
+      document.getElementById('live-viewers').textContent = '👁 ' + d.online + ' 人在看';
+    }
+    document.getElementById('live-like-count').textContent = liveLikes + (liveLiked ? 1 : 0);
+    liveRenderComments();
+  } catch (e) {}
+}
+async function liveSend() {
+  if (liveSending) return;
+  const inp = document.getElementById('live-chat-input');
+  const text = (inp.value || '').trim();
+  if (!text) { showToast('先写点什么再发送'); return; }
+  liveSending = true;
+  const me = liveName();
+  const local = { name: me, text, ts: Date.now() };
+  liveComments.push(local);
+  liveRenderComments();
+  inp.value = '';
+  try {
+    const r = await fetch(liveApiBase() + '/api/live/comment', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: me, text })
+    });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const d = await r.json();
+    if (d && d.ok) { liveComments = (d.comments || liveComments).slice(-100); liveRenderComments(); }
+  } catch (e) {
+    // 离线时评论仅保留在本机
+    try {
+      const ls = JSON.parse(localStorage.getItem('wen_live_local') || '[]');
+      ls.push(local); localStorage.setItem('wen_live_local', JSON.stringify(ls.slice(-50)));
+    } catch (_) {}
+    showToast('网络不畅，评论只保存在本机');
+  } finally { liveSending = false; }
+}
+async function liveLike() {
+  if (liveLiked) { showToast('已经点过赞了'); return; }
+  liveLiked = true;
+  liveLikes += 1;
+  document.getElementById('live-like-count').textContent = liveLikes;
+  document.getElementById('live-like-btn').classList.add('on');
+  try {
+    await fetch(liveApiBase() + '/api/live/like', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  } catch (e) {}
+  showToast('已点赞 👍');
+}
+function liveFav() {
+  const on = localStorage.getItem('wen_live_fav') === '1';
+  localStorage.setItem('wen_live_fav', on ? '0' : '1');
+  document.getElementById('live-fav-btn').classList.toggle('on', !on);
+  showToast(on ? '已取消收藏' : '已收藏嘉年华');
+}
+function liveShare() {
+  const url = location.href;
+  const done = () => showToast('链接已复制，去分享给朋友吧');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(done).catch(() => prompt('复制下面的链接分享：', url));
+  } else { prompt('复制下面的链接分享：', url); }
+}
+function openLive() {
+  try { document.exitPointerLock(); } catch (e) {}
+  document.getElementById('live-screen').classList.add('active');
+  if (typeof closeChat === 'function') { try { closeChat(); } catch (e) {} }
+  liveSetSource(localStorage.getItem('wen_live_src') || '');
+  document.getElementById('live-fav-btn').classList.toggle('on', localStorage.getItem('wen_live_fav') === '1');
+  liveFetchState();
+  clearInterval(liveTimer);
+  liveTimer = setInterval(liveFetchState, 6000);
+  // 打开时归零滚动（浏览器聚焦输入框会把 fixed 容器滚走，表现为顶部被切）
+  const scr = document.getElementById('live-screen');
+  scr.scrollTop = 0; window.scrollTo(0, 0);
+  scr.addEventListener('scroll', () => { if (scr.scrollTop !== 0) scr.scrollTop = 0; });
+}
+function closeLive() {
+  document.getElementById('live-screen').classList.remove('active');
+  clearInterval(liveTimer); liveTimer = null;
+  const vd = document.getElementById('live-video'); try { vd.pause(); } catch (e) {}
+}
+
 function openMarket() {
   if (!accRequireLogin('商城')) return;
   try { document.exitPointerLock(); } catch (e) {}
