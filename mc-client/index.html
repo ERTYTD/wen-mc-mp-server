@@ -2303,7 +2303,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <script>
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
-const APP_BUILD = 2026120672;
+const APP_BUILD = 2026120673;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -5440,6 +5440,12 @@ const WEN_PROFILES = {
   }
 };
 let wenProfile = null;
+// 后处理管线定稿标定（对齐 build 666/667 的观感：亮部不过曝、阴影保留、色彩不灰）
+// 数值来源：按 build 666 的基准截图（正午/日落）逐轮比对亮度、对比度、饱和度
+const WEN_POST_TUNE = {
+  solas: { lightGain: 0.42, ambGain: 0.32, sunInt: 1.00, ambInt: 1.00, exposure: 2.20, sat: 1.18 },
+  spook: { lightGain: 3.00, ambGain: 0.30, sunInt: 1.00, ambInt: 1.00, exposure: 0.70, sat: 1.20 }
+};
 const wenFx = { ready: false, w: 0, h: 0, sceneRT: null, bloomA: null, bloomB: null,
   brightMat: null, blurMat: null, compMat: null, quadScene: null, quadCam: null, quadMesh: null,
   sky: null, skyMat: null };
@@ -5585,6 +5591,14 @@ void main(){
     daySky = mix(daySky, scatteringColor * 0.85, scattering * 1.15);
     float density = clamp(1.0 - max(d.y, 0.0) * (0.65 + uNightF * 1.5), 0.0, 1.0) + uNightF * 0.2;
     col = daySky * density;
+    // 日出/日落：天顶压向紫，地平线朝太阳一侧加暖光晕（低太阳高度角时才出现）
+    float duskF = clamp(1.0 - uDayF * 2.2, 0.0, 1.0) * (1.0 - uNightF);
+    if (duskF > 0.001) {
+      float up = smoothstep(0.12, 0.95, d.y);
+      col = mix(col, vec3(0.26, 0.17, 0.30), up * duskF * 0.62);
+      float hz = pow(clamp(1.0 - d.y, 0.0, 1.0), 4.0);
+      col += vec3(0.62, 0.26, 0.06) * hz * duskF * (0.35 + 0.65 * VoS);
+    }
     col = mix(col, uLightNight * 0.5, uNightF);
     if (uNightF > 0.03) {
       vec3 p = d * 180.0;
@@ -5763,9 +5777,10 @@ function wenRender() {
   u.uVignette.value = P.vignette;
   u.uGrain.value = P.grain;
   u.uSharpen.value = P.sharpen;
-  u.uExposure.value = P.exposure;
+  const _T = WEN_POST_TUNE[wenProfile] || {};
+  u.uExposure.value = (window.WEN_OV && typeof window.WEN_OV.exposure === 'number') ? window.WEN_OV.exposure : (typeof _T.exposure === 'number' ? _T.exposure : P.exposure);
   u.uWhite.value = P.white || 12;
-  u.uSat.value = P.sat;
+  u.uSat.value = (window.WEN_OV && typeof window.WEN_OV.sat === 'number') ? window.WEN_OV.sat : (typeof _T.sat === 'number' ? _T.sat : P.sat);
   u.uTime.value = performance.now() / 1000;
   u.uMode.value = wenProfile === 'solas' ? 0 : 1;
   wenQuadPass(wenFx.compMat, null);
@@ -5812,10 +5827,19 @@ function wenUpdateLights() {
   // 光影模式下画面交给 HDR + 色调映射，光源直接用包内 HDR 配色；直出渲染时才换算到 0~1
   let lightGain, ambGain, sunInt, ambInt;
   if (WEN_USE_POST) {
-    lightGain = wenProfile === 'solas' ? 0.20 : 1.35;
-    ambGain = wenProfile === 'solas' ? 0.45 : 0.65;
-    sunInt = 1.00;
-    ambInt = 1.00;
+    const T = WEN_POST_TUNE[wenProfile] || WEN_POST_TUNE.solas;
+    lightGain = T.lightGain;
+    ambGain = T.ambGain;
+    sunInt = T.sunInt;
+    ambInt = T.ambInt;
+    // 调参钩子：window.WEN_OV = {lightGain, ambGain, sunInt, ambInt, exposure, sat}
+    const OV = window.WEN_OV;
+    if (OV) {
+      if (typeof OV.lightGain === 'number') lightGain = OV.lightGain;
+      if (typeof OV.ambGain === 'number') ambGain = OV.ambGain;
+      if (typeof OV.sunInt === 'number') sunInt = OV.sunInt;
+      if (typeof OV.ambInt === 'number') ambInt = OV.ambInt;
+    }
   } else {
     lightGain = wenProfile === 'solas' ? 1.35 : 3.00;
     ambGain = wenProfile === 'solas' ? 1.00 : 1.15;
