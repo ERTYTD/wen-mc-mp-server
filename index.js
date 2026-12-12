@@ -470,21 +470,26 @@ function buildMailMessage(to, subject, text) {
   ].join('\r\n');
 }
 
-async function sendMail(to, subject, text) {
+async function connectSmtp(port, secure) {
   const netmod = require('net');
   const tlsmod = require('tls');
-  const sock = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('连接 SMTP 服务器超时')), 15000);
-    const opts = { host: SMTP_HOST, port: SMTP_PORT };
-    const s = SMTP_SECURE
+  return await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('连接 SMTP 服务器超时（端口 ' + port + '）')), 12000);
+    const opts = { host: SMTP_HOST, port: port };
+    const s = secure
       ? tlsmod.connect(Object.assign({ servername: SMTP_HOST }, opts), onOk)
       : netmod.connect(opts, onOk);
     function onOk() { clearTimeout(timer); resolve(s); }
     s.once('error', e => { clearTimeout(timer); reject(e); });
   });
+}
+
+async function sendMailOnce(to, subject, text, port, secure) {
+  const tlsmod = require('tls');
+  let sock = await connectSmtp(port, secure);
   try {
-    sock.setTimeout(20000);
-    const r = smtpReader(sock);
+    sock.setTimeout(25000);
+    let r = smtpReader(sock);
     const expect = async (first) => {
       const resp = await r.read();
       if (String(resp || '')[0] !== first) throw new Error('SMTP 返回：' + String(resp || '').trim().split('\r\n').pop());
@@ -493,6 +498,19 @@ async function sendMail(to, subject, text) {
     await expect('2');
     r.write('EHLO wen-mc-server');
     await expect('2');
+    if (!secure) {
+      r.write('STARTTLS');
+      await expect('2');
+      const plain = sock;
+      sock = await new Promise((resolve, reject) => {
+        const sec = tlsmod.connect({ socket: plain, servername: SMTP_HOST }, () => resolve(sec));
+        sec.once('error', reject);
+      });
+      sock.setTimeout(25000);
+      r = smtpReader(sock);
+      r.write('EHLO wen-mc-server');
+      await expect('2');
+    }
     r.write('AUTH LOGIN');
     await expect('3');
     r.write(Buffer.from(SMTP_USER, 'utf8').toString('base64'));
@@ -511,6 +529,24 @@ async function sendMail(to, subject, text) {
   } finally {
     try { sock.end(); } catch (e) {}
   }
+}
+
+// 依次尝试：配置端口（隐式 TLS）、587 STARTTLS、25 明文；任一成功即可
+async function sendMail(to, subject, text) {
+  const tries = [];
+  if (SMTP_SECURE) { tries.push([SMTP_PORT, true], [587, false], [25, false]); }
+  else { tries.push([SMTP_PORT, false], [587, false]); }
+  let lastErr = null;
+  for (const [port, secure] of tries) {
+    try {
+      await sendMailOnce(to, subject, text, port, secure);
+      return { port, secure };
+    } catch (e) {
+      lastErr = e;
+      console.error('[验证码] 端口 ' + port + (secure ? '(TLS)' : '(STARTTLS)') + ' 失败：' + (e && (e.code || e.message)));
+    }
+  }
+  throw lastErr || new Error('所有 SMTP 端口均连接失败');
 }
 
 function accKeyOf(email) { return 'acc:' + String(email || '').trim().toLowerCase(); }
