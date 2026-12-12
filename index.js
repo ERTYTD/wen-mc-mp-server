@@ -1742,7 +1742,7 @@ const httpServer = http.createServer(async (req, res) => {
           '你的 WEN MC 注册验证码是：' + code + '\n\n10 分钟内有效，请勿转发给他人。\n如果不是你本人操作，忽略这封邮件即可。');
         mailed = true;
       } catch (e) {
-        console.error('[验证码] 发送失败：' + (e && e.message));
+        console.error('[验证码] 发送失败：' + (e && (e.code ? ('[' + e.code + '] ') : '') + (e.message || String(e))) + ' | ' + String((e && e.stack) || '').split('\n').slice(0,3).join(' << '));
         return json(res, 502, { ok: false, error: '验证码邮件发送失败，请稍后重试' });
       }
     } else {
