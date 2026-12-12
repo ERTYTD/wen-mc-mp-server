@@ -404,8 +404,12 @@ const MAIL_NAME = process.env.MAIL_NAME || 'WEN MC';
 const CODE_TTL_MS = 10 * 60 * 1000;   // 验证码有效期 10 分钟
 const CODE_RESEND_MS = 60 * 1000;     // 同一邮箱 60 秒内不可重发
 const CODE_ECHO = String(process.env.ACC_CODE_ECHO || '1') === '1';
+// Railway 等平台会封锁 SMTP 出站端口，所以优先用 HTTPS 发信通道（Brevo 免费 300 封/天）
+const BREVO_API_KEY = process.env.BREVO_API_KEY || '';
+const BREVO_SENDER = process.env.BREVO_SENDER || MAIL_FROM || SMTP_USER;
+const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || MAIL_NAME;
 
-function mailConfigured() { return !!(SMTP_HOST && SMTP_USER && SMTP_PASS); }
+function mailConfigured() { return !!(BREVO_API_KEY || (SMTP_HOST && SMTP_USER && SMTP_PASS)); }
 function codeKeyOf(email) { return 'acc:code:' + String(email || '').trim().toLowerCase(); }
 async function readCodeRec(email) {
   const raw = await Store.get(codeKeyOf(email));
@@ -531,8 +535,42 @@ async function sendMailOnce(to, subject, text, port, secure) {
   }
 }
 
-// 依次尝试：配置端口（隐式 TLS）、587 STARTTLS、25 明文；任一成功即可
+// Brevo HTTPS API（走 443，不受 SMTP 端口封锁影响）
+function sendViaBrevo(to, subject, text) {
+  const https = require('https');
+  const payload = JSON.stringify({
+    sender: { email: BREVO_SENDER, name: BREVO_SENDER_NAME },
+    to: [{ email: to }],
+    subject: subject,
+    textContent: text
+  });
+  return new Promise((resolve, reject) => {
+    const req = https.request({
+      hostname: 'api.brevo.com', port: 443, path: '/v3/smtp/email', method: 'POST',
+      headers: {
+        'accept': 'application/json',
+        'content-type': 'application/json',
+        'api-key': BREVO_API_KEY,
+        'content-length': Buffer.byteLength(payload)
+      }
+    }, res => {
+      let b = '';
+      res.on('data', d => { b += d; });
+      res.on('end', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) return resolve({ via: 'brevo', port: 443 });
+        reject(new Error('Brevo ' + res.statusCode + ': ' + b.slice(0, 200)));
+      });
+    });
+    req.setTimeout(20000, () => req.destroy(new Error('Brevo 请求超时')));
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+}
+
+// 有 Brevo key 走 HTTPS；否则依次尝试 SMTP 端口（隐式 TLS / 587 STARTTLS / 25）
 async function sendMail(to, subject, text) {
+  if (BREVO_API_KEY) return await sendViaBrevo(to, subject, text);
   const tries = [];
   if (SMTP_SECURE) { tries.push([SMTP_PORT, true], [587, false], [25, false]); }
   else { tries.push([SMTP_PORT, false], [587, false]); }
@@ -1772,14 +1810,15 @@ const httpServer = http.createServer(async (req, res) => {
     const code = String(Math.floor(100000 + Math.random() * 900000));
     const dev = !mailConfigured();
     let mailed = false;
+    let failMsg = '';
     if (!dev) {
       try {
         await sendMail(email, 'WEN MC 注册验证码',
           '你的 WEN MC 注册验证码是：' + code + '\n\n10 分钟内有效，请勿转发给他人。\n如果不是你本人操作，忽略这封邮件即可。');
         mailed = true;
       } catch (e) {
-        console.error('[验证码] 发送失败：' + (e && (e.code ? ('[' + e.code + '] ') : '') + (e.message || String(e))) + ' | ' + String((e && e.stack) || '').split('\n').slice(0,3).join(' << '));
-        return json(res, 502, { ok: false, error: '验证码邮件发送失败，请稍后重试' });
+        failMsg = String((e && (e.message || e)) || '未知错误');
+        console.error('[验证码] 发送失败：' + (e && (e.code ? ('[' + e.code + '] ') : '') + (e.message || String(e))));
       }
     } else {
       console.log('[验证码] 邮件服务未配置，' + email + ' 的验证码是 ' + code);
@@ -1787,7 +1826,9 @@ const httpServer = http.createServer(async (req, res) => {
     await Store.put(codeKeyOf(email), JSON.stringify({ code, exp: now + CODE_TTL_MS, sentAt: now, tries: 0 }));
     const out = { ok: true, mailed, ttl: Math.round(CODE_TTL_MS / 60000) };
     if (!mailed) {
-      out.hint = '邮件服务未配置（缺少 SMTP_HOST / SMTP_USER / SMTP_PASS 环境变量）';
+      out.hint = dev
+        ? '邮件服务未配置（缺少 BREVO_API_KEY；SMTP 端口在 Railway 被封，推荐用 Brevo）'
+        : ('邮件通道发送失败：' + failMsg.slice(0, 120));
       if (CODE_ECHO) out.devCode = code;
     }
     return json(res, 200, out);
