@@ -1919,7 +1919,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120686;
+const APP_BUILD = 2026120687;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2719,7 +2719,8 @@ async function accSendCode() {
   if (d.devCode && inp) { inp.value = d.devCode; try { inp.focus(); } catch (e) {} }
   accErr(d.mailed
     ? ('验证码已发送到 ' + email + '，10 分钟内有效（注意查收垃圾箱）')
-    : '服务器未配置邮件服务，已自动填入测试验证码');
+    : ('⚠ 邮件服务未配置，邮件没有真的发出；验证码已自动填入：' + (d.devCode || '') + '（仅测试用）'));
+  if (!d.mailed) showToast('邮箱服务未配置，验证码未发送');
   if (btn) {
     let left = 60;
     btn.disabled = true;

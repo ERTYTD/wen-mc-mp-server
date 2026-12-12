@@ -400,7 +400,7 @@ const SMTP_SECURE = String(process.env.SMTP_SECURE || (SMTP_PORT === 465 ? '1' :
 const SMTP_USER = process.env.SMTP_USER || '';
 const SMTP_PASS = process.env.SMTP_PASS || '';
 const MAIL_FROM = process.env.MAIL_FROM || SMTP_USER;
-const MAIL_NAME = process.env.MAIL_NAME || 'WEN MC';
+const MAIL_NAME = process.env.MAIL_NAME || 'Minecraft JS';
 const CODE_TTL_MS = 10 * 60 * 1000;   // 验证码有效期 10 分钟
 const CODE_RESEND_MS = 60 * 1000;     // 同一邮箱 60 秒内不可重发
 const CODE_ECHO = String(process.env.ACC_CODE_ECHO || '1') === '1';
@@ -1813,8 +1813,12 @@ const httpServer = http.createServer(async (req, res) => {
     let failMsg = '';
     if (!dev) {
       try {
-        await sendMail(email, 'WEN MC 注册验证码',
-          '你的 WEN MC 注册验证码是：' + code + '\n\n10 分钟内有效，请勿转发给他人。\n如果不是你本人操作，忽略这封邮件即可。');
+        await sendMail(email, 'Minecraft JS',
+          '尊敬的用户您好\n' +
+          '您正在注册 Minecraft JS 游戏，验证码是：' + code + '\n' +
+          '如果您并没有注册请忽视这封邮件\n' +
+          '验证码 10 分钟内有效，请尽快注册，谢谢\n' +
+          '—— Minecraft JS 客服团队');
         mailed = true;
       } catch (e) {
         failMsg = String((e && (e.message || e)) || '未知错误');
