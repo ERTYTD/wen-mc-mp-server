@@ -1733,16 +1733,23 @@ const httpServer = http.createServer(async (req, res) => {
       const fname = id + '.' + ext;
       const full = path.join(VID_DIR, fname);
       const ws = fsx.createWriteStream(full);
-      let n = 0, aborted = false;
+      let n = 0, aborted = false, werr = null;
+      ws.on('error', (e) => { werr = e; });
       await new Promise((resolve) => {
         req.on('data', (c) => {
+          if (werr) return;
           n += c.length;
           if (n > 500 * 1024 * 1024) { aborted = true; req.destroy(); try { ws.end(); } catch (e) {} resolve(); return; }
-          ws.write(c);
+          try { ws.write(c); } catch (e) { werr = e; }
         });
         req.on('end', () => { try { ws.end(); } catch (e) {} resolve(); });
         req.on('error', () => { try { ws.end(); } catch (e) {} resolve(); });
       });
+      if (werr) {
+        try { fsx.unlinkSync(full); } catch (e) {}
+        const noSpace = werr && werr.code === 'ENOSPC';
+        return json(res, noSpace ? 507 : 500, { ok: false, error: noSpace ? '服务器存储空间已满，先点「清空视频文件」再试' : ('写入失败：' + (werr.message || '')) });
+      }
       if (aborted || n < 1024) { try { fsx.unlinkSync(full); } catch (e) {} return json(res, 400, { ok: false, error: '视频为空或超过 500MB' }); }
       const st = { id, file: fname, ext, title, size: n, playing: true, basePos: 0, baseTime: Date.now(), uploadedAt: Date.now() };
       global.__liveVideo = st; vSave(st);
@@ -1770,19 +1777,25 @@ const httpServer = http.createServer(async (req, res) => {
       try { have = fsx.statSync(tmp).size; } catch (e) { have = 0; }
       if (have > 700 * 1024 * 1024) return json(res, 400, { ok: false, error: '视频超过 700MB' });
       const ws = fsx.createWriteStream(tmp, { flags: have ? 'a' : 'w' });
-      let n = 0, aborted = false;
+      let n = 0, aborted = false, werr = null;
+      ws.on('error', (e) => { werr = e; });
       await new Promise((resolve) => {
         req.on('data', (c) => {
+          if (werr) return;
           n += c.length;
           if (n > 12 * 1024 * 1024) { aborted = true; req.destroy(); try { ws.end(); } catch (e) {} resolve(); return; }
-          ws.write(c);
+          try { ws.write(c); } catch (e) { werr = e; }
         });
         req.on('end', () => { try { ws.end(); } catch (e) {} resolve(); });
         req.on('error', () => { try { ws.end(); } catch (e) {} resolve(); });
       });
+      if (werr) {
+        const noSpace = werr && werr.code === 'ENOSPC';
+        return json(res, noSpace ? 507 : 500, { ok: false, error: noSpace ? '服务器存储空间已满，先点「清空视频文件」再试' : ('写入失败：' + (werr.message || '')) });
+      }
       if (aborted) return json(res, 400, { ok: false, error: '单片超过 12MB' });
       let total = have + n;
-      try { total = fsx.statSync(tmp).size; } catch (e) {}
+      try { total = Math.max(total, fsx.statSync(tmp).size); } catch (e) {}
       global.__liveUpAt = Date.now();
       return json(res, 200, { ok: true, seq, added: n, total });
     }
@@ -1813,6 +1826,53 @@ const httpServer = http.createServer(async (req, res) => {
         });
       } catch (e) {}
       return json(res, 200, { ok: true, video: { id, url: '/api/live/video/file?name=' + fname, title, size, playing: true, pos: 0 } });
+    }
+
+    // 清空视频文件（卷满时救急）
+    if (accPath === '/api/live/video/purge' && req.method === 'POST') {
+      const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
+      if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+      let removed = 0, freed = 0;
+      try {
+        fsx.readdirSync(VID_DIR).forEach(f => {
+          try { const st = fsx.statSync(path.join(VID_DIR, f)); freed += st.size; fsx.unlinkSync(path.join(VID_DIR, f)); removed++; } catch (e) {}
+        });
+      } catch (e) {}
+      const v = vGet();
+      if (v) { global.__liveVideo = null; vSave(null); }
+      return json(res, 200, { ok: true, removed, freedMB: +(freed / 1048576).toFixed(1) });
+    }
+
+    if (accPath === '/api/live/video/disk' && req.method === 'GET') {
+      const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
+      if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+      const out = { ok: true, dataDir: DATA_DIR, videos: { count: 0, mb: 0 }, top: [] };
+      try {
+        fsx.readdirSync(VID_DIR).forEach(f => {
+          try { const st = fsx.statSync(path.join(VID_DIR, f)); out.videos.count++; out.videos.mb += st.size / 1048576; } catch (e) {}
+        });
+        out.videos.mb = +out.videos.mb.toFixed(1);
+      } catch (e) {}
+      try {
+        const dirs = fsx.readdirSync(DATA_DIR).slice(0, 60);
+        let totalMB = 0;
+        const items = [];
+        dirs.forEach(d => {
+          const full = path.join(DATA_DIR, d);
+          let st = null;
+          try { st = fsx.statSync(full); } catch (e) { return; }
+          let mb = 0;
+          if (st.isDirectory()) {
+            try { fsx.readdirSync(full).forEach(f2 => { try { mb += fsx.statSync(path.join(full, f2)).size; } catch (e) {} }); } catch (e) {}
+          } else { mb = st.size; }
+          items.push({ name: d, mb: +(mb / 1048576).toFixed(2) });
+          totalMB += mb;
+        });
+        items.sort((a, b2) => b2.mb - a.mb);
+        out.totalMB = +totalMB.toFixed(1);
+        out.top = items.slice(0, 10);
+      } catch (e) {}
+      return json(res, 200, out);
     }
 
     if (accPath === '/api/live/video/file' && req.method === 'GET') {
