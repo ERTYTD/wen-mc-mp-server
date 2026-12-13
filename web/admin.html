@@ -180,6 +180,10 @@
               <button onclick="liveVideoCtrl('stop')">撤下视频</button>
             </div>
             <div class="hint" id="live-video-status">未上传视频</div>
+            <div class="hint" id="live-disk" style="margin-top:6px;color:#9aa">存储占用：—</div>
+            <div class="live-btns" style="margin-top:8px">
+              <button onclick="liveVideoPurge()">清空视频文件</button>
+            </div>
           </div>
 
           <div style="margin-top:16px;padding-top:14px;border-top:1px solid #2e2e2e">
@@ -502,7 +506,29 @@ function liveVideoUpload() {
     }
   })();
 }
-async function liveVideoCtrl(action) {
+async async function liveDiskRefresh() {
+  if (!adminKey) return;
+  try {
+    const r = await fetch(API + '/api/live/video/disk?key=' + encodeURIComponent(adminKey));
+    const d = await r.json();
+    if (d && d.ok) {
+      const el = liveEl('live-disk');
+      if (el) el.textContent = '存储占用：视频 ' + (d.videos ? d.videos.mb : 0) + ' MB（' + (d.videos ? d.videos.count : 0) + ' 个）· 数据盘合计 ' + (d.totalMB || 0) + ' MB';
+    }
+  } catch (e) {}
+}
+async function liveVideoPurge() {
+  if (!adminKey) { liveVideoStatus('请先登录管理台'); return; }
+  if (!confirm('会删除数据盘里所有直播视频文件（正在播的也会撤下），确定吗？')) return;
+  try {
+    const r = await fetch(API + '/api/live/video/purge?key=' + encodeURIComponent(adminKey), { method: 'POST' });
+    const d = await r.json();
+    if (d && d.ok) { liveVideoStatus('已清空 ' + d.removed + ' 个文件，释放 ' + d.freedMB + ' MB'); liveDiskRefresh(); }
+    else liveVideoStatus('清空失败：' + ((d && d.error) || ('HTTP ' + r.status)));
+  } catch (e) { liveVideoStatus('清空失败：' + e.message); }
+}
+setInterval(liveDiskRefresh, 10000);
+function liveVideoCtrl(action) {
   if (!adminKey) { liveVideoStatus('请先登录管理台'); return; }
   try {
     const r = await fetch(API + '/api/live/video/ctrl?key=' + encodeURIComponent(adminKey) + '&action=' + encodeURIComponent(action), { method: 'POST' });
