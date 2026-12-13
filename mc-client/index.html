@@ -1963,6 +1963,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
           <div class="lp-hint">开播后这里会显示直播画面</div>
         </div>
         <img id="live-frame-img" alt="" style="display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:2;">
+        <video id="live-video" playsinline webkit-playsinline preload="auto" muted style="display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:3;"></video>
         <div class="live-viewers" id="live-viewers">👁 0 人在看</div>
       </div>
       <div class="live-actions">
@@ -2086,7 +2087,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120693;
+const APP_BUILD = 2026120695;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2393,12 +2394,114 @@ function liveRenderComments() {
   }).join('');
   if (nearBottom) box.scrollTop = box.scrollHeight;
 }
+// ===== 直播视频：所有玩家按服务器时间对齐播放（无播放器控件） =====
+let liveVideoTimer = null;
+let liveVideoId = '';
+let liveVideoUnmuted = true;   // 默认带声：进直播间的点击本身就是授权
+
+function liveVideoEl() { return document.getElementById('live-video'); }
+
+(function () {
+  const bind = () => {
+    const vd = document.getElementById('live-video');
+    if (vd) {
+      vd.addEventListener('click', () => { liveVideoUnmute(); });
+      vd.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+    // 浏览器只认「用户碰过屏幕」这个手势，不认时间：任何一次点击/触摸/按键都顺手开声
+    const any = () => { if (liveVideoId) liveVideoUnmute(); };
+    document.addEventListener('pointerdown', any, true);
+    document.addEventListener('touchstart', any, true);
+    document.addEventListener('keydown', any, true);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();
+
+function liveApplyVideo(v) {
+  const vd = liveVideoEl();
+  const img = document.getElementById('live-frame-img');
+  const ph = document.getElementById('live-placeholder');
+  if (!vd) return;
+  if (!v) {
+    if (liveVideoId) {
+      liveVideoId = '';
+      try { vd.pause(); } catch (e) {}
+      vd.removeAttribute('src');
+      try { vd.load(); } catch (e) {}
+      vd.style.display = 'none';
+    }
+    return;
+  }
+  const url = liveApiBase() + v.url;
+  if (liveVideoId !== v.id) {
+    liveVideoId = v.id;
+    vd.muted = !liveVideoUnmuted;
+    vd.style.display = '';
+    if (img) img.style.display = 'none';
+    if (ph) ph.style.display = 'none';
+    vd.dataset.target = String(v.pos || 0);
+    vd.onloadeddata = () => {
+      try { vd.currentTime = Math.max(0, parseFloat(vd.dataset.target) || 0); } catch (e) {}
+      vd.muted = false;
+      const pr = vd.play();
+      if (pr && pr.catch) pr.catch(() => {
+        // 被浏览器拦了：先静音保证画面同步，等下一次点击/触摸立刻自动开声
+        vd.muted = true;
+        liveVideoUnmuted = false;
+        vd.play().catch(() => {});
+      });
+    };
+    vd.src = url;
+    return;
+  }
+  const target = v.pos || 0;
+  if (Math.abs((vd.currentTime || 0) - target) > 1.2) {
+    try { vd.currentTime = Math.max(0, target); } catch (e) {}
+  }
+  if (v.playing) {
+    if (vd.paused) {
+      const pr = vd.play();
+      if (pr && pr.catch) pr.catch(() => { vd.muted = true; vd.play().catch(() => {}); });
+    }
+  } else if (!vd.paused) { try { vd.pause(); } catch (e) {} }
+  if (img) img.style.display = 'none';
+  if (ph) ph.style.display = 'none';
+  vd.style.display = '';
+}
+
+async function livePollVideo() {
+  try {
+    const r = await fetch(liveApiBase() + '/api/live/video/state', { cache: 'no-store' });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (!d || !d.ok) return;
+    let v = d.video;
+    if (v) {
+      const lag = Math.min(3, Math.max(0, (Date.now() - (d.now || Date.now())) / 1000));
+      v.pos = Math.max(0, (v.pos || 0) + (v.playing ? lag : 0));
+    }
+    liveApplyVideo(v);
+  } catch (e) {}
+}
+
+function liveVideoUnmute() {
+  const vd = liveVideoEl();
+  if (!vd || !liveVideoId || !vd.muted) return;
+  liveVideoUnmuted = true;
+  vd.muted = false;
+  const pr = vd.play();
+  if (pr && pr.catch) pr.catch(() => {});
+  if (typeof showToast === 'function') showToast('已开启声音');
+}
+
 let liveFrameTimer = null;
 let liveHasFrame = false;
 function livePollFrame() {
   const img = document.getElementById('live-frame-img');
   const ph = document.getElementById('live-placeholder');
   if (!img) return;
+  if (liveVideoId) { img.style.display = 'none'; return; }
   const probe = new Image();
   probe.onload = () => {
     img.src = probe.src;
@@ -2487,6 +2590,9 @@ function openLive() {
   livePollFrame();
   clearInterval(liveFrameTimer);
   liveFrameTimer = setInterval(livePollFrame, 900);
+  livePollVideo();
+  clearInterval(liveVideoTimer);
+  liveVideoTimer = setInterval(livePollVideo, 2500);
   // 打开时归零滚动（浏览器聚焦输入框会把 fixed 容器滚走，表现为顶部被切）
   const scr = document.getElementById('live-screen');
   scr.scrollTop = 0; window.scrollTo(0, 0);
@@ -2496,6 +2602,8 @@ function closeLive() {
   document.getElementById('live-screen').classList.remove('active');
   clearInterval(liveTimer); liveTimer = null;
   clearInterval(liveFrameTimer); liveFrameTimer = null;
+  clearInterval(liveVideoTimer); liveVideoTimer = null;
+  const _vd = document.getElementById('live-video'); if (_vd) { try { _vd.pause(); } catch (e) {} }
 }
 
 function openMarket() {

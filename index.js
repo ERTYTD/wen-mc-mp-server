@@ -1818,6 +1818,18 @@ const httpServer = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, video: { id: v.id, playing: !!v.playing, pos: vPos(v) } });
     }
 
+    if (accPath === '/api/live/audio/state' && req.method === 'GET') {
+      const last = global.__liveAudioLast || 0;
+      return json(res, 200, {
+        ok: true,
+        on: Date.now() - last < 2500,
+        lastAt: last,
+        listeners: (global.__liveAudioListeners || new Set()).size,
+        broadcasters: (global.__liveAudioBroadcasters || new Set()).size,
+        bytes: global.__liveAudioBytes || 0
+      });
+    }
+
     if (accPath === '/api/live/comment' && req.method === 'POST') {
       const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
       global.__liveSeen = global.__liveSeen || {};
@@ -2560,6 +2572,42 @@ function relayParse(req) {
   catch (e) { return new URLSearchParams(); }
 }
 
+// ===== 直播间语音：管理台（广播端）→ 所有玩家（接收端），二进制 PCM 直转 =====
+function liveAudioAttach(ws, req) {
+  global.__liveAudioListeners = global.__liveAudioListeners || new Set();
+  global.__liveAudioBroadcasters = global.__liveAudioBroadcasters || new Set();
+  let role = 'listen', key = '';
+  try {
+    const u = new URL(String(req.url || '/'), 'http://local');
+    role = String(u.searchParams.get('role') || 'listen');
+    key = String(u.searchParams.get('key') || '');
+  } catch (e) {}
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+  if (role === 'broadcast') {
+    if (key !== ADMIN_KEY) { try { ws.close(4003, 'need admin key'); } catch (e) {} return; }
+    global.__liveAudioBroadcasters.add(ws);
+    ws.on('message', (raw) => {
+      if (typeof raw === 'string') return;
+      const buf = raw;
+      global.__liveAudioLast = Date.now();
+      global.__liveAudioBytes = (global.__liveAudioBytes || 0) + buf.length;
+      for (const c of global.__liveAudioListeners) {
+        if (c.readyState === 1) { try { c.send(buf, { binary: true }); } catch (e) {} }
+      }
+    });
+    const drop = () => { global.__liveAudioBroadcasters.delete(ws); };
+    ws.on('close', drop); ws.on('error', drop);
+    try { ws.send(JSON.stringify({ type: 'ready', role: 'broadcast' })); } catch (e) {}
+    return;
+  }
+  global.__liveAudioListeners.add(ws);
+  ws.on('message', () => {});
+  const drop = () => { global.__liveAudioListeners.delete(ws); };
+  ws.on('close', drop); ws.on('error', drop);
+  try { ws.send(JSON.stringify({ type: 'ready', role: 'listen' })); } catch (e) {}
+}
+
 function relayHostAttach(ws, req) {
   const q = relayParse(req);
   const code = String(q.get('code') || '').trim().toUpperCase();
@@ -2688,6 +2736,7 @@ wss.on('connection', (ws, req) => {
   const _relayPath = String((req && req.url) || '/');
   if (_relayPath.startsWith('/relay/host')) return relayHostAttach(ws, req);
   if (_relayPath.startsWith('/relay/join')) return relayJoin(ws, req);
+  if (_relayPath.startsWith('/live-audio')) return liveAudioAttach(ws, req);
 
   ws._room = null;
   ws._playerId = null;
