@@ -1869,7 +1869,7 @@ const httpServer = http.createServer(async (req, res) => {
           totalMB += mb;
         });
         items.sort((a, b2) => b2.mb - a.mb);
-        out.totalMB = +totalMB.toFixed(1);
+        out.totalMB = +(totalMB / 1048576).toFixed(1);
         out.top = items.slice(0, 10);
       } catch (e) {}
       return json(res, 200, out);
