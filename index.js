@@ -1708,6 +1708,116 @@ const httpServer = http.createServer(async (req, res) => {
       return res.end(f.buf);
     }
 
+    // ===== 直播视频：管理员上传一段视频，全服玩家按服务器时间同步播放 =====
+    const VID_DIR = path.join(DATA_DIR, 'videos');
+    const VID_STATE = path.join(DATA_DIR, 'live-video.json');
+    const vSave = (v) => {
+      try { fsx.mkdirSync(DATA_DIR, { recursive: true }); fsx.writeFileSync(VID_STATE, JSON.stringify(v)); } catch (e) {}
+    };
+    const vGet = () => {
+      if (global.__liveVideo === undefined) {
+        try { global.__liveVideo = JSON.parse(fsx.readFileSync(VID_STATE, 'utf8')); } catch (e) { global.__liveVideo = null; }
+      }
+      return global.__liveVideo;
+    };
+    const vPos = (v) => (v.playing ? v.basePos + (Date.now() - v.baseTime) / 1000 : v.basePos);
+
+    if (accPath === '/api/live/video' && req.method === 'POST') {
+      const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
+      if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+      const title = clean(accUrl.searchParams.get('title'), 60) || '直播视频';
+      let ext = String(accUrl.searchParams.get('ext') || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4) || 'mp4';
+      if (!/^(mp4|webm|m4v|mov|ogv)$/.test(ext)) ext = 'mp4';
+      try { fsx.mkdirSync(VID_DIR, { recursive: true }); } catch (e) {}
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const fname = id + '.' + ext;
+      const full = path.join(VID_DIR, fname);
+      const ws = fsx.createWriteStream(full);
+      let n = 0, aborted = false;
+      await new Promise((resolve) => {
+        req.on('data', (c) => {
+          n += c.length;
+          if (n > 500 * 1024 * 1024) { aborted = true; req.destroy(); try { ws.end(); } catch (e) {} resolve(); return; }
+          ws.write(c);
+        });
+        req.on('end', () => { try { ws.end(); } catch (e) {} resolve(); });
+        req.on('error', () => { try { ws.end(); } catch (e) {} resolve(); });
+      });
+      if (aborted || n < 1024) { try { fsx.unlinkSync(full); } catch (e) {} return json(res, 400, { ok: false, error: '视频为空或超过 500MB' }); }
+      const st = { id, file: fname, ext, title, size: n, playing: true, basePos: 0, baseTime: Date.now(), uploadedAt: Date.now() };
+      global.__liveVideo = st; vSave(st);
+      // 只保留最近 2 个视频文件，其余删掉
+      try {
+        const keep = [fname];
+        const old = String((global.__liveVideoOld || '')).split(',').filter(Boolean);
+        old.slice(-1).forEach(f => keep.push(f));
+        fsx.readdirSync(VID_DIR).forEach(f => { if (!keep.includes(f)) { try { fsx.unlinkSync(path.join(VID_DIR, f)); } catch (e) {} } });
+        global.__liveVideoOld = keep.join(',');
+      } catch (e) {}
+      return json(res, 200, { ok: true, video: { id, url: '/api/live/video/file?name=' + fname, title, size: n, playing: true, pos: 0 } });
+    }
+
+    if (accPath === '/api/live/video/file' && req.method === 'GET') {
+      const name = String(accUrl.searchParams.get('name') || '').replace(/[^a-zA-Z0-9._-]/g, '');
+      if (!name) return json(res, 400, { ok: false, error: 'bad name' });
+      const full = path.join(VID_DIR, name);
+      let stat;
+      try { stat = fsx.statSync(full); } catch (e) { return json(res, 404, { ok: false, error: 'not found' }); }
+      const total = stat.size;
+      const type = /\.webm$/i.test(name) ? 'video/webm' : /\.ogv$/i.test(name) ? 'video/ogg' : /\.mov$/i.test(name) ? 'video/quicktime' : 'video/mp4';
+      const rng = String(req.headers.range || '');
+      const m = /^bytes=(\d*)-(\d*)$/.exec(rng.trim());
+      if (m && (m[1] || m[2])) {
+        let start = m[1] ? parseInt(m[1], 10) : Math.max(0, total - parseInt(m[2], 10));
+        let end = m[1] && m[2] ? Math.min(parseInt(m[2], 10), total - 1) : (m[1] ? total - 1 : total - 1);
+        if (start >= total) { res.writeHead(416, { 'content-range': 'bytes */' + total }); return res.end(); }
+        res.writeHead(206, {
+          'content-type': type, 'content-length': end - start + 1,
+          'content-range': 'bytes ' + start + '-' + end + '/' + total,
+          'accept-ranges': 'bytes', 'cache-control': 'public, max-age=86400',
+          'access-control-allow-origin': '*'
+        });
+        const rs = fsx.createReadStream(full, { start, end });
+        rs.on('error', () => { try { res.destroy(); } catch (e) {} });
+        return rs.pipe(res);
+      }
+      res.writeHead(200, {
+        'content-type': type, 'content-length': total, 'accept-ranges': 'bytes',
+        'cache-control': 'public, max-age=86400', 'access-control-allow-origin': '*'
+      });
+      const rs2 = fsx.createReadStream(full);
+      rs2.on('error', () => { try { res.destroy(); } catch (e) {} });
+      return rs2.pipe(res);
+    }
+
+    if (accPath === '/api/live/video/state' && req.method === 'GET') {
+      const v = vGet();
+      if (!v) return json(res, 200, { ok: true, video: null, now: Date.now() });
+      return json(res, 200, {
+        ok: true, now: Date.now(),
+        video: { id: v.id, url: '/api/live/video/file?name=' + v.file, title: v.title, playing: !!v.playing, pos: Math.max(0, vPos(v)), size: v.size }
+      });
+    }
+
+    if (accPath === '/api/live/video/ctrl' && req.method === 'POST') {
+      const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
+      if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+      const v = vGet();
+      if (!v) return json(res, 400, { ok: false, error: '还没有上传视频' });
+      const action = String(accUrl.searchParams.get('action') || '');
+      const cur = vPos(v);
+      if (action === 'play') { v.basePos = cur; v.baseTime = Date.now(); v.playing = true; }
+      else if (action === 'pause') { v.basePos = cur; v.baseTime = Date.now(); v.playing = false; }
+      else if (action === 'seek') {
+        const p = Math.max(0, parseFloat(accUrl.searchParams.get('pos') || '0') || 0);
+        v.basePos = p; v.baseTime = Date.now();
+      } else if (action === 'restart') { v.basePos = 0; v.baseTime = Date.now(); v.playing = true; }
+      else if (action === 'stop') { global.__liveVideo = null; vSave(null); return json(res, 200, { ok: true, video: null }); }
+      else return json(res, 400, { ok: false, error: 'unknown action' });
+      vSave(v);
+      return json(res, 200, { ok: true, video: { id: v.id, playing: !!v.playing, pos: vPos(v) } });
+    }
+
     if (accPath === '/api/live/comment' && req.method === 'POST') {
       const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
       global.__liveSeen = global.__liveSeen || {};

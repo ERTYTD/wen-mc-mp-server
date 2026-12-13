@@ -163,6 +163,24 @@
             <button onclick="liveStopAll()">停止并关闭设备</button>
           </div>
           <div class="hint" id="live-status">未开播</div>
+
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid #2e2e2e">
+            <div style="font-weight:700;color:#7fc4ff;margin-bottom:6px">全服同步视频</div>
+            <div class="hint" style="margin-bottom:10px">上传一段视频后，场内所有玩家同时播放；中途进来的玩家自动跳到当前进度；玩家端不显示播放器控件和进度条。</div>
+            <input type="file" id="live-video-file" accept="video/mp4,video/webm,video/quicktime" style="max-width:100%;margin-bottom:8px">
+            <div class="live-btns" style="margin-bottom:8px">
+              <button class="ok" id="live-video-up" onclick="liveVideoUpload()">上传并开播</button>
+              <button onclick="document.getElementById('live-video-file').value=''">清空选择</button>
+            </div>
+            <div id="live-video-progress-wrap" style="display:none;height:8px;background:#000;border:1px solid #333;margin-bottom:8px"><i id="live-video-progress" style="display:block;height:100%;width:0;background:#3aa86a"></i></div>
+            <div class="live-btns" style="margin-bottom:6px">
+              <button onclick="liveVideoCtrl('pause')">暂停</button>
+              <button onclick="liveVideoCtrl('play')">继续</button>
+              <button onclick="liveVideoCtrl('restart')">从头开始</button>
+              <button onclick="liveVideoCtrl('stop')">撤下视频</button>
+            </div>
+            <div class="hint" id="live-video-status">未上传视频</div>
+          </div>
         </div>
       </div>
     </div>
@@ -408,6 +426,70 @@ function liveStopBroadcast() {
   if (tag) { tag.textContent = '预览'; tag.classList.remove('on'); }
   liveStatusText('已停止直播');
 }
+// ===== 全服同步视频 =====
+let liveVideoUploading = false;
+function liveVideoStatus(t) { const el = liveEl('live-video-status'); if (el) el.textContent = t; }
+function liveVideoUpload() {
+  if (liveVideoUploading) return;
+  if (!adminKey) { liveVideoStatus('请先登录管理台'); return; }
+  const inp = liveEl('live-video-file');
+  const f = inp && inp.files && inp.files[0];
+  if (!f) { liveVideoStatus('先选择一个视频文件'); return; }
+  let ext = (f.name.split('.').pop() || 'mp4').toLowerCase();
+  if (!/^(mp4|webm|m4v|mov|ogv)$/.test(ext)) ext = 'mp4';
+  const wrap = liveEl('live-video-progress-wrap'), bar = liveEl('live-video-progress');
+  if (wrap) wrap.style.display = '';
+  if (bar) bar.style.width = '0%';
+  liveVideoUploading = true;
+  const url = API + '/api/live/video?key=' + encodeURIComponent(adminKey)
+    + '&title=' + encodeURIComponent((f.name || '直播视频').replace(/\.[^.]+$/, '').slice(0, 60))
+    + '&ext=' + encodeURIComponent(ext);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', url, true);
+  xhr.setRequestHeader('content-type', 'application/octet-stream');
+  xhr.upload.onprogress = (e) => {
+    if (!e.lengthComputable) return;
+    const p = Math.round(e.loaded / e.total * 100);
+    if (bar) bar.style.width = p + '%';
+    liveVideoStatus('上传中 ' + p + '% · ' + (e.loaded / 1048576).toFixed(1) + ' / ' + (e.total / 1048576).toFixed(1) + ' MB');
+  };
+  xhr.onload = () => {
+    liveVideoUploading = false;
+    let d = null; try { d = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status === 200 && d && d.ok) {
+      liveVideoStatus('已开播：' + ((d.video && d.video.title) || f.name) + ' · ' + (f.size / 1048576).toFixed(1) + ' MB，全服从 0 秒同步');
+      if (bar) bar.style.width = '100%';
+      setTimeout(() => { if (wrap) wrap.style.display = 'none'; if (bar) bar.style.width = '0%'; }, 1600);
+    } else {
+      liveVideoStatus('上传失败：' + ((d && d.error) || ('HTTP ' + xhr.status)));
+    }
+  };
+  xhr.onerror = () => { liveVideoUploading = false; liveVideoStatus('上传失败：网络中断'); };
+  liveVideoStatus('开始上传…');
+  xhr.send(f);
+}
+async function liveVideoCtrl(action) {
+  if (!adminKey) { liveVideoStatus('请先登录管理台'); return; }
+  try {
+    const r = await fetch(API + '/api/live/video/ctrl?key=' + encodeURIComponent(adminKey) + '&action=' + encodeURIComponent(action), { method: 'POST' });
+    let d = null; try { d = await r.json(); } catch (e) {}
+    const label = { pause: '已暂停（全服同时停）', play: '已继续（全服对齐）', restart: '已从头开始', stop: '已撤下视频' }[action] || '完成';
+    if (d && d.ok) liveVideoStatus(label);
+    else liveVideoStatus('操作失败：' + ((d && d.error) || ('HTTP ' + r.status)));
+  } catch (e) { liveVideoStatus('操作失败：' + e.message); }
+}
+async function liveVideoRefresh() {
+  if (!adminKey) return;
+  try {
+    const r = await fetch(API + '/api/live/video/state', { cache: 'no-store' });
+    const d = await r.json();
+    if (d && d.ok && d.video) {
+      liveVideoStatus('当前视频：' + (d.video.title || d.video.id) + ' · ' + Math.floor(d.video.pos) + ' 秒 · ' + (d.video.playing ? '播放中' : '已暂停'));
+    } else if (!liveVideoUploading) { liveVideoStatus('未上传视频'); }
+  } catch (e) {}
+}
+setInterval(liveVideoRefresh, 5000);
+
 function liveStopAll() {
   liveStopBroadcast();
   liveTeardown();

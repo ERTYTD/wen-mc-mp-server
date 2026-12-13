@@ -803,12 +803,6 @@ html.xbox-mode .touch-btn { display: none !important; }
   position: absolute; left: 10px; top: 10px; z-index: 3;
   background: rgba(0,0,0,.62); color: #fff; font-size: 12px; padding: 4px 9px; border: 1px solid #000;
 }
-.live-gear {
-  position: absolute; right: 10px; top: 10px; z-index: 3;
-  width: 30px; height: 30px; background: rgba(0,0,0,.62); color: #cfd6df;
-  border: 1px solid #000; cursor: pointer; font-size: 14px; line-height: 1;
-}
-.live-gear:hover { color: #fff; filter: brightness(1.2); }
 .live-actions {
   flex: 0 0 auto; display: flex; gap: 10px; padding: 10px;
   background: #17181c; border: 2px solid #000;
@@ -1969,10 +1963,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
           <div class="lp-hint">开播后这里会显示直播画面</div>
         </div>
         <img id="live-frame-img" alt="" style="display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:2;">
-        <iframe id="live-iframe" style="display:none" allowfullscreen allow="autoplay; fullscreen"></iframe>
-        <video id="live-video" style="display:none" controls playsinline></video>
         <div class="live-viewers" id="live-viewers">👁 0 人在看</div>
-        <button class="live-gear" onclick="openLiveSource()" title="设置直播源">⚙</button>
       </div>
       <div class="live-actions">
         <button class="live-act" id="live-like-btn" onclick="liveLike()">👍 点赞 <b id="live-like-count">0</b></button>
@@ -2095,7 +2086,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120692;
+const APP_BUILD = 2026120693;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2402,31 +2393,12 @@ function liveRenderComments() {
   }).join('');
   if (nearBottom) box.scrollTop = box.scrollHeight;
 }
-function liveSetSource(src) {
-  const ph = document.getElementById('live-placeholder');
-  const fr = document.getElementById('live-iframe');
-  const vd = document.getElementById('live-video');
-  const fimg = document.getElementById('live-frame-img');
-  if (fimg) { fimg.style.display = 'none'; liveHasFrame = false; }
-  if (!src) {
-    ph.style.display = ''; fr.style.display = 'none'; vd.style.display = 'none';
-    fr.src = ''; vd.removeAttribute('src'); try { vd.load(); } catch (e) {}
-    return;
-  }
-  ph.style.display = 'none';
-  if (/\.(m3u8|mp4|webm)(\?|$)/i.test(src)) {
-    fr.style.display = 'none'; vd.style.display = ''; vd.src = src; vd.play().catch(() => {});
-  } else {
-    vd.style.display = 'none'; fr.style.display = ''; fr.src = src;
-  }
-}
 let liveFrameTimer = null;
 let liveHasFrame = false;
 function livePollFrame() {
   const img = document.getElementById('live-frame-img');
   const ph = document.getElementById('live-placeholder');
   if (!img) return;
-  if (localStorage.getItem('wen_live_src')) { img.style.display = 'none'; return; }
   const probe = new Image();
   probe.onload = () => {
     img.src = probe.src;
@@ -2436,15 +2408,6 @@ function livePollFrame() {
     if (liveHasFrame) { liveHasFrame = false; img.style.display = 'none'; if (ph) ph.style.display = ''; }
   };
   probe.src = liveApiBase() + '/api/live/frame?t=' + Date.now();
-}
-function openLiveSource() {
-  const cur = localStorage.getItem('wen_live_src') || '';
-  const v = prompt('输入直播源地址：\n· B站/YouTube 用「嵌入」链接（bilibili.com/blackboard/html5player.html?bvid=...）\n· 也可以是 .m3u8 / .mp4 直链\n\n留空保存 = 显示「直播尚未开始」', cur);
-  if (v === null) return;
-  const src = v.trim();
-  localStorage.setItem('wen_live_src', src);
-  liveSetSource(src);
-  showToast(src ? '直播源已更新' : '已恢复为「直播尚未开始」');
 }
 async function liveFetchState() {
   try {
@@ -2517,7 +2480,6 @@ function openLive() {
   try { document.exitPointerLock(); } catch (e) {}
   document.getElementById('live-screen').classList.add('active');
   if (typeof closeChat === 'function') { try { closeChat(); } catch (e) {} }
-  liveSetSource(localStorage.getItem('wen_live_src') || '');
   document.getElementById('live-fav-btn').classList.toggle('on', localStorage.getItem('wen_live_fav') === '1');
   liveFetchState();
   clearInterval(liveTimer);
@@ -2534,7 +2496,6 @@ function closeLive() {
   document.getElementById('live-screen').classList.remove('active');
   clearInterval(liveTimer); liveTimer = null;
   clearInterval(liveFrameTimer); liveFrameTimer = null;
-  const vd = document.getElementById('live-video'); try { vd.pause(); } catch (e) {}
 }
 
 function openMarket() {
