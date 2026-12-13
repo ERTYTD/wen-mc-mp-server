@@ -698,6 +698,7 @@ function loginAdmin() {
   const key = document.getElementById('admin-key').value.trim();
   if (!key) { document.getElementById('gate-err').textContent = '请输入管理密钥'; return; }
   adminKey = key;
+  try { liveDiskRefresh(); setTimeout(liveDiskRefresh, 1200); } catch (e) {}
   loadAccounts(true);
 }
 
