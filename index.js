@@ -33,6 +33,26 @@ const MAX_PLAYERS = 100;
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const SAVE_FILE = path.join(DATA_DIR, 'saves.json');
 
+// ===== 全员错误屏（管理台一键让所有玩家屏幕变成报错画面） =====
+const NOTICE_FILE = path.join(DATA_DIR, 'notice.json');
+let noticeCfg = {
+  on: false,
+  screen: 'fatal-x',
+  title: '无法连接到服务器',
+  sub: '请重新登录 Microsoft 账号或 Xbox 账号',
+  code: '0x80004005'
+};
+function loadNotice() {
+  try {
+    const d = JSON.parse(fs.readFileSync(NOTICE_FILE, 'utf8'));
+    if (d && typeof d === 'object') noticeCfg = Object.assign({}, noticeCfg, d);
+  } catch (e) {}
+}
+function saveNotice() {
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(NOTICE_FILE, JSON.stringify(noticeCfg)); } catch (e) {}
+}
+loadNotice();
+
 const Store = {
   backend: 'memory',
   mem: new Map(),
@@ -2045,6 +2065,43 @@ const httpServer = http.createServer(async (req, res) => {
     }
 
     return json(res, 404, { ok: false, error: 'not found' });
+  }
+
+  // ===== 全员错误屏：公开读取（前端每隔 20 秒拉一次） =====
+  if (accPath === '/api/notice' && req.method === 'GET') {
+    return json(res, 200, {
+      ok: true,
+      on: !!noticeCfg.on,
+      screen: noticeCfg.screen || 'fatal-x',
+      title: noticeCfg.title || '无法连接到服务器',
+      sub: noticeCfg.sub || '请重新登录 Microsoft 账号或 Xbox 账号',
+      code: noticeCfg.code || '0x80004005',
+      ts: Date.now()
+    });
+  }
+
+  // ===== 全员错误屏：管理员开关 =====
+  if (accPath === '/api/admin/notice') {
+    const qk = new URL(req.url, 'http://x').searchParams.get('key') || '';
+    let body = {};
+    if (req.method === 'POST') body = (await readBody(req, 4e5)) || {};
+    if (String(body.key || qk || req.headers['x-admin-key'] || '') !== ADMIN_KEY) {
+      return json(res, 403, { ok: false, error: '管理密钥错误' });
+    }
+    if (req.method === 'POST') {
+      if ('on' in body) noticeCfg.on = !!body.on;
+      if (body.clear) {
+        noticeCfg.title = '无法连接到服务器';
+        noticeCfg.sub = '请重新登录 Microsoft 账号或 Xbox 账号';
+        noticeCfg.code = '0x80004005';
+      }
+      ['title', 'sub', 'code', 'screen'].forEach((f) => {
+        if (typeof body[f] === 'string' && body[f].trim() !== '') noticeCfg[f] = body[f].trim().slice(0, 120);
+      });
+      saveNotice();
+      console.log('[NOTICE] 全员错误屏 -> ' + (noticeCfg.on ? '开启' : '关闭') + ' · ' + noticeCfg.title);
+    }
+    return json(res, 200, { ok: true, notice: noticeCfg });
   }
 
   // 迁移用：整包导出 /data（saves.json + bugmedia + 其他文件），带 ADMIN_KEY 才能拉

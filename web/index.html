@@ -1447,6 +1447,51 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
     pointer-events: none !important;
     height: 0 !important;
   }
+
+  /* ===== 全员错误屏（管理台远程开关，覆盖一切界面） ===== */
+  #fatal-screen{
+    position: fixed; inset: 0; z-index: 2147483500;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    background: #06060a; overflow: hidden;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+    font-family: "MC Pix", "Minecraft AE", "Minecraft Seven", monospace, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  #fatal-screen.on{ display: flex; }
+  #fatal-canvas{
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    filter: drop-shadow(0 0 28px rgba(180,24,28,.35));
+    animation: fatalJitter 3.4s steps(2,end) infinite;
+  }
+  @keyframes fatalJitter{
+    0%,96%{ transform: translate(0,0); }
+    97%{ transform: translate(-2px,1px); }
+    98%{ transform: translate(2px,-1px); }
+    99%{ transform: translate(-1px,-2px); }
+    100%{ transform: translate(0,0); }
+  }
+  .fatal-title{
+    margin-top: 26px; padding: 0 24px; text-align: center;
+    font-size: 44px; line-height: 1.25; letter-spacing: 2px; color: #fff; font-weight: 700;
+    text-shadow: 4px 4px 0 #000, 0 0 24px rgba(255,64,64,.22);
+  }
+  .fatal-sub{
+    margin-top: 14px; padding: 0 24px; text-align: center;
+    font-size: 20px; letter-spacing: 1px; color: #b6b6bd; text-shadow: 2px 2px 0 #000;
+  }
+  .fatal-code{
+    margin-top: 30px; font-size: 13px; letter-spacing: 1px; color: #6b6b74;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  .fatal-hint{
+    margin-top: 8px; font-size: 12px; letter-spacing: 1px; color: #46464e;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  @media (max-width: 640px){
+    .fatal-title{ font-size: 25px; margin-top: 16px; }
+    .fatal-sub{ font-size: 14px; margin-top: 10px; }
+    .fatal-code{ font-size: 11px; margin-top: 18px; }
+    .fatal-hint{ font-size: 10px; }
+  }
 </style>
 </head>
 <body>
@@ -1636,13 +1681,13 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 <div id="menu-screen">
   <div id="menu-bg"></div>
   <div class="logo-container">
-    <img id="main-logo" src="assets/logo-java.png" alt="Minecraft">
+    <img id="main-logo" src="assets/logo-caves-cliffs.png" alt="Minecraft Caves &amp; Cliffs">
   </div>
   <div class="splash-text" id="splash-text"></div>
   <div class="button-container" id="main-buttons">
     <button class="mc-button" onclick="openWorldCreate()">单人游戏</button>
     <button class="mc-button" id="btn-multiplayer" onclick="showServerList()">多人游戏</button>
-    <button class="mc-button" id="btn-market" onclick="openLive()">Minecraft LIVE嘉年华2026</button>
+    <button class="mc-button" id="btn-market" onclick="openMarket()">商城</button>
     <button class="mc-button m-only small-btn" onclick="showToast('语言设置（演示）')">语言</button>
     <button class="mc-button m-only small-btn" id="btn-settings-m" onclick="openGraphicsMenu()">选项</button>
   </div>
@@ -2087,7 +2132,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120697;
+const APP_BUILD = 2026121301;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2837,6 +2882,7 @@ function updateWorldCreateUI() {
   if (el) el.textContent = '（已加载 ' + cnt + '）';
 }
 function createWorldFromMenu() {
+  try { if (typeof clearMobs === 'function') clearMobs(); } catch (e) {}
   if (!accLoggedIn()) {
     if (wcState.gamemode === 'adventure' || wcState.gamemode === 'spectator') wcState.gamemode = 'survival';
     if (wcState.difficulty === 'normal' || wcState.difficulty === 'hard') wcState.difficulty = 'easy';
@@ -3760,7 +3806,18 @@ const B = {
   BLACKSTONE:77, NETHER_PORTAL:78, MAGMA:79, POLISHED_BASALT:80, CRYING_OBSIDIAN:81,
   // ===== 末地（Java 1.21.9）=====
   END_STONE:90, END_STONE_BRICKS:91, PURPUR_BLOCK:92, PURPUR_PILLAR:93,
-  CHORUS_PLANT:94, CHORUS_FLOWER:95, END_ROD:96, END_PORTAL_FRAME:97, END_PORTAL:98
+  CHORUS_PLANT:94, CHORUS_FLOWER:95, END_ROD:96, END_PORTAL_FRAME:97, END_PORTAL:98,
+  // ===== 洞穴与山崖 1.17 / 1.18 =====
+  TUFF:100, CALCITE:101, SMOOTH_BASALT:102, AMETHYST_BLOCK:103, BUDDING_AMETHYST:104,
+  AMETHYST_CLUSTER:105, DRIPSTONE_BLOCK:106, POINTED_DRIPSTONE:107, MOSS_BLOCK:108,
+  MOSS_CARPET:109, ROOTED_DIRT:110, HANGING_ROOTS:111, SPORE_BLOSSOM:112,
+  AZALEA:113, FLOWERING_AZALEA:114, AZALEA_LEAVES:115, FLOWERING_AZALEA_LEAVES:116,
+  CAVE_VINES:117, GLOW_LICHEN:118, BIG_DRIPLEAF:119, SMALL_DRIPLEAF:120, POWDER_SNOW:121,
+  COPPER_BLOCK:122, EXPOSED_COPPER:123, WEATHERED_COPPER:124, OXIDIZED_COPPER:125,
+  RAW_IRON_BLOCK:126, RAW_COPPER_BLOCK:127, RAW_GOLD_BLOCK:128,
+  DEEPSLATE_COAL_ORE:129, DEEPSLATE_IRON_ORE:130, DEEPSLATE_COPPER_ORE:131,
+  DEEPSLATE_GOLD_ORE:132, DEEPSLATE_REDSTONE_ORE:133, DEEPSLATE_LAPIS_ORE:134,
+  DEEPSLATE_DIAMOND_ORE:135, DEEPSLATE_EMERALD_ORE:136, LIGHTNING_ROD:137, CANDLE:138
 };
 
 // 碰撞箱按 Wiki 原版数值（坐标 0~1，[x0,y0,z0,x1,y1,z1]）
@@ -3860,6 +3917,46 @@ const BLOCKS = {
   [B.CHORUS_PLANT]:      { name:'紫颂植株', c:'#8a5a8a', side:'chorus_plant', snd:'wood', noAtlas:true, trans:true, boxes:[[0.25,0,0.25,0.75,1,0.75]] },
   [B.CHORUS_FLOWER]:     { name:'紫颂花',   c:'#b48ab4', side:'chorus_flower', snd:'wood', noAtlas:true, trans:true, boxes:[[0.25,0,0.25,0.75,1,0.75]] },
   [B.END_ROD]:           { name:'末地烛',   c:'#e8e0d0', side:'end_rod', snd:'wood', noAtlas:true, trans:true, boxes:[[0.375,0,0.375,0.625,1,0.625]] },
+  // ===== 洞穴与山崖（1.17 第一部分 / 1.18 第二部分）=====
+  [B.TUFF]:            { name:'凝灰岩', c:'#6d6f66', side:'tuff', snd:'stone', hardness:1.5 },
+  [B.CALCITE]:         { name:'方解石', c:'#dcdcd2', side:'calcite', snd:'stone', hardness:0.75 },
+  [B.SMOOTH_BASALT]:   { name:'平滑玄武岩', c:'#4a4a52', side:'smooth_basalt', snd:'stone', hardness:1.25 },
+  [B.AMETHYST_BLOCK]:  { name:'紫水晶块', c:'#8b5fb0', side:'amethyst_block', snd:'stone', hardness:1.5 },
+  [B.BUDDING_AMETHYST]:{ name:'紫水晶母岩', c:'#7a4e9e', side:'budding_amethyst', snd:'stone', hardness:1.5 },
+  [B.AMETHYST_CLUSTER]:{ name:'紫水晶晶簇', c:'#b07fd6', side:'amethyst_cluster', snd:'stone', hardness:1.5, trans:true, boxes:[[0.25,0,0.25,0.75,1,0.75]] },
+  [B.DRIPSTONE_BLOCK]: { name:'滴水石块', c:'#8a6b52', side:'dripstone_block', snd:'stone', hardness:1.5 },
+  [B.POINTED_DRIPSTONE]:{ name:'滴水石锥', c:'#8a6b52', side:'pointed_dripstone_down_middle', top:'pointed_dripstone_up_tip', snd:'stone', hardness:1.5, trans:true, boxes:[[0.375,0,0.375,0.625,1,0.625]] },
+  [B.MOSS_BLOCK]:      { name:'苔藓块', c:'#5c7a3a', side:'moss_block', top:'moss_block', snd:'grass', hardness:0.1 },
+  [B.MOSS_CARPET]:     { name:'覆地苔藓', c:'#5c7a3a', side:'moss_block', top:'moss_block', snd:'grass', hardness:0.1, boxes:[[0,0,0,1,0.0625,1]], partial:true },
+  [B.ROOTED_DIRT]:     { name:'缠根泥土', c:'#7a5a35', side:'rooted_dirt', snd:'gravel', hardness:0.5 },
+  [B.HANGING_ROOTS]:   { name:'垂根', c:'#8a6a3a', side:'hanging_roots', snd:'grass', hardness:0, trans:true, boxes:[[0.125,0.25,0.125,0.875,1,0.875]] },
+  [B.SPORE_BLOSSOM]:   { name:'孢子花', c:'#c86fa0', side:'spore_blossom', snd:'grass', hardness:0, glow:12, trans:true, boxes:[[0.125,0.25,0.125,0.875,1,0.875]] },
+  [B.AZALEA]:          { name:'杜鹃花丛', c:'#4a7a2a', side:'azalea_side', top:'azalea_top', snd:'grass', hardness:0.2, trans:true, boxes:[[0.125,0,0.125,0.875,1,0.875]] },
+  [B.FLOWERING_AZALEA]:{ name:'盛开的杜鹃花丛', c:'#5c8a3a', side:'flowering_azalea_side', top:'flowering_azalea_top', snd:'grass', hardness:0.2, trans:true, boxes:[[0.125,0,0.125,0.875,1,0.875]] },
+  [B.AZALEA_LEAVES]:   { name:'杜鹃树叶', c:'#3f6b28', side:'azalea_leaves', leaf:true, snd:'grass', hardness:0.2 },
+  [B.FLOWERING_AZALEA_LEAVES]: { name:'盛开的杜鹃树叶', c:'#4f7a34', side:'flowering_azalea_leaves', leaf:true, snd:'grass', hardness:0.2 },
+  [B.CAVE_VINES]:      { name:'洞穴藤蔓', c:'#4a7a2a', side:'cave_vines_lit', snd:'grass', hardness:0, glow:8, trans:true, boxes:[[0.25,0,0.25,0.75,1,0.75]] },
+  [B.GLOW_LICHEN]:     { name:'发光地衣', c:'#7fb08a', side:'glow_lichen', snd:'grass', hardness:0.2, glow:5, trans:true, boxes:[[0,0,0,1,1,1]] },
+  [B.BIG_DRIPLEAF]:    { name:'大型垂滴叶', c:'#4f8a3a', side:'big_dripleaf_side', top:'big_dripleaf_top', snd:'grass', hardness:0.1, trans:true, boxes:[[0,0,0,1,0.9375,1]] },
+  [B.SMALL_DRIPLEAF]:  { name:'小型垂滴叶', c:'#4f8a3a', side:'small_dripleaf_side', top:'small_dripleaf_top', snd:'grass', hardness:0.1, trans:true, boxes:[[0.125,0,0.125,0.875,0.25,0.875]] },
+  [B.POWDER_SNOW]:     { name:'细雪', c:'#f2f6fa', side:'powder_snow', snd:'snow', hardness:0.25 },
+  [B.COPPER_BLOCK]:    { name:'铜块', c:'#c1683f', side:'copper_block', snd:'copper', hardness:3 },
+  [B.EXPOSED_COPPER]:  { name:'斑驳的铜块', c:'#a3745c', side:'exposed_copper', snd:'copper', hardness:3 },
+  [B.WEATHERED_COPPER]:{ name:'锈蚀的铜块', c:'#6f9f7a', side:'weathered_copper', snd:'copper', hardness:3 },
+  [B.OXIDIZED_COPPER]: { name:'氧化的铜块', c:'#4f9c8a', side:'oxidized_copper', snd:'copper', hardness:3 },
+  [B.RAW_IRON_BLOCK]:  { name:'粗铁块', c:'#b0927a', side:'raw_iron_block', snd:'stone', hardness:5 },
+  [B.RAW_COPPER_BLOCK]:{ name:'粗铜块', c:'#b06a4a', side:'raw_copper_block', snd:'stone', hardness:5 },
+  [B.RAW_GOLD_BLOCK]:  { name:'粗金块', c:'#c9a244', side:'raw_gold_block', snd:'stone', hardness:5 },
+  [B.DEEPSLATE_COAL_ORE]:    { name:'深层煤矿石', c:'#4a4a4e', side:'deepslate_coal_ore', snd:'stone', hardness:4.5 },
+  [B.DEEPSLATE_IRON_ORE]:    { name:'深层铁矿石', c:'#4a4a4e', side:'deepslate_iron_ore', snd:'stone', hardness:4.5 },
+  [B.DEEPSLATE_COPPER_ORE]:  { name:'深层铜矿石', c:'#4a4a4e', side:'deepslate_copper_ore', snd:'stone', hardness:4.5 },
+  [B.DEEPSLATE_GOLD_ORE]:    { name:'深层金矿石', c:'#4a4a4e', side:'deepslate_gold_ore', snd:'stone', hardness:4.5 },
+  [B.DEEPSLATE_REDSTONE_ORE]:{ name:'深层红石矿石', c:'#4a4a4e', side:'deepslate_redstone_ore', snd:'stone', hardness:4.5 },
+  [B.DEEPSLATE_LAPIS_ORE]:   { name:'深层青金石矿石', c:'#4a4a4e', side:'deepslate_lapis_ore', snd:'stone', hardness:4.5 },
+  [B.DEEPSLATE_DIAMOND_ORE]: { name:'深层钻石矿石', c:'#4a4a4e', side:'deepslate_diamond_ore', snd:'stone', hardness:4.5 },
+  [B.DEEPSLATE_EMERALD_ORE]: { name:'深层绿宝石矿石', c:'#4a4a4e', side:'deepslate_emerald_ore', snd:'stone', hardness:4.5 },
+  [B.LIGHTNING_ROD]:   { name:'避雷针', c:'#c1683f', side:'lightning_rod', snd:'copper', hardness:3, trans:true, boxes:[[0.375,0,0.375,0.625,1,0.625]] },
+  [B.CANDLE]:          { name:'蜡烛', c:'#e8d8a8', side:'candle', snd:'cloth', hardness:0.1, trans:true, boxes:[[0.4,0,0.4,0.6,0.5,0.6]] },
   [B.END_PORTAL_FRAME]:  { name:'末地传送门框架', c:'#8aa08a', side:'end_portal_frame_side', top:'end_portal_frame_top', snd:'stone', noAtlas:true },
   [B.END_PORTAL]:        { name:'末地传送门', c:'#100520', side:'end_portal', snd:'stone', noAtlas:true, glow:true },
 };
@@ -5065,9 +5162,14 @@ function baseHeight(x, z) {
   const nz = z * 0.008;
   let h = (fbm(nx, nz, 5) + 1) * 0.5 * 40 + 20;
 
-  // 山脉
+  // 山脉（洞穴与山崖第二部分：让高度能冲到 150 以上，形成积雪山坡/尖峭山峰带）
   const m = fbm(nx*0.5 + 100, nz*0.5 + 100, 4);
   if (m > 0.2) h += (m - 0.2) * 80;
+  const mtn = fbm(nx*0.14 + 500, nz*0.14 + 500, 3);
+  if (mtn > 0.12) {
+    const t = (mtn - 0.12) / 0.88;
+    h += t * t * 300;
+  }
 
   return Math.floor(h);
 }
@@ -5077,9 +5179,13 @@ function getHeight(x, z) {
   const r = Math.max(Math.abs(x), Math.abs(z));
   if (r > 72) return baseHeight(x, z);
   const land = 41 + Math.floor(fbm(x * 0.045, z * 0.045, 3) * 8);   // 33~49，草地/沙滩
-  if (r <= 62) return land;
+  // 中心大陆也带一座山：让积雪山坡 / 尖峭山峰在出生地附近就能看到
+  const mtn = fbm(x * 0.022 + 31, z * 0.022 + 77, 3);
+  const peak = Math.max(0, mtn - 0.10) / 0.90;
+  const landH = Math.round(land + peak * 150);
+  if (r <= 62) return landH;
   const t = (r - 62) / 10;
-  return Math.round(land * (1 - t) + baseHeight(x, z) * t);
+  return Math.round(landH * (1 - t) + baseHeight(x, z) * t);
 }
 
 // =====================================================================
@@ -5360,6 +5466,307 @@ function findSpawnPoint() {
   return { x: 0, z: 0, y: Math.max(getHeight(0, 0), SEA_LEVEL) + 2 };
 }
 
+
+// =====================================================================
+// ===== 洞穴与山崖（1.17 第一部分 + 1.18 第二部分）主世界地下生成 =====
+// =====================================================================
+// 说明：本复刻版世界从 y=0 起算，把维基里的 y=-64 层压缩映射到 y<=8 的深板岩带，
+// 洞穴、含水层、紫晶洞、繁茂洞穴、滴水石洞穴都在这一带按维基规则分布。
+
+function chash(x, y, z) {
+  let n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
+// 平滑 3D 值噪声（三次插值）
+function cnoise3(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const xf = x - xi, yf = y - yi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+  const c000 = chash(xi, yi, zi),     c100 = chash(xi + 1, yi, zi);
+  const c010 = chash(xi, yi + 1, zi), c110 = chash(xi + 1, yi + 1, zi);
+  const c001 = chash(xi, yi, zi + 1), c101 = chash(xi + 1, yi, zi + 1);
+  const c011 = chash(xi, yi + 1, zi + 1), c111 = chash(xi + 1, yi + 1, zi + 1);
+  const x00 = c000 + (c100 - c000) * u, x10 = c010 + (c110 - c010) * u;
+  const x01 = c001 + (c101 - c001) * u, x11 = c011 + (c111 - c011) * u;
+  const y0 = x00 + (x10 - x00) * v, y1 = x01 + (x11 - x01) * v;
+  return y0 + (y1 - y0) * w;
+}
+
+function cfbm3(x, y, z, oct) {
+  let sum = 0, amp = 1, norm = 0, fx = x, fy = y, fz = z;
+  for (let i = 0; i < oct; i++) {
+    sum += cnoise3(fx, fy, fz) * amp;
+    norm += amp; amp *= 0.5; fx *= 2.03; fy *= 2.01; fz *= 1.97;
+  }
+  return sum / norm;
+}
+
+// 洞穴拓扑：返回 true 表示该点被掏空
+// 芝士洞穴（大空腔）/ 意面洞穴（长隧道）/ 面条洞穴（细隧道）三套叠加
+// 3D 值噪声：网格三线性插值，梯度正常，适合做洞穴
+function vnoise3(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const xf = x - xi, yf = y - yi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+  const c000 = chash(xi, yi, zi),       c100 = chash(xi + 1, yi, zi);
+  const c010 = chash(xi, yi + 1, zi),   c110 = chash(xi + 1, yi + 1, zi);
+  const c001 = chash(xi, yi, zi + 1),   c101 = chash(xi + 1, yi, zi + 1);
+  const c011 = chash(xi, yi + 1, zi + 1), c111 = chash(xi + 1, yi + 1, zi + 1);
+  const x00 = c000 + (c100 - c000) * u, x10 = c010 + (c110 - c010) * u;
+  const x01 = c001 + (c101 - c001) * u, x11 = c011 + (c111 - c011) * u;
+  const y0 = x00 + (x10 - x00) * v, y1 = x01 + (x11 - x01) * v;
+  return y0 + (y1 - y0) * w;
+}
+
+function caveCarved(x, y, z) {
+  const f = 0.052;
+  const a = vnoise3(x * f, y * f * 1.45, z * f) - 0.5;
+  const b = vnoise3(x * f + 31.7, y * f * 1.45 + 17.3, z * f + 9.1) - 0.5;
+  const c = vnoise3(x * f + 71.1, y * f * 1.45 + 43.7, z * f + 61.3) - 0.5;
+  // 两个等值面相交 → 线状细管（意面/面条洞穴）
+  if (a * a + b * b < 0.00240) return true;
+  if (c * c + b * b < 0.00150) return true;
+  // 芝士洞穴：少量大型团块
+  if (vnoise3(x * 0.062 + 11, y * 0.082 + 5, z * 0.062 + 3) > 0.815) return true;
+  return false;
+}
+
+// 含水层水位：洞穴底部积水，深处是熔岩
+function aquiferLevelAt(x, z, h) {
+  const n = Math.sin(x * 0.013 + 0.7) + Math.sin(z * 0.011 + 2.4) + Math.sin((x - z) * 0.007 + 1.1);
+  const base = 4 + Math.round(n * 2.5);          // 2~7 之间起伏
+  return Math.max(2, Math.min(h - 8, base));
+}
+
+// 紫晶洞：网格 56 格一个，半径 6~9，内壁紫水晶、外圈方解石、再外凝灰岩/平滑玄武岩
+function amethystGeodeAt(x, y, z) {
+  const GX = 40, GY = 40, GZ = 40;
+  const gx = Math.floor(x / GX), gz = Math.floor(z / GZ);
+  const hs = chash(gx * 13 + 7, 3, gz * 17 + 11);
+  if (hs > 0.42) return 0;
+  const cx = gx * GX + 10 + Math.floor(chash(gx, 11, gz) * (GX - 20));
+  const cz = gz * GZ + 10 + Math.floor(chash(gx, 23, gz) * (GZ - 20));
+  const cy = 7 + Math.floor(chash(gx, 31, gz) * 18);
+  const dx = x - cx, dy = (y - cy) * 1.35, dz = z - cz;
+  const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const R = 6.5 + chash(gx, 41, gz) * 2.6;
+  if (dist > R) return 0;
+  if (dist > R - 1.1) return B.SMOOTH_BASALT;   // 最外：平滑玄武岩
+  if (dist > R - 2.2) return B.TUFF;            // 凝灰岩
+  if (dist > R - 3.4) return B.CALCITE;         // 方解石
+  if (dist > R - 4.4) return B.AMETHYST_BLOCK;  // 紫水晶块
+  if (dist > R - 5.6) {
+    // 母岩 + 晶簇
+    const hh = chash(Math.floor(x), Math.floor(y), Math.floor(z));
+    if (hh < 0.18) return B.AMETHYST_CLUSTER;
+    return B.BUDDING_AMETHYST;
+  }
+  return -1;                                    // 中空（-1 便于与“无晶洞”的 0 区分）
+}
+
+// 洞穴内的"生物群系"：繁茂洞穴 / 滴水石洞穴（其余是普通洞穴）
+function caveBiomeAt(x, y, z) {
+  // 低频 2D 区域：整片洞穴是繁茂洞穴或滴水石洞穴，与洞穴形状互不干扰
+  const n = Math.sin(x * 0.030 + 1.3) + Math.cos(z * 0.036 + 4.1) + Math.sin((x + z) * 0.015 + 0.7);
+  if (n > 1.05) return 'lush';
+  if (n < -1.05) return 'dripstone';
+  return 'plain';
+}
+
+// 地表山地群系（按高度分层，对应维基第二部分新增的 6 个山地群系）
+function mountainBiomeAt(x, z, h) {
+  if (h < 60) return null;
+  const jitter = (Math.sin(x * 0.02 + 0.5) + Math.cos(z * 0.02 + 2.1)) * 5;
+  const hh = h + jitter;
+  if (hh >= 138) {
+    const ice = Math.sin(x * 0.01 + 7.7) + Math.cos(z * 0.011 + 3.3) > 0;
+    return ice ? 'frozen_peaks' : 'jagged_peaks';   // 冰封山峰 / 尖峭山峰
+  }
+  if (hh >= 118) return 'stony_peaks';              // 裸岩山峰
+  if (hh >= 100) return 'snowy_slopes';             // 积雪山坡
+  if (hh >= 82)  return 'snowy_taiga';              // 雪林
+  if (hh >= 62)  return 'meadow';                   // 草甸
+  return null;
+}
+
+// 主世界矿石：按维基 1.18 的新分布（以 4×4×4 小矿脉为单元）
+function overworldOreAt(x, y, z, h, deep) {
+  const cx = x >> 2, cy = y >> 2, cz = z >> 2;
+  const seed = chash(cx * 31 + 5, cy * 17 + 3, cz * 29 + 7);
+  if (seed > 0.018) return 0;                       // 约 1.8% 的单元有矿
+  const pick = chash(cx + 91, cy + 53, cz + 17);
+  const cell = chash(Math.floor(x), Math.floor(y), Math.floor(z));
+  if (cell > 0.62) return 0;                        // 边缘不填满，形成不规则矿脉
+
+  // 按高度与群系决定矿种（维基：不同高度有不同最优矿物）
+  const emeraldZone = h >= 90 && y > -16;
+  if (emeraldZone && pick < 0.05) return deep ? B.DEEPSLATE_EMERALD_ORE : B.EMERALD_ORE;
+  if (y <= 16) {
+    if (pick < 0.30) return deep ? B.DEEPSLATE_DIAMOND_ORE : B.DIAMOND_ORE;
+    if (pick < 0.58) return deep ? B.DEEPSLATE_REDSTONE_ORE : B.REDSTONE_ORE;
+    if (pick < 0.72) return deep ? B.DEEPSLATE_GOLD_ORE : B.GOLD_ORE;
+    if (pick < 0.86) return deep ? B.DEEPSLATE_LAPIS_ORE : B.LAPIS_ORE;
+    return deep ? B.DEEPSLATE_IRON_ORE : B.IRON_ORE;
+  }
+  if (y <= 48) {
+    if (pick < 0.26) return deep ? B.DEEPSLATE_COPPER_ORE : B.COPPER_ORE;
+    if (pick < 0.46) return deep ? B.DEEPSLATE_IRON_ORE : B.IRON_ORE;
+    if (pick < 0.60) return deep ? B.DEEPSLATE_GOLD_ORE : B.GOLD_ORE;
+    if (pick < 0.74) return deep ? B.DEEPSLATE_LAPIS_ORE : B.LAPIS_ORE;
+    if (pick < 0.88) return deep ? B.DEEPSLATE_REDSTONE_ORE : B.REDSTONE_ORE;
+    return deep ? B.DEEPSLATE_COAL_ORE : B.COAL_ORE;
+  }
+  if (y <= 96) {
+    if (pick < 0.34) return deep ? B.DEEPSLATE_COPPER_ORE : B.COPPER_ORE;
+    if (pick < 0.58) return deep ? B.DEEPSLATE_IRON_ORE : B.IRON_ORE;
+    if (pick < 0.72) return deep ? B.DEEPSLATE_COAL_ORE : B.COAL_ORE;
+    return deep ? B.DEEPSLATE_COAL_ORE : B.COAL_ORE;
+  }
+  if (pick < 0.55) return deep ? B.DEEPSLATE_COAL_ORE : B.COAL_ORE;
+  if (pick < 0.80) return deep ? B.DEEPSLATE_IRON_ORE : B.IRON_ORE;
+  return 0;
+}
+
+// 地下主体：y <= h 时返回方块，null 表示交给原逻辑（树、仙人掌）
+function overworldUnderground(x, y, z, h) {
+  // ---- 紫晶洞优先（独立结构，会切穿地表以下）----
+  if (y > 2 && y < h - 3) {
+    const geode = amethystGeodeAt(x, y, z);
+    if (geode === -1) return B.AIR;   // 晶洞中空
+    if (geode > 0) return geode;
+  }
+
+  const d = h - y;                               // 距地表深度
+  const rocky = y < h;                           // 地表以下才谈洞穴
+
+  // ---- 深板岩带：维基 1.18 「y8 以下逐渐被深板岩取代」----
+  let deep = false;
+  if (y <= 8) deep = true;
+  else if (y <= 20) {
+    const t = (20 - y) / 12;
+    deep = chash(Math.floor(x), Math.floor(y) + 1000, Math.floor(z)) < t;
+  }
+
+  // ---- 洞穴掏空 ----
+  if (rocky && d > 3 && y > 1) {
+    const carved = caveCarved(x, y, z);
+    if (carved) {
+      // 含水层：水面以下积水，深处是熔岩含水层
+      const lvl = aquiferLevelAt(x, z, h);
+      if (y <= 2) return B.LAVA;
+      if (y <= lvl) return B.WATER;
+      const biome = caveBiomeAt(x, y, z);
+      if (biome === 'lush') {
+        // 洞底铺苔藓、顶挂洞穴藤蔓与孢子花
+        const onFloor = rockySolidAt(x, y - 1, z, h) || rockySolidAt(x, y - 2, z, h) || rockySolidAt(x, y - 3, z, h);
+        const onCeil  = rockySolidAt(x, y + 1, z, h) || rockySolidAt(x, y + 2, z, h) || rockySolidAt(x, y + 3, z, h);
+        if (onFloor) {
+          const n = chash(Math.floor(x), Math.floor(y) + 77, Math.floor(z));
+          if (n < 0.52) return B.MOSS_BLOCK;
+          if (n < 0.62) return B.AZALEA;
+          if (n < 0.68) return B.FLOWERING_AZALEA;
+          if (n < 0.76) return B.SMALL_DRIPLEAF;
+          if (n < 0.80) return B.BIG_DRIPLEAF;
+          if (n < 0.88) return B.ROOTED_DIRT;
+        }
+        // 洞壁（四壁）铺苔藓与发光地衣，让繁茂洞穴一眼可辨
+        const onWall = rockySolidAt(x + 1, y, z, h) || rockySolidAt(x - 1, y, z, h) ||
+                       rockySolidAt(x, y, z + 1, h) || rockySolidAt(x, y, z - 1, h);
+        if (onWall) {
+          const nw = chash(Math.floor(x) + 13, Math.floor(y), Math.floor(z) + 29);
+          if (nw < 0.58) return B.MOSS_BLOCK;
+          if (nw < 0.68) return B.CAVE_VINES;
+          if (nw < 0.78) return B.GLOW_LICHEN;
+          if (nw < 0.82) return B.HANGING_ROOTS;
+        }
+        if (onCeil) {
+          const n2 = chash(Math.floor(x), Math.floor(y) + 91, Math.floor(z));
+          if (n2 < 0.34) return B.CAVE_VINES;
+          if (n2 < 0.42) return B.SPORE_BLOSSOM;
+          if (n2 < 0.50) return B.HANGING_ROOTS;
+          if (n2 < 0.58) return B.GLOW_LICHEN;
+        }
+      } else if (biome === 'dripstone') {
+        const onFloor = rockySolidAt(x, y - 1, z, h) || rockySolidAt(x, y - 2, z, h) || rockySolidAt(x, y - 3, z, h);
+        const onCeil  = rockySolidAt(x, y + 1, z, h) || rockySolidAt(x, y + 2, z, h) || rockySolidAt(x, y + 3, z, h);
+        if (onFloor) {
+          const n = chash(Math.floor(x), Math.floor(y) + 55, Math.floor(z));
+          if (n < 0.30) return B.DRIPSTONE_BLOCK;
+          if (n < 0.62) return B.POINTED_DRIPSTONE;
+        }
+        if (onCeil) {
+          const n2 = chash(Math.floor(x), Math.floor(y) + 66, Math.floor(z));
+          if (n2 < 0.32) return B.DRIPSTONE_BLOCK;
+          if (n2 < 0.70) return B.POINTED_DRIPSTONE;
+          if (n2 < 0.76) return B.GLOW_LICHEN;
+        }
+        const onWall2 = rockySolidAt(x + 1, y, z, h) || rockySolidAt(x - 1, y, z, h) ||
+                        rockySolidAt(x, y, z + 1, h) || rockySolidAt(x, y, z - 1, h);
+        if (onWall2) {
+          const nw2 = chash(Math.floor(x) + 41, Math.floor(y), Math.floor(z) + 7);
+          if (nw2 < 0.55) return B.DRIPSTONE_BLOCK;
+          if (nw2 < 0.66) return B.POINTED_DRIPSTONE;
+        }
+      }
+      return B.AIR;
+    }
+  }
+
+  // ---- 地表 ----
+  if (y === h) {
+    const bio = mountainBiomeAt(x, z, h);
+    if (bio === 'jagged_peaks') {
+      const s = chash(Math.floor(x), 5, Math.floor(z));
+      if (s < 0.18) return B.POWDER_SNOW;
+      return s < 0.72 ? B.SNOW : B.STONE;
+    }
+    if (bio === 'frozen_peaks') return B.SNOW;
+    if (bio === 'stony_peaks') {
+      const band = Math.abs(Math.sin(x * 0.09 + z * 0.06));
+      return band < 0.16 ? B.CALCITE : B.STONE;
+    }
+    if (bio === 'snowy_slopes') {
+      const s = chash(Math.floor(x), 6, Math.floor(z));
+      return s < 0.22 ? B.POWDER_SNOW : B.SNOW;
+    }
+    if (bio === 'snowy_taiga') return B.SNOW;
+    if (bio === 'meadow') return B.GRASS;
+    if (h > 120) return B.SNOW;
+    if (h < 35) return B.SAND;
+    return B.GRASS;
+  }
+
+  // ---- 地表下浅层 ----
+  if (d <= 3) {
+    if (mountainBiomeAt(x, z, h) && h > 84) return deep ? B.DEEPSLATE : B.STONE;
+    return h > 120 ? B.STONE : B.DIRT;
+  }
+
+  // ---- 矿石 ----
+  const ore = overworldOreAt(x, y, z, h, deep);
+  if (ore) return ore;
+
+  // ---- 岩石基底 ----
+  if (deep) {
+    // 深板岩带里夹杂凝灰岩（维基：凝灰岩在深板岩层成团出现）
+    const tn = Math.sin(x * 0.07 + 2.2) + Math.sin(y * 0.09 + 0.4) + Math.cos(z * 0.08 + 5.1);
+    if (tn > 2.75) return B.TUFF;
+    return B.DEEPSLATE;
+  }
+  return B.STONE;
+}
+
+// 判断某点是否是"实心岩"（用于洞穴内壁装饰，避免悬空植物乱挂）
+function rockySolidAt(x, y, z, h) {
+  if (y >= h) return false;
+  if (y <= 1) return true;
+  if (caveCarved(x, y, z)) return false;
+  // 晶洞内部（含中空腔）也算非实心；amethystGeodeAt 用 -1 标记中空
+  if (y > 2 && y < h - 3 && amethystGeodeAt(x, y, z) === -1) return false;
+  return true;
+}
+
 function getBlock(x, y, z) {
   // 先查修改记录，再看结构方块（村庄 / 远古城市），最后才是程序化地形
   const k = key(x, y, z);
@@ -5372,25 +5779,23 @@ function getBlock(x, y, z) {
   if (dimension === DIMS.END) return endBlockAt(x, y, z);
   
   const h = getHeight(x, z);
-  
+
   if (y > h) {
     // 水
     if (h < 30 && y <= 30) return B.WATER;
     if (y > h + 9) return B.AIR;        // 树冠最高只到地表 +10，再高就是空气
+    // 高山裸岩/雪坡不长树（维基：雪线以上只有岩石与雪）
+    const mb0 = h > 60 ? mountainBiomeAt(x, z, h) : null;
+    if (mb0 === 'jagged_peaks' || mb0 === 'frozen_peaks' || mb0 === 'stony_peaks' || mb0 === 'snowy_slopes') return B.AIR;
     const tb = treeBlockAt(x, y, z);
     if (tb) return tb;
     const c = cactusAt(x, y, z);
     if (c) return c;
     return B.AIR;
   }
-  
-  if (y === h) {
-    if (h > 120) return B.SNOW;
-    if (h < 35) return B.SAND;
-    return B.GRASS;
-  }
-  if (y > h - 3) return h > 120 ? B.STONE : B.DIRT;
-  return B.STONE;
+
+  // 洞穴与山崖：主世界地下（深板岩 / 噪声洞穴 / 含水层 / 紫晶洞 / 繁茂洞穴 / 滴水石 / 矿石 / 新山地）
+  return overworldUnderground(x, y, z, h);
 }
 
 // 沙漠里零星长仙人掌（碰撞箱和原版一致：15/16 高、14/16 宽）
@@ -12078,6 +12483,363 @@ function aiTickChop(delta, e, kinds, label, countKey) {
   }
 }
 
+
+// ============================================================
+// 1.17 / 1.18 新生物：山羊、美西螈（5 变体）、鱿鱼、发光鱿鱼
+// 模型走 Java 版 box-UV 展开：一个盒子由 (u,v,w,h,d) 六个面拼出来
+// ============================================================
+const MOB_TEX = {};
+function mobTexture(name) {
+  if (MOB_TEX[name]) return MOB_TEX[name];
+  const t = new THREE.TextureLoader().load('assets/entity/' + name + '.png');
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.NearestFilter;
+  if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  MOB_TEX[name] = t;
+  return t;
+}
+
+// 按 Java 版展开公式给一个 BoxGeometry 贴 UV
+function applyMobBoxUVs(geo, u, v, w, h, d, texW, texH) {
+  const R = [
+    [u,         v + d, d, h],   // +X 右
+    [u + d + w, v + d, d, h],   // -X 左
+    [u + d,     v,     w, d],   // +Y 顶
+    [u + d + w, v,     w, d],   // -Y 底
+    [u + d,     v + d, w, h],   // +Z 前
+    [u + 2 * d + w, v + d, w, h] // -Z 后
+  ];
+  const uv = geo.attributes.uv;
+  R.forEach((r, fi) => {
+    const x = r[0], y = r[1], ww = r[2], hh = r[3];
+    const u0 = x / texW, u1 = (x + ww) / texW;
+    const v0 = 1 - (y + hh) / texH, v1 = 1 - y / texH;
+    const pts = [[u0, v1], [u1, v1], [u0, v0], [u1, v0]];
+    for (let k = 0; k < 4; k++) uv.setXY(fi * 4 + k, pts[k][0], pts[k][1]);
+  });
+  uv.needsUpdate = true;
+}
+
+// 每个生物：贴图名、贴图尺寸、缩放（1 贴图像素 = 多少方块）、部件表
+// 部件：{n:名字, u,v,w,h,d, p:[x,y,z] 中心偏移, r:[轴心], 用于摆动}
+const MOB_DEFS = {
+  squid: {
+    tex: 'squid', texW: 64, texH: 32, px: 0.0625, kind: 'water', glow: false,
+    parts: [
+      { n: 'body', u: 12, v: 0, w: 8, h: 8, d: 4, p: [0, 0.44, 0] }
+    ],
+    tentacles: true
+  },
+  glow_squid: {
+    tex: 'glow_squid', texW: 64, texH: 32, px: 0.0625, kind: 'water', glow: true,
+    parts: [
+      { n: 'body', u: 12, v: 0, w: 8, h: 8, d: 4, p: [0, 0.44, 0] }
+    ],
+    tentacles: true
+  },
+  goat: {
+    tex: 'goat', texW: 64, texH: 64, px: 0.0703125, kind: 'land', glow: false,
+    parts: [
+      { n: 'body', u: 1,  v: 17, w: 21, h: 7, d: 4,  p: [0, 0.62, 0] },
+      { n: 'head', u: 17, v: 5,  w: 11, h: 6, d: 4,  p: [0, 0.98, 0.62], head: true },
+      { n: 'horn1', u: 38, v: 2, w: 2, h: 2, d: 1,  p: [-0.16, 1.22, 0.72] },
+      { n: 'horn2', u: 52, v: 2, w: 2, h: 2, d: 1,  p: [0.16, 1.22, 0.72] },
+      { n: 'legFL', u: 49, v: 5, w: 4, h: 8, d: 2,  p: [-0.42, 0.28, 0.42], leg: true },
+      { n: 'legFR', u: 36, v: 32, w: 4, h: 8, d: 2, p: [0.42, 0.28, 0.42], leg: true },
+      { n: 'legBL', u: 49, v: 32, w: 4, h: 8, d: 2, p: [-0.42, 0.28, -0.42], leg: true },
+      { n: 'legBR', u: 11, v: 28, w: 4, h: 8, d: 2, p: [0.42, 0.28, -0.42], leg: true }
+    ],
+    tail: { u: 17, v: 1, w: 8, h: 3, d: 1, p: [0, 0.72, -0.72] }
+  },
+  axolotl: {
+    tex: 'axolotl_wild', texW: 64, texH: 64, px: 0.05, kind: 'water', glow: false,
+    parts: [
+      { n: 'body', u: 0,  v: 6,  w: 11, h: 3, d: 2, p: [0, 0.18, 0] },
+      { n: 'head', u: 5,  v: 1,  w: 6,  h: 3, d: 2, p: [0, 0.18, 0.42], head: true },
+      { n: 'tail', u: 0,  v: 21, w: 16, h: 2, d: 2, p: [0, 0.18, -0.6], tail: true },
+      { n: 'legFL', u: 2, v: 26, w: 2, h: 2, d: 2, p: [-0.24, 0.08, 0.24], leg: true },
+      { n: 'legFR', u: 2, v: 26, w: 2, h: 2, d: 2, p: [0.24, 0.08, 0.24], leg: true },
+      { n: 'legBL', u: 2, v: 26, w: 2, h: 2, d: 2, p: [-0.24, 0.08, -0.24], leg: true },
+      { n: 'legBR', u: 2, v: 26, w: 2, h: 2, d: 2, p: [0.24, 0.08, -0.24], leg: true },
+      { n: 'gill1', u: 2, v: 33, w: 4, h: 1, d: 2, p: [-0.34, 0.30, 0.40] },
+      { n: 'gill2', u: 2, v: 33, w: 4, h: 1, d: 2, p: [0.34, 0.30, 0.40] }
+    ]
+  }
+};
+
+const AXOLOTL_VARIANTS = [
+  { id: 'wild', tex: 'axolotl_wild' },
+  { id: 'lucy', tex: 'axolotl_lucy' },
+  { id: 'cyan', tex: 'axolotl_cyan' },
+  { id: 'gold', tex: 'axolotl_gold' },
+  { id: 'blue', tex: 'axolotl_blue' }
+];
+
+function buildMobModel(kind, variant) {
+  const def = MOB_DEFS[kind];
+  if (!def) return null;
+  let texName = def.tex;
+  if (kind === 'axolotl' && variant) texName = variant;
+  const tex = mobTexture(texName);
+  const g = new THREE.Group();
+  const lit = (typeof gfxLit === 'function') && gfxLit();
+  const matOpts = { map: tex, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide };
+  const mat = def.glow
+    ? new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide })
+    : (lit ? new THREE.MeshLambertMaterial(matOpts) : new THREE.MeshBasicMaterial(matOpts));
+  const parts = {};
+  const mk = (pd) => {
+    const geo = new THREE.BoxGeometry(pd.w * def.px, pd.h * def.px, pd.d * def.px);
+    applyMobBoxUVs(geo, pd.u, pd.v, pd.w, pd.h, pd.d, def.texW, def.texH);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(pd.p[0], pd.p[1], pd.p[2]);
+    g.add(m);
+    parts[pd.n] = m;
+    return m;
+  };
+  def.parts.forEach(mk);
+
+  // 鱿鱼：8 条触手，贴图下排每 8 列一条
+  if (def.tentacles) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const geo = new THREE.BoxGeometry(2 * def.px, 6 * def.px, 2 * def.px);
+      applyMobBoxUVs(geo, i * 8, 12, 2, 6, 2, def.texW, def.texH);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(Math.cos(a) * 3.6 * def.px, 0.44 - 4 * def.px - 3 * def.px, Math.sin(a) * 3.6 * def.px);
+      m.rotation.x = Math.sin(a) * 0.12;
+      m.rotation.z = -Math.cos(a) * 0.12;
+      m.userData.baseY = m.position.y;
+      m.userData.phase = i * 0.8;
+      g.add(m);
+      parts['tent' + i] = m;
+    }
+  }
+  if (def.tail) {
+    const t = def.tail;
+    const geo = new THREE.BoxGeometry(t.w * def.px, t.h * def.px, t.d * def.px);
+    applyMobBoxUVs(geo, t.u, t.v, t.w, t.h, t.d, def.texW, def.texH);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(t.p[0], t.p[1], t.p[2]);
+    g.add(m);
+    parts.tail = m;
+  }
+  g.userData.parts = parts;
+  g.userData.kind = kind;
+  g.userData.glow = !!def.glow;
+  // 统一把原点移到脚底，方便按地形高度摆放
+  const bb = new THREE.Box3().setFromObject(g);
+  if (isFinite(bb.min.y)) {
+    const dy = -bb.min.y;
+    for (const c of g.children) c.position.y += dy;
+  }
+  return g;
+}
+
+// ---- 生物运行时 ----
+const mobs = [];
+const MOB_LIMIT = 18;
+
+function mobBiomeOk(kind, x, y, z) {
+  const h = getHeight(x, z);
+  if (kind === 'goat') {
+    return y > 0.5 && y < h + 1 && h >= 82 && getBlock(x, Math.floor(y) - 1, z) !== B.AIR;
+  }
+  if (kind === 'squid') {
+    return getBlock(x, Math.floor(y), z) === B.WATER && h < 30;
+  }
+  if (kind === 'glow_squid') {
+    return getBlock(x, Math.floor(y), z) === B.WATER && y < 24;
+  }
+  if (kind === 'axolotl') {
+    return getBlock(x, Math.floor(y), z) === B.WATER && y < 26 && caveBiomeAt(x, Math.floor(y), z) === 'lush';
+  }
+  return false;
+}
+
+function spawnMob(kind, x, y, z, variantTex) {
+  const def = MOB_DEFS[kind];
+  if (!def) return null;
+  const model = buildMobModel(kind, variantTex);
+  if (!model) return null;
+  const mob = {
+    kind, model,
+    x, y, z,
+    vx: 0, vy: 0, vz: 0,
+    yaw: Math.random() * Math.PI * 2,
+    t: Math.random() * 10,
+    tick: 0,
+    variant: variantTex || ''
+  };
+  model.position.set(x, y, z);
+  scene.add(model);
+  mobs.push(mob);
+  return mob;
+}
+
+function removeMob(mob) {
+  const i = mobs.indexOf(mob);
+  if (i >= 0) mobs.splice(i, 1);
+  if (mob.model) scene.remove(mob.model);
+}
+
+function clearMobs() {
+  while (mobs.length) removeMob(mobs[0]);
+}
+
+// 每种生物维持的目标数量，按群系就近补充
+const MOB_TARGET = { goat: 4, axolotl: 3, squid: 3, glow_squid: 3 };
+
+function countMobKind(kind) {
+  let n = 0;
+  for (const m of mobs) if (m.kind === kind) n++;
+  return n;
+}
+
+// 在 (x,z) 这一列里从上往下找一处"两格连续水"
+function findWaterColumn(x, z, yMax, yMin) {
+  for (let y = Math.min(yMax, getHeight(x, z) + 2); y > yMin; y--) {
+    if (getBlock(x, y, z) === B.WATER && getBlock(x, y + 1, z) === B.WATER) return y;
+  }
+  return -1;
+}
+
+function trySpawnMobs() {
+  // 山羊：直接扫附近网格找高处，命中率高
+  if (mobs.length < MOB_LIMIT && countMobKind('goat') < MOB_TARGET.goat) {
+    const cands = [];
+    for (let dx = -42; dx <= 42; dx += 4) {
+      for (let dz = -42; dz <= 42; dz += 4) {
+        const x = Math.floor(player.x + dx), z = Math.floor(player.z + dz);
+        if (Math.abs(x) > 60 || Math.abs(z) > 60) continue;
+        const h = getHeight(x, z);
+        if (h < 78) continue;
+        const top = getBlock(x, h, z);
+        if (top === B.AIR || top === B.WATER || top === B.LAVA) continue;
+        cands.push([x, h + 1.02, z]);
+      }
+    }
+    for (let i = 0; i < 3 && cands.length; i++) {
+      const c = cands.splice((Math.random() * cands.length) | 0, 1)[0];
+      spawnMob('goat', c[0] + 0.5, c[1], c[2] + 0.5);
+      if (countMobKind('goat') >= MOB_TARGET.goat) break;
+    }
+  }
+
+  for (const kind of ['squid', 'glow_squid', 'axolotl']) {
+    if (mobs.length >= MOB_LIMIT) return;
+    if (countMobKind(kind) >= MOB_TARGET[kind]) continue;
+    for (let a = 0; a < 46; a++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 10 + Math.random() * 44;
+      const x = Math.floor(player.x + Math.cos(ang) * dist);
+      const z = Math.floor(player.z + Math.sin(ang) * dist);
+      if (Math.abs(x) > 61 || Math.abs(z) > 61) continue;
+      const h = getHeight(x, z);
+      let y = -1;
+      if (kind === 'squid') {
+        y = findWaterColumn(x, z, 28, 9);
+        if (y < 0) continue;
+        if (y < h - 8 && a < 38) continue;        // 优先找开阔水域
+      } else if (kind === 'glow_squid') {
+        y = findWaterColumn(x, z, 20, 4);
+        if (y < 0) continue;
+        if (y > h - 5) continue;                  // 只要洞穴里的水
+      } else {
+        y = findWaterColumn(x, z, 22, 6);
+        if (y < 0) continue;
+        if (y > h - 5) continue;
+        if (caveBiomeAt(x, y, z) !== 'lush' && a < 40) continue;
+      }
+      if (y < 0) continue;
+      let variant = '';
+      if (kind === 'axolotl') variant = AXOLOTL_VARIANTS[(Math.random() * AXOLOTL_VARIANTS.length) | 0].tex;
+      spawnMob(kind, x + 0.5, y, z + 0.5, variant);
+      break;
+    }
+  }
+}
+
+let mobSpawnCd = 0;
+function updateMobs(delta) {
+  if (gameState !== 'playing' || dimension !== DIMS.OVERWORLD) {
+    if (mobs.length) clearMobs();
+    return;
+  }
+  mobSpawnCd -= delta;
+  if (mobSpawnCd <= 0) {
+    mobSpawnCd = 2.6;
+    trySpawnMobs();
+    // 玩家跑远了就回收
+    for (let i = mobs.length - 1; i >= 0; i--) {
+      const m = mobs[i];
+      if (Math.hypot(m.x - player.x, m.z - player.z) > 64) removeMob(m);
+    }
+  }
+  for (const m of mobs) {
+    m.t += delta;
+    m.tick += delta;
+    const def = MOB_DEFS[m.kind];
+    const p = m.model.userData.parts;
+    if (m.kind === 'goat') {
+      // 缓慢行走 + 四肢摆动
+      if (Math.random() < delta * 0.25) m.yaw += (Math.random() - 0.5) * 1.6;
+      const sp = 0.55;
+      const nx = m.x + Math.sin(m.yaw) * sp * delta;
+      const nz = m.z + Math.cos(m.yaw) * sp * delta;
+      const gh = getHeight(Math.floor(nx), Math.floor(nz));
+      if (Math.abs(gh - (m.y - 1.02)) < 2.2) {
+        m.x = nx; m.z = nz;
+        m.y += ((gh + 1.02) - m.y) * Math.min(1, delta * 6);
+      } else {
+        m.yaw += Math.PI * 0.7;
+      }
+      const walk = Math.sin(m.t * 7) * 0.5;
+      ['legFL', 'legBR'].forEach(k => { if (p[k]) p[k].rotation.x = walk; });
+      ['legFR', 'legBL'].forEach(k => { if (p[k]) p[k].rotation.x = -walk; });
+      if (p.head) p.head.rotation.x = Math.sin(m.t * 0.9) * 0.08;
+    } else if (m.kind === 'squid' || m.kind === 'glow_squid') {
+      // 水中漂浮：整体上下起伏，触手摆动
+      if (m.baseY === undefined) m.baseY = m.y;
+      m.y = m.baseY + Math.sin(m.t * 1.1) * 0.05;
+      m.yaw += delta * 0.25;
+      for (let i = 0; i < 8; i++) {
+        const t = p['tent' + i];
+        if (t) {
+          t.rotation.z = Math.sin(m.t * 2.2 + t.userData.phase) * 0.22;
+          t.rotation.x = Math.cos(m.t * 1.7 + t.userData.phase) * 0.18;
+        }
+      }
+      if (p.body) p.body.scale.set(1, 1 + Math.sin(m.t * 1.6) * 0.05, 1);
+    } else if (m.kind === 'axolotl') {
+      // 缓慢游动，尾巴左右摆
+      m.yaw += Math.sin(m.t * 0.5) * delta * 0.6;
+      const nx = m.x + Math.sin(m.yaw) * 0.5 * delta;
+      const nz = m.z + Math.cos(m.yaw) * 0.5 * delta;
+      if (getBlock(Math.floor(nx), Math.floor(m.y), Math.floor(nz)) === B.WATER) {
+        m.x = nx; m.z = nz;
+      } else {
+        m.yaw += Math.PI * 0.8;
+      }
+      if (m.baseY === undefined) m.baseY = m.y;
+      m.y = m.baseY + Math.sin(m.t * 1.4) * 0.03;
+      if (p.tail) p.tail.rotation.y = Math.sin(m.t * 5) * 0.45;
+      ['legFL', 'legBR'].forEach(k => { if (p[k]) p[k].rotation.x = Math.sin(m.t * 5) * 0.4; });
+      ['legFR', 'legBL'].forEach(k => { if (p[k]) p[k].rotation.x = -Math.sin(m.t * 5) * 0.4; });
+      if (p.gill1) p.gill1.rotation.z = Math.sin(m.t * 3) * 0.25;
+      if (p.gill2) p.gill2.rotation.z = -Math.sin(m.t * 3) * 0.25;
+    }
+    m.model.position.set(m.x, m.y, m.z);
+    m.model.rotation.y = m.yaw;
+    // 发光鱿鱼轻微呼吸发光
+    if (m.model.userData.glow) {
+      const s = 1 + Math.sin(m.t * 1.3) * 0.04;
+      m.model.scale.set(s, s, s);
+    }
+  }
+}
+
 function updateAI(delta) {
   if (!aiEnt || gameState !== 'playing') return;
   const e = aiEnt;
@@ -12472,7 +13234,7 @@ const DRM_LOCK_KEY = 'wen_drm_locked_v1';
 const DRM_CHECK_ASSETS = [
   'assets/block/grass_block_top.png', 'assets/block/dirt.png', 'assets/block/stone.png',
   'assets/block/oak_log.png', 'assets/ui/icon_038.png', 'assets/ui/icon_013.png',
-  'assets/logo-java.png', 'assets/skins/skin1.png', 'assets/dirt-background.png'
+  'assets/logo-caves-cliffs.png', 'assets/logo-java.png', 'assets/skins/skin1.png', 'assets/dirt-background.png'
 ];
 let drmTries = 0;
 let drmBusy = false;
@@ -12736,6 +13498,7 @@ function gameLoop() {
       if (cloudGroup) cloudGroup.position.x = player.x - (cloudDrift % 26);
       updatePlayer(delta);
       updateAI(delta);
+      try { updateMobs(delta); } catch (e) {}
       // 挖掘进度与裂纹覆盖（按方块硬度累计）
       updateMining(delta);
       // 沙子重力：每 120ms 结算一次
@@ -13288,6 +14051,159 @@ function renderMenuBgGrid() {
   }).join('');
 }
 applyMenuBg();
+
+/* ================= 全员错误屏 · 巨大方块叉叉 =================
+ * 由后端 /api/notice 控制，管理台「全员错误屏」一开，所有玩家（含已进游戏的）
+ * 在 20 秒内被盖成全屏报错画面；关闭后自动恢复，不会破坏存档和登录态。
+ */
+(function () {
+  var FATAL_BASE = (location.hostname === 'localhost' && location.port === '3000')
+    ? 'http://localhost:3000'
+    : 'https://wen-mc-mp-server-production.up.railway.app';
+  var shown = false, rafId = 0, canvas = null, ctx = null, blocks = [], lastCfg = null;
+
+  function ensureDom() {
+    var box = document.getElementById('fatal-screen');
+    if (box) return box;
+    box = document.createElement('div');
+    box.id = 'fatal-screen';
+    box.innerHTML = '<canvas id="fatal-canvas"></canvas>' +
+      '<div class="fatal-title" id="fatal-title"></div>' +
+      '<div class="fatal-sub" id="fatal-sub"></div>' +
+      '<div class="fatal-code" id="fatal-code"></div>' +
+      '<div class="fatal-hint">Connection refused · re-login required</div>';
+    document.body.appendChild(box);
+    return box;
+  }
+
+  // 按屏幕尺寸生成网格：叉叉由 N×N 网格里落在两条对角线上的小方块拼成
+  function layout() {
+    var box = ensureDom();
+    canvas = document.getElementById('fatal-canvas');
+    if (!canvas) return;
+    ctx = canvas.getContext('2d');
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var maxSide = Math.min(vw * 0.90, vh * 0.64);
+    var N = maxSide < 300 ? 25 : maxSide < 460 ? 31 : maxSide < 700 ? 39 : 45;
+    var cell = Math.max(5, Math.floor(maxSide / N));
+    var side = cell * N;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(side * dpr);
+    canvas.height = Math.floor(side * dpr);
+    canvas.style.width = side + 'px';
+    canvas.style.height = side + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    blocks = [];
+    var half = 2.55;
+    for (var i = 0; i < N; i++) {
+      for (var j = 0; j < N; j++) {
+        var d = Math.min(Math.abs(i - j), Math.abs(i - (N - 1 - j)));
+        if (d > half) continue;
+        var edge = Math.min(i, j, N - 1 - i, N - 1 - j);
+        var broken = (Math.random() < 0.028) || (edge === 0 && Math.random() < 0.42);
+        blocks.push({
+          i: i, j: j, cell: cell, d: d, broken: broken, seed: Math.random(),
+          glow: Math.random() < 0.045, chip: Math.random() < 0.16,
+          ox: (Math.random() - 0.5) * cell * 0.22,
+          oy: (Math.random() - 0.5) * cell * 0.22
+        });
+      }
+    }
+    draw();
+  }
+
+  function draw() {
+    if (!ctx || !canvas) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var t = performance.now() / 620;
+    for (var k = 0; k < blocks.length; k++) {
+      var b = blocks[k];
+      if (b.broken) continue;
+      var cell = b.cell;
+      var x = b.i * cell + b.ox, y = b.j * cell + b.oy;
+      var gap = Math.max(1, Math.round(cell * 0.075));
+      var s = cell - gap;
+      var pulse = 0.87 + 0.13 * Math.sin(t + b.seed * 6.2832);
+      var base = (b.d <= 0.5 ? 1.0 : 0.80) * pulse * (0.84 + b.seed * 0.30);
+      var r = Math.round(178 * base), g = Math.round(22 * base), bl = Math.round(28 * base);
+      // 方块主体
+      ctx.fillStyle = 'rgb(' + r + ',' + g + ',' + bl + ')';
+      ctx.fillRect(x + gap / 2, y + gap / 2, s, s);
+      // 顶面高光 / 底面阴影 —— 做出 MC 方块的立体颗粒感
+      var hi = Math.max(2, Math.round(s * 0.14));
+      ctx.fillStyle = 'rgba(255,235,235,' + (0.10 * pulse).toFixed(3) + ')';
+      ctx.fillRect(x + gap / 2, y + gap / 2, s, hi);
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.fillRect(x + gap / 2, y + gap / 2 + s - hi, s, hi);
+      // 少量缺角（碎裂感）
+      if (b.chip) {
+        var ch = Math.max(2, Math.round(s * 0.26));
+        ctx.clearRect(x + gap / 2 + s - ch, y + gap / 2, ch, ch);
+      }
+      // 稀疏闪白（像素故障）
+      if (b.glow && Math.sin(t * 3.1 + b.j * 0.7) > 0.9) {
+        ctx.fillStyle = 'rgba(255,240,240,0.82)';
+        ctx.fillRect(x + gap / 2 + s * 0.28, y + gap / 2 + s * 0.28, Math.max(2, s * 0.2), Math.max(2, s * 0.2));
+      }
+    }
+  }
+
+  function loop() { draw(); rafId = requestAnimationFrame(loop); }
+
+  function show(cfg) {
+    lastCfg = cfg || lastCfg || {};
+    var box = ensureDom();
+    var ti = document.getElementById('fatal-title');
+    var su = document.getElementById('fatal-sub');
+    var co = document.getElementById('fatal-code');
+    if (ti) ti.textContent = lastCfg.title || '无法连接到服务器';
+    if (su) su.textContent = lastCfg.sub || '请重新登录 Microsoft 账号或 Xbox 账号';
+    if (co) {
+      var c = lastCfg.code || '0x80004005';
+      co.textContent = '错误代码 ' + c + (lastCfg.ts ? ' · ' + new Date(lastCfg.ts).toLocaleString('zh-CN', { hour12: false }) : '');
+    }
+    layout();
+    box.classList.add('on');
+    shown = true;
+    if (!rafId) loop();
+    // 遮住所有其它画布，防止 3D 场景透出来
+    var cs = document.querySelectorAll('canvas');
+    for (var i = 0; i < cs.length; i++) if (cs[i].id !== 'fatal-canvas') cs[i].style.visibility = 'hidden';
+    try { if (document.exitPointerLock) document.exitPointerLock(); } catch (e) {}
+    try { if (typeof document.activeElement.blur === 'function') document.activeElement.blur(); } catch (e) {}
+  }
+
+  function hide() {
+    var box = document.getElementById('fatal-screen');
+    if (box) box.classList.remove('on');
+    var cs = document.querySelectorAll('canvas');
+    for (var i = 0; i < cs.length; i++) if (cs[i].id !== 'fatal-canvas') cs[i].style.visibility = '';
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    shown = false;
+  }
+
+  window.__fatalShow = show;      // 调试：__fatalShow({title:'...',sub:'...'})
+  window.__fatalHide = hide;
+
+  function check() {
+    fetch(FATAL_BASE + '/api/notice?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j) return;
+        if (j.on) { if (!shown || j.title !== (lastCfg && lastCfg.title)) show(j); }
+        else if (shown) hide();
+      })
+      .catch(function () {});
+  }
+
+  window.addEventListener('resize', function () { if (shown) layout(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+  setTimeout(check, 900);
+  setInterval(check, 20000);
+})();
 </script>
 
 </body>

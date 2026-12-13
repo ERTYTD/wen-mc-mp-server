@@ -221,6 +221,21 @@
     </div>
 
     <div class="card">
+      <h3 style="margin:0 0 6px">全员错误屏</h3>
+      <div class="hint" style="margin-bottom:10px">开启后，所有玩家（含已经进游戏的）在 20 秒内被盖成全屏报错画面：巨大的方块叉叉 + 「无法连接到服务器」。关闭后自动恢复，不破坏存档和登录态。</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        <input type="text" id="fatal-title" placeholder="主标题（默认：无法连接到服务器）" style="flex:1 1 240px;min-width:200px">
+        <input type="text" id="fatal-sub" placeholder="副标题（默认：请重新登录 Microsoft 账号或 Xbox 账号）" style="flex:1 1 300px;min-width:220px">
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        <button class="ok" id="fatal-on" onclick="fatalToggle(true)">开启错误屏</button>
+        <button id="fatal-off" onclick="fatalToggle(false)">关闭并恢复</button>
+        <button onclick="fatalReset()">恢复默认文案</button>
+        <span class="hint" id="fatal-state">—</span>
+      </div>
+    </div>
+
+    <div class="card">
       <h3 style="margin:0 0 6px">Bug 反馈</h3>
       <div class="hint" style="margin-bottom:10px">来自 Bug 汇报站（bugs 站）的玩家反馈，在这里改状态，玩家页立刻生效。</div>
       <div class="toolbar" style="margin:8px 0 12px">
@@ -695,6 +710,51 @@ async function apiJSON(path, opts) {
   return Object.assign({ httpStatus: res.status }, data || { ok: false, error: '服务器无响应' });
 }
 
+// ===== 全员错误屏 =====
+async function fatalLoad() {
+  try {
+    const r = await fetch(API + '/api/notice?t=' + Date.now(), { cache: 'no-store' });
+    const j = await r.json();
+    fatalRender(j);
+  } catch (e) {}
+}
+function fatalRender(j) {
+  const st = document.getElementById('fatal-state');
+  if (!st) return;
+  const on = !!(j && j.on);
+  st.textContent = on
+    ? '已开启 · 玩家端 20 秒内生效 · ' + (j.title || '无法连接到服务器')
+    : '未开启（玩家端正常）';
+  st.style.color = on ? '#ff8b6b' : '#8f8f8f';
+  const ti = document.getElementById('fatal-title');
+  const su = document.getElementById('fatal-sub');
+  if (ti && document.activeElement !== ti) ti.value = (j && j.title) || '';
+  if (su && document.activeElement !== su) su.value = (j && j.sub) || '';
+}
+async function fatalToggle(on) {
+  const body = { key: adminKey, on: !!on };
+  const t = (document.getElementById('fatal-title') || {}).value || '';
+  const s = (document.getElementById('fatal-sub') || {}).value || '';
+  if (t.trim()) body.title = t.trim();
+  if (s.trim()) body.sub = s.trim();
+  const r = await apiJSON('/api/admin/notice', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) { alert('操作失败：' + (r.error || '未知错误')); return; }
+  fatalRender(r.notice || {});
+}
+async function fatalReset() {
+  const r = await apiJSON('/api/admin/notice', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: adminKey, clear: true })
+  });
+  if (r.ok) { const ti = document.getElementById('fatal-title'); const su = document.getElementById('fatal-sub'); if (ti) ti.value = ''; if (su) su.value = ''; }
+  fatalRender(r.notice || {});
+}
+
 function loginAdmin() {
   const key = document.getElementById('admin-key').value.trim();
   if (!key) { document.getElementById('gate-err').textContent = '请输入管理密钥'; return; }
@@ -713,6 +773,9 @@ function showPanel() {
   refreshTimer = setInterval(() => loadAccounts(false), 3000);
   if (window._bugTimer) clearInterval(window._bugTimer);
   window._bugTimer = setInterval(() => loadBugs(), 15000);
+  fatalLoad();
+  if (window._fatalTimer) clearInterval(window._fatalTimer);
+  window._fatalTimer = setInterval(fatalLoad, 8000);
 }
 
 function logoutAdmin() {
@@ -720,6 +783,7 @@ function logoutAdmin() {
   accounts = [];
   if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
   if (window._bugTimer) { clearInterval(window._bugTimer); window._bugTimer = null; }
+  if (window._fatalTimer) { clearInterval(window._fatalTimer); window._fatalTimer = null; }
   document.getElementById('panel').style.display = 'none';
   document.getElementById('gate').style.display = 'flex';
   document.getElementById('head-actions').innerHTML = '';
