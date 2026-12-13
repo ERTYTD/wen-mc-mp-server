@@ -528,7 +528,7 @@ async function liveVideoPurge() {
   } catch (e) { liveVideoStatus('清空失败：' + e.message); }
 }
 setInterval(liveDiskRefresh, 10000);
-function liveVideoCtrl(action) {
+async function liveVideoCtrl(action) {
   if (!adminKey) { liveVideoStatus('请先登录管理台'); return; }
   try {
     const r = await fetch(API + '/api/live/video/ctrl?key=' + encodeURIComponent(adminKey) + '&action=' + encodeURIComponent(action), { method: 'POST' });
