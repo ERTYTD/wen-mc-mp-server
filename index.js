@@ -1675,6 +1675,35 @@ const httpServer = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true, removed, freedMB: +(freed / 1048576).toFixed(1), failed });
   }
 
+  // 运维：列出 /data 与 /data/videos 的文件明细 + 进程内存
+  if ((accPath === '/api/admin/ls' || accPath === '/api/admin/mem') && req.method === 'GET') {
+    const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
+    if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+    const fsx = require('fs');
+    const mu = process.memoryUsage();
+    const mem = { rssMB: +(mu.rss / 1048576).toFixed(1), heapUsedMB: +(mu.heapUsed / 1048576).toFixed(1), heapTotalMB: +(mu.heapTotal / 1048576).toFixed(1), externalMB: +(mu.external / 1048576).toFixed(1), uptimeMin: +(process.uptime() / 60).toFixed(1) };
+    if (accPath === '/api/admin/mem') return json(res, 200, { ok: true, mem });
+    const list = (dir) => {
+      const out = [];
+      let names = [];
+      try { names = fsx.readdirSync(dir); } catch (e) { return out; }
+      names.forEach(f => {
+        try {
+          const st = fsx.statSync(path.join(dir, f));
+          if (st.isDirectory()) {
+            let n = 0, mb = 0;
+            try { fsx.readdirSync(path.join(dir, f)).forEach(g => { try { const s2 = fsx.statSync(path.join(dir, f, g)); n++; mb += s2.size; } catch (e) {} }); } catch (e) {}
+            out.push({ name: f + '/', dir: true, files: n, mb: +(mb / 1048576).toFixed(2) });
+          } else {
+            out.push({ name: f, mb: +(st.size / 1048576).toFixed(2), mtime: st.mtimeMs });
+          }
+        } catch (e) {}
+      });
+      return out;
+    };
+    return json(res, 200, { ok: true, mem, data: list(DATA_DIR), videos: list(path.join(DATA_DIR, 'videos')) });
+  }
+
   // ===== Minecraft LIVE 嘉年华 2026 直播页：评论 / 点赞 / 在线人数 =====
   if (accPath.startsWith('/api/live/')) {
     const fsx = require('fs');
