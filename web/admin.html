@@ -166,7 +166,7 @@
 
           <div style="margin-top:16px;padding-top:14px;border-top:1px solid #2e2e2e">
             <div style="font-weight:700;color:#7fc4ff;margin-bottom:6px">全服同步视频</div>
-            <div class="hint" style="margin-bottom:10px">上传一段视频后，场内所有玩家同时播放；中途进来的玩家自动跳到当前进度；玩家端不显示播放器控件和进度条。</div>
+            <div class="hint" style="margin-bottom:10px">上传一段视频后，场内所有玩家同时播放；中途进来的玩家自动跳到当前进度；玩家端不显示播放器控件和进度条。<br>视频按 4MB 分片上传（大文件也不会失败），服务器数据盘约 500MB，建议单个视频不超过 300MB。</div>
             <input type="file" id="live-video-file" accept="video/mp4,video/webm,video/quicktime" style="max-width:100%;margin-bottom:8px">
             <div class="live-btns" style="margin-bottom:8px">
               <button class="ok" id="live-video-up" onclick="liveVideoUpload()">上传并开播</button>
@@ -448,6 +448,7 @@ function liveVideoUpload() {
   const inp = liveEl('live-video-file');
   const f = inp && inp.files && inp.files[0];
   if (!f) { liveVideoStatus('先选择一个视频文件'); return; }
+  if (f.size > 400 * 1024 * 1024) { liveVideoStatus('这个视频 ' + (f.size / 1048576).toFixed(0) + ' MB，超过 400MB，请先压缩再传'); return; }
   let ext = (f.name.split('.').pop() || 'mp4').toLowerCase();
   if (!/^(mp4|webm|m4v|mov|ogv)$/.test(ext)) ext = 'mp4';
   const wrap = liveEl('live-video-progress-wrap'), bar = liveEl('live-video-progress');
