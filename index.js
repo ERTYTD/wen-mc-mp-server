@@ -1757,6 +1757,64 @@ const httpServer = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, video: { id, url: '/api/live/video/file?name=' + fname, title, size: n, playing: true, pos: 0 } });
     }
 
+    // 分片上传：大视频切 4MB 一片，避免代理层 502
+    if (accPath === '/api/live/video/chunk' && req.method === 'POST') {
+      const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
+      if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+      const upId = String(accUrl.searchParams.get('id') || '').replace(/[^a-z0-9]/gi, '').slice(0, 32);
+      const seq = parseInt(accUrl.searchParams.get('seq') || '0', 10) || 0;
+      if (!upId) return json(res, 400, { ok: false, error: 'bad id' });
+      try { fsx.mkdirSync(VID_DIR, { recursive: true }); } catch (e) {}
+      const tmp = path.join(VID_DIR, 'up_' + upId + '.part');
+      let have = 0;
+      try { have = fsx.statSync(tmp).size; } catch (e) { have = 0; }
+      if (have > 700 * 1024 * 1024) return json(res, 400, { ok: false, error: '视频超过 700MB' });
+      const ws = fsx.createWriteStream(tmp, { flags: have ? 'a' : 'w' });
+      let n = 0, aborted = false;
+      await new Promise((resolve) => {
+        req.on('data', (c) => {
+          n += c.length;
+          if (n > 12 * 1024 * 1024) { aborted = true; req.destroy(); try { ws.end(); } catch (e) {} resolve(); return; }
+          ws.write(c);
+        });
+        req.on('end', () => { try { ws.end(); } catch (e) {} resolve(); });
+        req.on('error', () => { try { ws.end(); } catch (e) {} resolve(); });
+      });
+      if (aborted) return json(res, 400, { ok: false, error: '单片超过 12MB' });
+      let total = have + n;
+      try { total = fsx.statSync(tmp).size; } catch (e) {}
+      global.__liveUpAt = Date.now();
+      return json(res, 200, { ok: true, seq, added: n, total });
+    }
+
+    if (accPath === '/api/live/video/finish' && req.method === 'POST') {
+      const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
+      if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+      const upId = String(accUrl.searchParams.get('id') || '').replace(/[^a-z0-9]/gi, '').slice(0, 32);
+      const title = clean(accUrl.searchParams.get('title'), 60) || '直播视频';
+      let ext = String(accUrl.searchParams.get('ext') || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4) || 'mp4';
+      if (!/^(mp4|webm|m4v|mov|ogv)$/.test(ext)) ext = 'mp4';
+      const tmp = path.join(VID_DIR, 'up_' + upId + '.part');
+      let size = 0;
+      try { size = fsx.statSync(tmp).size; } catch (e) { return json(res, 400, { ok: false, error: '没有收到分片' }); }
+      if (size < 1024) { try { fsx.unlinkSync(tmp); } catch (e) {} return json(res, 400, { ok: false, error: '视频太小' }); }
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const fname = id + '.' + ext;
+      try { fsx.renameSync(tmp, path.join(VID_DIR, fname)); } catch (e) {
+        try { fsx.copyFileSync(tmp, path.join(VID_DIR, fname)); fsx.unlinkSync(tmp); } catch (e2) { return json(res, 500, { ok: false, error: '保存失败' }); }
+      }
+      const st = { id, file: fname, ext, title, size, playing: true, basePos: 0, baseTime: Date.now(), uploadedAt: Date.now() };
+      global.__liveVideo = st; vSave(st);
+      try {
+        const keep = [fname];
+        fsx.readdirSync(VID_DIR).forEach(f => {
+          if (/^up_/.test(f) && Date.now() - (function () { try { return fsx.statSync(path.join(VID_DIR, f)).mtimeMs; } catch (e) { return Date.now(); } })() > 3600 * 1000) { try { fsx.unlinkSync(path.join(VID_DIR, f)); } catch (e) {} }
+          if (!keep.includes(f) && !/^up_/.test(f)) { try { fsx.unlinkSync(path.join(VID_DIR, f)); } catch (e) {} }
+        });
+      } catch (e) {}
+      return json(res, 200, { ok: true, video: { id, url: '/api/live/video/file?name=' + fname, title, size, playing: true, pos: 0 } });
+    }
+
     if (accPath === '/api/live/video/file' && req.method === 'GET') {
       const name = String(accUrl.searchParams.get('name') || '').replace(/[^a-zA-Z0-9._-]/g, '');
       if (!name) return json(res, 400, { ok: false, error: 'bad name' });

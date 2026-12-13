@@ -2087,7 +2087,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026120695;
+const APP_BUILD = 2026120696;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -2456,8 +2456,15 @@ function liveApplyVideo(v) {
     return;
   }
   const target = v.pos || 0;
-  if (Math.abs((vd.currentTime || 0) - target) > 1.2) {
+  const drift = (vd.currentTime || 0) - target;
+  if (Math.abs(drift) > 1.5) {
     try { vd.currentTime = Math.max(0, target); } catch (e) {}
+    try { vd.playbackRate = 1; } catch (e) {}
+  } else if (Math.abs(drift) > 0.22 && v.playing) {
+    // 落后就稍微加速追，超前就稍微减速等，避免每次硬跳出现卡顿
+    try { vd.playbackRate = drift > 0 ? 0.9 : 1.1; } catch (e) {}
+  } else {
+    try { if (vd.playbackRate !== 1) vd.playbackRate = 1; } catch (e) {}
   }
   if (v.playing) {
     if (vd.paused) {
@@ -2470,17 +2477,74 @@ function liveApplyVideo(v) {
   vd.style.display = '';
 }
 
+// ===== 直播间语音：管理台广播 → 玩家接收（PCM over WebSocket） =====
+let liveAudioWs = null;
+let liveAudioCtx = null;
+let liveAudioGain = null;
+let liveAudioNext = 0;
+let liveAudioLastRx = 0;
+
+function liveAudioCtxGet() {
+  if (!liveAudioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try { liveAudioCtx = new AC(); } catch (e) { liveAudioCtx = null; }
+    if (liveAudioCtx) {
+      liveAudioGain = liveAudioCtx.createGain();
+      liveAudioGain.gain.value = 1;
+      liveAudioGain.connect(liveAudioCtx.destination);
+    }
+  }
+  if (liveAudioCtx && liveAudioCtx.state === 'suspended') liveAudioCtx.resume().catch(() => {});
+  return liveAudioCtx;
+}
+
+function liveAudioConnect() {
+  if (liveAudioWs && (liveAudioWs.readyState === 0 || liveAudioWs.readyState === 1)) return;
+  const base = liveApiBase().replace(/^http/i, 'ws');
+  try { liveAudioWs = new WebSocket(base + '/live-audio?role=listen'); } catch (e) { liveAudioWs = null; return; }
+  liveAudioWs.binaryType = 'arraybuffer';
+  liveAudioWs.onmessage = (ev) => {
+    if (typeof ev.data === 'string' || !ev.data) return;
+    try { liveAudioEnqueue(new Int16Array(ev.data)); } catch (e) {}
+  };
+  liveAudioWs.onclose = () => { liveAudioWs = null; };
+  liveAudioWs.onerror = () => {};
+}
+
+function liveAudioDisconnect() {
+  try { if (liveAudioWs) liveAudioWs.close(); } catch (e) {}
+  liveAudioWs = null;
+}
+
+function liveAudioEnqueue(i16) {
+  if (!i16 || !i16.length) return;
+  const ctx = liveAudioCtxGet();
+  if (!ctx) return;
+  liveAudioLastRx = Date.now();
+  const buf = ctx.createBuffer(1, i16.length, 16000);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
+  const now = ctx.currentTime;
+  // 缓冲 150ms 抗抖动；落后或超前太多就重新对齐
+  if (liveAudioNext < now || liveAudioNext > now + 0.8) liveAudioNext = now + 0.15;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(liveAudioGain || ctx.destination);
+  src.start(liveAudioNext);
+  liveAudioNext += buf.duration;
+}
+
 async function livePollVideo() {
+  const t0 = performance.now();
   try {
     const r = await fetch(liveApiBase() + '/api/live/video/state', { cache: 'no-store' });
     if (!r.ok) return;
     const d = await r.json();
     if (!d || !d.ok) return;
+    // 用往返时间估算单程延迟（不依赖本机时钟，手机时间不准也不影响）
+    const rtt = (performance.now() - t0) / 1000;
     let v = d.video;
-    if (v) {
-      const lag = Math.min(3, Math.max(0, (Date.now() - (d.now || Date.now())) / 1000));
-      v.pos = Math.max(0, (v.pos || 0) + (v.playing ? lag : 0));
-    }
+    if (v) v.pos = Math.max(0, (v.pos || 0) + (v.playing ? rtt * 0.85 : 0));
     liveApplyVideo(v);
   } catch (e) {}
 }
@@ -2592,7 +2656,8 @@ function openLive() {
   liveFrameTimer = setInterval(livePollFrame, 900);
   livePollVideo();
   clearInterval(liveVideoTimer);
-  liveVideoTimer = setInterval(livePollVideo, 2500);
+  liveVideoTimer = setInterval(livePollVideo, 1000);
+  liveAudioConnect();
   // 打开时归零滚动（浏览器聚焦输入框会把 fixed 容器滚走，表现为顶部被切）
   const scr = document.getElementById('live-screen');
   scr.scrollTop = 0; window.scrollTo(0, 0);
@@ -2604,6 +2669,7 @@ function closeLive() {
   clearInterval(liveFrameTimer); liveFrameTimer = null;
   clearInterval(liveVideoTimer); liveVideoTimer = null;
   const _vd = document.getElementById('live-video'); if (_vd) { try { _vd.pause(); } catch (e) {} }
+  liveAudioDisconnect();
 }
 
 function openMarket() {

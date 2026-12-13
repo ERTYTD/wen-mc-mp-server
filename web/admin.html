@@ -450,32 +450,57 @@ function liveVideoUpload() {
   if (wrap) wrap.style.display = '';
   if (bar) bar.style.width = '0%';
   liveVideoUploading = true;
-  const url = API + '/api/live/video?key=' + encodeURIComponent(adminKey)
-    + '&title=' + encodeURIComponent((f.name || '直播视频').replace(/\.[^.]+$/, '').slice(0, 60))
-    + '&ext=' + encodeURIComponent(ext);
-  const xhr = new XMLHttpRequest();
-  xhr.open('POST', url, true);
-  xhr.setRequestHeader('content-type', 'application/octet-stream');
-  xhr.upload.onprogress = (e) => {
-    if (!e.lengthComputable) return;
-    const p = Math.round(e.loaded / e.total * 100);
-    if (bar) bar.style.width = p + '%';
-    liveVideoStatus('上传中 ' + p + '% · ' + (e.loaded / 1048576).toFixed(1) + ' / ' + (e.total / 1048576).toFixed(1) + ' MB');
-  };
-  xhr.onload = () => {
-    liveVideoUploading = false;
-    let d = null; try { d = JSON.parse(xhr.responseText); } catch (e) {}
-    if (xhr.status === 200 && d && d.ok) {
-      liveVideoStatus('已开播：' + ((d.video && d.video.title) || f.name) + ' · ' + (f.size / 1048576).toFixed(1) + ' MB，全服从 0 秒同步');
-      if (bar) bar.style.width = '100%';
-      setTimeout(() => { if (wrap) wrap.style.display = 'none'; if (bar) bar.style.width = '0%'; }, 1600);
-    } else {
-      liveVideoStatus('上传失败：' + ((d && d.error) || ('HTTP ' + xhr.status)));
+
+  const CHUNK = 4 * 1024 * 1024;
+  const upId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const chunks = Math.max(1, Math.ceil(f.size / CHUNK));
+  let sent = 0;
+
+  const postChunk = (blob, seq, tries) => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', API + '/api/live/video/chunk?key=' + encodeURIComponent(adminKey)
+      + '&id=' + upId + '&seq=' + seq, true);
+    xhr.setRequestHeader('content-type', 'application/octet-stream');
+    xhr.timeout = 60000;
+    xhr.onload = () => {
+      let d = null; try { d = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status === 200 && d && d.ok) return resolve(d);
+      if (tries > 0) return resolve(postChunk(blob, seq, tries - 1));
+      reject(new Error((d && d.error) || ('HTTP ' + xhr.status)));
+    };
+    xhr.onerror = () => { if (tries > 0) return resolve(postChunk(blob, seq, tries - 1)); reject(new Error('网络中断')); };
+    xhr.ontimeout = () => { if (tries > 0) return resolve(postChunk(blob, seq, tries - 1)); reject(new Error('单片超时')); };
+    xhr.send(blob);
+  });
+
+  (async () => {
+    try {
+      for (let i = 0; i < chunks; i++) {
+        const blob = f.slice(i * CHUNK, Math.min((i + 1) * CHUNK, f.size));
+        await postChunk(blob, i, 3);
+        sent += blob.size;
+        const p = Math.round(sent / f.size * 100);
+        if (bar) bar.style.width = p + '%';
+        liveVideoStatus('上传中 ' + p + '% · 第 ' + (i + 1) + '/' + chunks + ' 片 · ' + (sent / 1048576).toFixed(1) + ' / ' + (f.size / 1048576).toFixed(1) + ' MB');
+      }
+      const r = await fetch(API + '/api/live/video/finish?key=' + encodeURIComponent(adminKey)
+        + '&id=' + upId + '&ext=' + encodeURIComponent(ext)
+        + '&title=' + encodeURIComponent((f.name || '直播视频').replace(/\.[^.]+$/, '').slice(0, 60)), { method: 'POST' });
+      const d = await r.json();
+      if (d && d.ok) {
+        liveVideoStatus('已开播：' + ((d.video && d.video.title) || f.name) + ' · ' + (f.size / 1048576).toFixed(1) + ' MB，全服从 0 秒同步');
+        if (bar) bar.style.width = '100%';
+        setTimeout(() => { if (wrap) wrap.style.display = 'none'; if (bar) bar.style.width = '0%'; }, 1600);
+      } else {
+        liveVideoStatus('合并不了：' + ((d && d.error) || ('HTTP ' + r.status)));
+      }
+    } catch (e) {
+      liveVideoStatus('上传失败：' + (e && e.message || '未知错误') + '（已上传 ' + Math.round(sent / f.size * 100) + '%，可以重新上传）');
+      if (wrap) wrap.style.display = 'none';
+    } finally {
+      liveVideoUploading = false;
     }
-  };
-  xhr.onerror = () => { liveVideoUploading = false; liveVideoStatus('上传失败：网络中断'); };
-  liveVideoStatus('开始上传…');
-  xhr.send(f);
+  })();
 }
 async function liveVideoCtrl(action) {
   if (!adminKey) { liveVideoStatus('请先登录管理台'); return; }
