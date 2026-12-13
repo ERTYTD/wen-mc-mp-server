@@ -1843,6 +1843,37 @@ const httpServer = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, removed, freedMB: +(freed / 1048576).toFixed(1) });
     }
 
+    // 彻底清空 /data 下所有文件（含存档、直播状态、视频），仅保留卷系统目录
+    if (accPath === '/api/admin/wipe' && req.method === 'POST') {
+      const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
+      if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
+      let removed = 0, freed = 0; const failed = [];
+      const rmrf = (p2) => {
+        let st = null;
+        try { st = fsx.lstatSync(p2); } catch (e) { return; }
+        if (st.isDirectory()) {
+          let kids = [];
+          try { kids = fsx.readdirSync(p2); } catch (e) {}
+          kids.forEach(f => rmrf(path.join(p2, f)));
+          try { fsx.rmdirSync(p2); } catch (e) {}
+        } else {
+          freed += st.size;
+          try { fsx.unlinkSync(p2); removed++; } catch (e) {}
+        }
+      };
+      let tops = [];
+      try { tops = fsx.readdirSync(DATA_DIR); } catch (e) {}
+      tops.forEach(f => {
+        if (f === 'lost+found') return;
+        try { rmrf(path.join(DATA_DIR, f)); } catch (e) { failed.push(f); }
+      });
+      global.__liveVideo = null;
+      global.__wenLive = null;
+      global.__liveFrame = null;
+      try { fsx.mkdirSync(VID_DIR, { recursive: true }); } catch (e) {}
+      return json(res, 200, { ok: true, removed, freedMB: +(freed / 1048576).toFixed(1), failed });
+    }
+
     if (accPath === '/api/live/video/disk' && req.method === 'GET') {
       const k = String(accUrl.searchParams.get('key') || req.headers['x-admin-key'] || '');
       if (k !== ADMIN_KEY) return json(res, 403, { ok: false, error: '需要管理密钥' });
