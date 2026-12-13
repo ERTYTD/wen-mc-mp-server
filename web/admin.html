@@ -506,7 +506,7 @@ function liveVideoUpload() {
     }
   })();
 }
-async async function liveDiskRefresh() {
+async function liveDiskRefresh() {
   if (!adminKey) return;
   try {
     const r = await fetch(API + '/api/live/video/disk?key=' + encodeURIComponent(adminKey));
