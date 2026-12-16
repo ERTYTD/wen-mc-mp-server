@@ -2773,6 +2773,26 @@ function send(ws, msg) {
   if (ws.readyState === 1) ws.send(JSON.stringify(msg));
 }
 
+/* ================= Scratch / 通用联机房间（积木编程网站） ================= */
+const SCRATCH_ROOMS = new Map(); // code -> { members: Map<sid,{ws,name}>, state:null }
+let scratchSidCounter = 0;
+const SCRATCH_MAX_STATE = 200 * 1024; // 单条状态/事件上限 200KB
+
+function scratchLeave(ws) {
+  const code = ws._scratchRoom, sid = ws._scratchSid;
+  if (!code) return;
+  const room = SCRATCH_ROOMS.get(code);
+  if (room && sid) {
+    room.members.delete(sid);
+    room.members.forEach((o) => {
+      if (o.ws.readyState === 1) { try { o.ws.send(JSON.stringify({ type: 'scratch:member', sid, left: true })); } catch (e) {} }
+    });
+    if (room.members.size === 0) SCRATCH_ROOMS.delete(code);
+  }
+  ws._scratchRoom = null;
+  ws._scratchSid = null;
+}
+
 function leaveRoom(ws) {
   const room = ws._room;
   const id = ws._playerId;
@@ -3176,11 +3196,68 @@ wss.on('connection', (ws, req) => {
         if (text) broadcast(room, { type: 'chat', name: p.name, message: text });
         break;
       }
+
+      // ===== Scratch 积木编程网站：通用房间转发 =====
+      case 'scratch:join': {
+        const code = String(msg.code || '').slice(0, 24).toUpperCase();
+        if (!code) return;
+        scratchLeave(ws);
+        let room = SCRATCH_ROOMS.get(code);
+        if (!room) { room = { members: new Map(), state: null }; SCRATCH_ROOMS.set(code, room); }
+        const sid = 's_' + (++scratchSidCounter) + '_' + Math.random().toString(36).slice(2, 6);
+        const name = sanitizeName(msg.name || '玩家');
+        room.members.set(sid, { ws, name });
+        ws._scratchRoom = code;
+        ws._scratchSid = sid;
+        send(ws, {
+          type: 'scratch:joined', sid, code, state: room.state,
+          members: Array.from(room.members, ([id, m]) => ({ sid: id, name: m.name }))
+        });
+        room.members.forEach((o, id) => {
+          if (id !== sid && o.ws.readyState === 1) { try { o.ws.send(JSON.stringify({ type: 'scratch:member', sid, name, left: false })); } catch (e) {} }
+        });
+        break;
+      }
+      case 'scratch:state': {
+        const room = ws._scratchRoom && SCRATCH_ROOMS.get(ws._scratchRoom);
+        if (!room) return;
+        if (typeof msg.state === 'object' && msg.state != null) {
+          if (JSON.stringify(msg.state).length > SCRATCH_MAX_STATE) return;
+          room.state = msg.state;
+        }
+        const payload = { type: 'scratch:state', sid: ws._scratchSid, state: room.state };
+        room.members.forEach((o, id) => {
+          if (id !== ws._scratchSid && o.ws.readyState === 1) { try { o.ws.send(JSON.stringify(payload)); } catch (e) {} }
+        });
+        break;
+      }
+      case 'scratch:event': {
+        const room = ws._scratchRoom && SCRATCH_ROOMS.get(ws._scratchRoom);
+        if (!room) return;
+        if (msg.event != null && JSON.stringify(msg.event).length > SCRATCH_MAX_STATE) return;
+        const payload = { type: 'scratch:event', sid: ws._scratchSid, event: msg.event ?? null };
+        room.members.forEach((o, id) => {
+          if (id !== ws._scratchSid && o.ws.readyState === 1) { try { o.ws.send(JSON.stringify(payload)); } catch (e) {} }
+        });
+        break;
+      }
+      case 'scratch:chat': {
+        const room = ws._scratchRoom && SCRATCH_ROOMS.get(ws._scratchRoom);
+        if (!room) return;
+        const text = sanitizeChat(msg.message);
+        if (!text) break;
+        const me = room.members.get(ws._scratchSid);
+        const payload = { type: 'scratch:chat', sid: ws._scratchSid, name: (me && me.name) || '', message: text };
+        room.members.forEach((o) => {
+          if (o.ws.readyState === 1) { try { o.ws.send(JSON.stringify(payload)); } catch (e) {} }
+        });
+        break;
+      }
     }
   });
 
-  ws.on('close', () => leaveRoom(ws));
-  ws.on('error', () => leaveRoom(ws));
+  ws.on('close', () => { leaveRoom(ws); scratchLeave(ws); });
+  ws.on('error', () => { leaveRoom(ws); scratchLeave(ws); });
 });
 
 // 启动：先初始化持久层并恢复两个房间的已修改方块，再监听端口
