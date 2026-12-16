@@ -1195,6 +1195,7 @@ const httpServer = http.createServer(async (req, res) => {
     if (u === '/' || u === '/index.html' || u === '/version.json' ||
         u.startsWith('/assets/') || u === '/skins_data.js' || u === '/capes_data.js' ||
         u === '/favicon.ico' || u === '/manifest.webmanifest' || u === '/sw.js' ||
+        u.startsWith('/tinymc/') ||
         u === '/admin.html' || u === '/admin') {
       return serveStatic(req, res, req.url);
     }
