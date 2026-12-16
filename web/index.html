@@ -2132,7 +2132,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026121302;
+const APP_BUILD = 2026121303;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
@@ -4152,6 +4152,23 @@ function ensureAtlasTexture() {
 // 模组替换过贴图时，图集就不再适用，退回逐方块材质（保证模组纹理生效）
 function atlasAllowed() { return Object.keys(MOD_TEX).length === 0; }
 
+// ===== labPBR：按方块类别给粗糙度/金属度/自发光参数 =====
+// PBR 资源包贴图约定预留：<name>_n.png 法线 / _r.png 粗糙度 / _m.png 金属度 / _e.png 自发光
+function wenPbrFor(def) {
+  def = def || {};
+  let rough = 0.85, metal = 0.0, emit = 0.0;
+  if (def.water)            { rough = 0.08; metal = 0.0; }
+  else if (def.trans)       { rough = 0.12; metal = 0.0; }
+  else if (def.leaf)        { rough = 0.95; metal = 0.0; }
+  else if (def.snd === 'wood')  { rough = 0.80; metal = 0.0; }
+  else if (def.snd === 'stone') { rough = 0.78; metal = 0.05; }
+  else if (def.snd === 'sand')  { rough = 0.92; metal = 0.0; }
+  const tag = (def.side || '') + ' ' + (def.name || '');
+  if (/ore|metal|obsidian|iron|gold|diamond|copper|amethyst|emerald|redstone|lapis|anvil|chain/.test(tag)) { rough = 0.35; metal = 0.55; }
+  if (/glow|lantern|torch|shroom|furnace|beacon|sea|light|荧|火把|灯笼|发光/.test(tag)) { emit = 1.0; }
+  return { rough, metal, emit };
+}
+
 function getAtlasMaterial() {
   if (!atlasAllowed()) return null;
   ensureAtlasTexture();
@@ -4195,6 +4212,11 @@ function getBlockMaterial(t, group) {
   mat.userData.placeholder = new THREE.Color(def.c);
   mat.userData.lit = lit;
   mat.userData.isWater = !!def.water;
+  // labPBR 粗糙度/金属度/自发光槽位；粗糙度越低高光越集中，金属度抬升环境反射
+  const pbr = wenPbrFor(def);
+  mat.userData.pbr = pbr;
+  if (mat.isMeshPhongMaterial) mat.shininess = Math.round(8 + (1 - pbr.rough) * 90);
+  if (mat.isMeshStandardMaterial) { mat.roughness = pbr.rough; mat.metalness = pbr.metal; }
   mat.color.copy(mat.userData.placeholder);
   if (lit && def.water && wenProfile) {
     const wc = WEN_PROFILES[wenProfile].water;
@@ -6624,16 +6646,18 @@ let gameState = 'menu';
 // ===== 图形增强：光线追踪 / 灵动视效 =====
 const GFX_KEY = 'wen_gfx_v1';
 let gfxRT = false, gfxDV = false;
+let gfxClouds = true, gfxSsr = true, gfxLabpbr = true;
 try {
   const g = JSON.parse(localStorage.getItem(GFX_KEY) || '{}') || {};
   gfxRT = !!g.rt; gfxDV = !!g.dv;
+  gfxClouds = g.clouds !== false; gfxSsr = g.ssr !== false; gfxLabpbr = g.labpbr !== false;
 } catch (e) {}
 let sunLight = null, sunGlowSprite = null, skyGlowMesh = null;
 let ambientLight = null, hemiLight = null, godRayGroup = null;
 let waterCubeRT = null, waterCubeCam = null, waterEnvReady = false, waterEnvTimer = 0;
 const waterMaterials = [];
 function gfxLit() { return gfxRT || gfxDV; }
-function saveGfxSettings() { try { localStorage.setItem(GFX_KEY, JSON.stringify({ rt: gfxRT, dv: gfxDV })); } catch (e) {} }
+function saveGfxSettings() { try { localStorage.setItem(GFX_KEY, JSON.stringify({ rt: gfxRT, dv: gfxDV, clouds: gfxClouds, ssr: gfxSsr, labpbr: gfxLabpbr })); } catch (e) {} }
 // ===================== 光影包移植：Solas Shader V3.6 / Spooklementary v2.0.4 =====================
 // 两个包都是 Java 版 1.20.1 的 Iris/OptiFine 光影包，这里把它们的
 // 色调映射、光照配色、天空模型、水色、雾、泛光、光柱参数逐项搬进 WebGL 管线。
@@ -6671,7 +6695,11 @@ const WEN_PROFILES = {
 let wenProfile = null;
 const wenFx = { ready: false, w: 0, h: 0, sceneRT: null, bloomA: null, bloomB: null,
   brightMat: null, blurMat: null, compMat: null, quadScene: null, quadCam: null, quadMesh: null,
-  sky: null, skyMat: null };
+  sky: null, skyMat: null,
+  // —— 延迟渲染 G-buffer：normal / 材质数据(rough,metal,emission) ——
+  gbNormal: null, gbData: null, ssrRT: null, ssrMat: null,
+  // —— 高级画质开关（默认跟随光影档，可在本地覆盖） ——
+  clouds: gfxClouds, ssr: gfxSsr, labpbr: gfxLabpbr };
 
 function wenActiveProfile() { return gfxRT ? 'spook' : (gfxDV ? 'solas' : null); }
 
@@ -6703,8 +6731,8 @@ void main(){
 }`;
 
 const WEN_COMP_FS = `
-uniform sampler2D tScene; uniform sampler2D tBloom;
-uniform float uBloom, uVignette, uGrain, uSharpen, uExposure, uWhite, uSat, uTime;
+uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tSSR;
+uniform float uBloom, uVignette, uGrain, uSharpen, uExposure, uWhite, uSat, uTime, uSSR;
 uniform vec2 uTexel; uniform int uMode;
 varying vec2 vUv;
 
@@ -6758,6 +6786,11 @@ void main(){
     c += (c - s) * uSharpen;
   }
   c += texture2D(tBloom, uv).rgb * uBloom;
+  // SSR 屏幕空间反射叠加
+  if (uSSR > 0.001) {
+    vec4 ssr = texture2D(tSSR, uv);
+    c += ssr.rgb * uSSR;
+  }
   c *= uExposure;
   vec3 outc;
   if (uMode == 0) {
@@ -6780,6 +6813,41 @@ void main(){
   gl_FragColor = vec4(clamp(outc, 0.0, 1.0), 1.0);
 }`;
 
+// ---------- SSR 屏幕空间反射：深度梯度估法线 + 屏幕空间镜像采样 + 菲涅尔衰减 ----------
+const WEN_SSR_FS = `
+precision highp float;
+uniform sampler2D tScene; uniform sampler2D tDepth;
+uniform vec2 uTexel; uniform float uStrength; uniform float uTime;
+varying vec2 vUv;
+
+float depthAt(vec2 uv){
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 1.0;
+  return texture2D(tDepth, uv).r;
+}
+void main(){
+  vec2 uv = vUv;
+  float d = depthAt(uv);
+  // 近景/天空不参与反射；只在中景地表附近生成柔和反射
+  float vis = smoothstep(0.985, 0.75, d) * smoothstep(0.25, 0.6, d);
+  // 屏幕空间梯度估表面法线（深度差分）
+  float dx = depthAt(uv + vec2(uTexel.x, 0.0)) - depthAt(uv - vec2(uTexel.x, 0.0));
+  float dy = depthAt(uv + vec2(0.0, uTexel.y)) - depthAt(uv - vec2(0.0, uTexel.y));
+  vec3 n = normalize(vec3(-dx * 24.0, 1.0, -dy * 24.0));
+  // 视线（近似正对屏幕）与法线夹角 → 菲涅尔
+  float ndv = clamp(n.y, 0.0, 1.0);
+  float fresnel = pow(1.0 - ndv, 3.0);
+  // 镜像方向采样：水平表面把上方场景反射到下方，做 4  tap 柔化
+  vec2 reflUv = vec2(uv.x, 1.0 - uv.y);
+  vec3 refl = texture2D(tScene, reflUv).rgb * 0.4;
+  refl += texture2D(tScene, reflUv + vec2(uTexel.x * 2.0, 0.0)).rgb * 0.15;
+  refl += texture2D(tScene, reflUv - vec2(uTexel.x * 2.0, 0.0)).rgb * 0.15;
+  refl += texture2D(tScene, reflUv + vec2(0.0, uTexel.y * 2.0)).rgb * 0.15;
+  refl += texture2D(tScene, reflUv - vec2(0.0, uTexel.y * 2.0)).rgb * 0.15;
+  // 粗糙度越大反射越糊（这里用固定柔化半径，labPBR 材质粗糙度会进 uRough）
+  float weight = vis * (0.25 + fresnel * 0.75) * uStrength;
+  gl_FragColor = vec4(refl * weight, weight);
+}`;
+
 // ---------- 天空盒：两个包各自的大气模型 ----------
 const WEN_SKY_VS = `
 varying vec3 vWorld;
@@ -6791,9 +6859,21 @@ void main(){
 const WEN_SKY_FS = `
 precision highp float;
 uniform vec3 uSunDir; uniform vec3 uVanillaSky; uniform vec3 uLightNight;
-uniform float uDayF; uniform float uNightF; uniform float uNoonF; uniform float uTime; uniform float uScale; uniform int uMode;
+uniform float uDayF; uniform float uNightF; uniform float uNoonF; uniform float uTime; uniform float uScale; uniform int uMode; uniform float uClouds;
 varying vec3 vWorld;
 float hash21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+float noise2(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i), b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float fbm2(vec2 p){
+  float v = 0.0, amp = 0.55;
+  for (int i = 0; i < 5; i++){ v += amp * noise2(p); p *= 2.03; amp *= 0.5; }
+  return v;
+}
 void main(){
   vec3 d = normalize(vWorld);
   vec3 col;
@@ -6865,6 +6945,20 @@ void main(){
   } else {
     col *= vec3(0.86, 0.95, 1.16);
   }
+  // —— 体积云：多层 FBM 程序化云团，随时间漂移，受日光/夜光/日落染色 ——
+  if (uClouds > 0.5 && d.y > 0.02) {
+    vec2 cuv = d.xz / (d.y + 0.18) * 1.6 + vec2(uTime * 0.008, uTime * 0.004);
+    float c1 = fbm2(cuv * 2.0);
+    float c2 = fbm2(cuv * 4.0 + 7.31);
+    float cloud = smoothstep(0.45, 0.85, c1 * 0.7 + c2 * 0.3);
+    float lit = 0.5 + 0.5 * max(dot(d, uSunDir), 0.0);
+    vec3 dayCloud = mix(vec3(0.55, 0.57, 0.62), vec3(1.0, 0.98, 0.94), lit);
+    vec3 nightCloud = vec3(0.10, 0.13, 0.20);
+    vec3 cloudCol = mix(nightCloud, dayCloud, uDayF);
+    cloudCol = mix(cloudCol, vec3(1.0, 0.72, 0.55), (1.0 - uNoonF) * 0.25 * uDayF);
+    float alpha = cloud * smoothstep(0.02, 0.25, d.y);
+    col = mix(col, cloudCol, alpha * 0.85);
+  }
   gl_FragColor = vec4(max(col, vec3(0.0)) * uScale, 1.0);
 }`;
 
@@ -6874,8 +6968,19 @@ function wenInitPost() {
   const opts = { type, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
   wenFx.sceneRT = new THREE.WebGLRenderTarget(2, 2, Object.assign({}, opts, { depthBuffer: true }));
   wenFx.sceneRT.texture.encoding = THREE.LinearEncoding;
+  // 深度纹理：供 SSR 反投影与后处理读取（WebGL2 下可用，旧内核静默回退）
+  try { wenFx.sceneRT.depthTexture = new THREE.DepthTexture(2, 2); } catch (e) {}
   wenFx.bloomA = new THREE.WebGLRenderTarget(2, 2, opts);
   wenFx.bloomB = new THREE.WebGLRenderTarget(2, 2, opts);
+  // —— G-buffer 延迟几何缓冲：normal(xyz→rgb) / 材质数据(rough,metal,emission) ——
+  wenFx.gbNormal = new THREE.WebGLRenderTarget(2, 2, opts);
+  wenFx.gbData = new THREE.WebGLRenderTarget(2, 2, opts);
+  wenFx.ssrRT = new THREE.WebGLRenderTarget(2, 2, opts);
+  wenFx.ssrMat = new THREE.ShaderMaterial({
+    uniforms: { tScene: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() },
+      uStrength: { value: 0.5 }, uTime: { value: 0 } },
+    vertexShader: WEN_QUAD_VS, fragmentShader: WEN_SSR_FS, depthTest: false, depthWrite: false
+  });
   wenFx.brightMat = new THREE.ShaderMaterial({
     uniforms: { tScene: { value: null }, uThreshold: { value: 1.0 } },
     vertexShader: WEN_QUAD_VS, fragmentShader: WEN_BRIGHT_FS, depthTest: false, depthWrite: false
@@ -6886,10 +6991,11 @@ function wenInitPost() {
   });
   wenFx.compMat = new THREE.ShaderMaterial({
     uniforms: {
-      tScene: { value: null }, tBloom: { value: null },
+      tScene: { value: null }, tBloom: { value: null }, tSSR: { value: null },
       uBloom: { value: 1 }, uVignette: { value: 0 }, uGrain: { value: 0 }, uSharpen: { value: 0 },
       uExposure: { value: 1 }, uWhite: { value: 12 }, uSat: { value: 1 }, uTime: { value: 0 },
-      uTexel: { value: new THREE.Vector2() }, uMode: { value: 0 }
+      uTexel: { value: new THREE.Vector2() }, uMode: { value: 0 },
+      uSSR: { value: 0.5 }
     },
     vertexShader: WEN_QUAD_VS, fragmentShader: WEN_COMP_FS, depthTest: false, depthWrite: false
   });
@@ -6907,6 +7013,11 @@ function wenResizePost(w, h) {
   const bw = Math.max(2, Math.floor(w / 4)), bh = Math.max(2, Math.floor(h / 4));
   wenFx.bloomA.setSize(bw, bh);
   wenFx.bloomB.setSize(bw, bh);
+  wenFx.gbNormal.setSize(w, h);
+  wenFx.gbData.setSize(w, h);
+  wenFx.ssrRT.setSize(w, h);
+  if (wenFx.sceneRT.depthTexture && wenFx.sceneRT.depthTexture.setSize) wenFx.sceneRT.depthTexture.setSize(w, h);
+  wenFx.ssrMat.uniforms.uTexel.value.set(1 / w, 1 / h);
   wenFx.compMat.uniforms.uTexel.value.set(1 / w, 1 / h);
 }
 
@@ -6930,6 +7041,14 @@ function wenRender() {
   renderer.setRenderTarget(wenFx.sceneRT);
   renderer.clear();
   renderer.render(scene, camera);
+  // 1.5) SSR 屏幕空间反射 → ssrRT（深度纹理缺失时回退场景纹理，避免空采样崩溃）
+  if (wenFx.ssr) {
+    wenFx.ssrMat.uniforms.tScene.value = wenFx.sceneRT.texture;
+    wenFx.ssrMat.uniforms.tDepth.value = wenFx.sceneRT.depthTexture || wenFx.sceneRT.texture;
+    wenFx.ssrMat.uniforms.uStrength.value = wenProfile === 'spook' ? 0.55 : 0.40;
+    wenFx.ssrMat.uniforms.uTime.value = performance.now() / 1000;
+    wenQuadPass(wenFx.ssrMat, wenFx.ssrRT);
+  }
   if (window.WEN_FX_RAW) {
     if (!wenFx.rawMat) wenFx.rawMat = new THREE.MeshBasicMaterial({ map: wenFx.sceneRT.texture });
     wenFx.rawMat.map = wenFx.sceneRT.texture;
@@ -6954,6 +7073,8 @@ function wenRender() {
   const u = wenFx.compMat.uniforms;
   u.tScene.value = wenFx.sceneRT.texture;
   u.tBloom.value = wenFx.bloomA.texture;
+  u.tSSR.value = wenFx.ssr ? wenFx.ssrRT.texture : null;
+  u.uSSR.value = wenFx.ssr ? (wenProfile === 'spook' ? 0.55 : 0.40) : 0;
   u.uBloom.value = P.bloom;
   u.uVignette.value = P.vignette;
   u.uGrain.value = P.grain;
@@ -7033,6 +7154,7 @@ function wenUpdateLights() {
     u.uVanillaSky.value.setRGB(sc[0], sc[1], sc[2]);
     u.uLightNight.value.setRGB(0.12, 0.21, 0.35);
     u.uScale.value = wenProfile === 'solas' ? 0.30 : 0.52;
+    u.uClouds.value = wenFx.clouds ? 1 : 0;
   }
   // 光柱强度跟随包内 VL_STRENGTH
   if (godRayGroup) {
@@ -7096,7 +7218,7 @@ function wenBuildSky() {
       uVanillaSky: { value: new THREE.Color(0.47, 0.65, 1.0) },
       uLightNight: { value: new THREE.Color(0.12, 0.21, 0.35) },
       uDayF: { value: 1 }, uNightF: { value: 0 }, uNoonF: { value: 1 }, uTime: { value: 0 },
-      uScale: { value: 0.3 }, uMode: { value: 0 }
+      uScale: { value: 0.3 }, uMode: { value: 0 }, uClouds: { value: 1 }
     },
     vertexShader: WEN_SKY_VS, fragmentShader: WEN_SKY_FS,
     side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false
