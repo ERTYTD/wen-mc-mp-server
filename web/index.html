@@ -456,12 +456,12 @@ html.xbox-mode .touch-btn { display: none !important; }
   position: absolute; top: 8%; left: 50%; transform: translateX(-50%);
   text-align: center; z-index: 20;
 }
-.logo-container img { width: 540px; max-width: 84vw; height: auto; filter: drop-shadow(6px 6px 0 rgba(0,0,0,0.4)); }
+.logo-container img { width: 660px; max-width: 88vw; height: auto; filter: drop-shadow(6px 6px 0 rgba(0,0,0,0.4)); }
 
 /* 矮屏（手机横屏）：Caves & Cliffs 双行 logo 更高，收窄并上移，避免压到按钮 */
 @media (max-height: 520px) and (min-width: 769px) {
   .logo-container { top: 1.5%; }
-  .logo-container img { width: min(300px, 33vw); }
+  .logo-container img { width: min(340px, 36vw); }
   /* 矮屏放不下三行大按钮：整体上移并压缩，保证「嘉年华」按钮可见 */
   #menu-screen .button-container { top: 29%; gap: 6px; width: min(460px, 56vw); }
   .button-container .mc-button { padding: 9px 14px; font-size: 15px; }
@@ -634,7 +634,7 @@ html.xbox-mode .touch-btn { display: none !important; }
 }
 
 @media (max-width: 768px) {
-  .logo-container img { width: 230px; }
+  .logo-container img { width: 280px; }
   /* 手机横屏：左侧按钮列收窄、右侧人物面板贴到屏幕最右边，中间不再留多余细条 */
   /* 手机横屏：按钮列整体右移，紧贴右侧人物面板，中间不留大块空白 */
   #menu-screen { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 0; padding: 58px 14px 26px 12px; }
@@ -2132,7 +2132,7 @@ body.banned button, body.banned .account-entry, body.banned .mc-button { filter:
 // ===== 版本与自动更新 =====
 // 必须与 version.json 的 build（10 位）保持一致，否则每次对比都会误判为新版本而刷新
 // build 674 = 内容整体回退到 build 667（版本号保持递增，否则老客户端不会强制降级）
-const APP_BUILD = 2026121301;
+const APP_BUILD = 2026121302;
 // ===== 运行时自动更新 =====
 // 网页版（https）：直接对比同源 version.json，发现新版就带参数刷新。
 // 客户端（exe 走 127.0.0.1 本地服务 / APK 走 file://）：本地页跨域取不到 doubao 域名，
